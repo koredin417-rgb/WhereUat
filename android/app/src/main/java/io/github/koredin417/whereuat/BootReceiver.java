@@ -8,6 +8,7 @@ import android.content.Intent;
 public class BootReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         String a = i.getAction();
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) Updater.updated(c);
         if ((Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) && ShareService.canBackground(c)) ShareService.start(c);
     }
 }

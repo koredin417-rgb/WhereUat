@@ -40,7 +40,14 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); connect(i); }
-    @Override protected void onResume() { super.onResume(); if (box != null) { ShareService.start(this); draw(); } }
+    @Override protected void onResume() {
+        super.onResume();
+        if (box == null) return;
+        ShareService.start(this);
+        Updater.check(this, Updater.SOON, this::redraw); // 화면을 열 때마다 보되 10분 안에는 다시 묻지 않습니다
+        draw();
+    }
+    private void redraw() { if (!isFinishing() && !isDestroyed()) draw(); }
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) {
         if (r == 1 && !ShareService.canLocate(this) && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)) appSettings(); // 두 번 거부하면 설정에서만 바꿀 수 있습니다
         ShareService.start(this); draw();
@@ -85,6 +92,7 @@ public class MainActivity extends Activity {
         if (!linked) {
             text("WhereUat에 로그인하고, 가족 화면에서 내 위치 공유를 켠 뒤 \"화면이 꺼져도 공유\" 안의 \"앱과 연결하기\"를 누르세요.\n\n평소 쓰는 브라우저에 이미 로그인되어 있다면 그 브라우저에서 여는 것이 가장 쉽습니다.", 16, 0xFFB4BDC9);
             button("WhereUat 열기", true, v -> openMap());
+            update();
             return;
         }
         text(!on ? "다시 켤 때까지 이 휴대폰은 위치를 보내지 않습니다." : !ShareService.canLocate(this) ? "위치를 허용해야 가족에게 보낼 수 있습니다."
@@ -96,6 +104,20 @@ public class MainActivity extends Activity {
             if (on) { stopService(new Intent(this, ShareService.class)); draw(); } else next();
         });
         if (on) text("마지막 위치까지 지우려면 WhereUat 가족 화면에서 내 위치 공유를 끄세요.", 14, 0xFF8D97A5);
+        update();
+    }
+
+    /** 화면 맨 아래: 지금 버전과 새 버전 확인. */
+    private void update() {
+        String status = Updater.status(this);
+        text("버전 " + Updater.version(this) + (status.isEmpty() ? "" : " · " + status), 14, 0xFF8D97A5);
+        if (!Updater.allowed(this)) {
+            text("새 버전이 나오면 스스로 설치하도록 이 앱의 \"앱 설치\"를 허용해 주세요. 한 번만 하면 됩니다.", 14, 0xFFB4BDC9);
+            button("자동 업데이트 허용하기", false, v -> open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
+        }
+        button("업데이트 확인", false, v -> {
+            if (Updater.check(this, 0, this::redraw)) { Updater.say(this, "새 버전을 확인하고 있습니다"); draw(); }
+        });
     }
 
     private void text(String s, int size, int color) {

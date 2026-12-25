@@ -63,6 +63,7 @@ public class ShareService extends Service implements LocationListener {
         if (!on(this) || !canLocate(this)) { stopSelf(); return START_NOT_STICKY; }
         sent = null; sentAt = 0;
         listen();
+        Updater.check(this, Updater.DAY, null);
         return START_STICKY;
     }
 
@@ -80,6 +81,7 @@ public class ShareService extends Service implements LocationListener {
     }
 
     @Override public void onLocationChanged(Location l) {
+        Updater.check(this, Updater.DAY, null); // 앱 화면을 열지 않아도 하루에 한 번 새 버전을 봅니다
         long now = System.currentTimeMillis();
         if (sending || l.getAccuracy() > 1000) return;
         if (sent != null && (l.getTime() <= sent.getTime() || now - sentAt < 15_000)) return;

@@ -2,7 +2,7 @@
 
 화면이 꺼져 있어도 가족에게 위치를 보내는 앱입니다. 지도는 앱에 넣지 않고 휴대폰의 기본 브라우저로 엽니다.
 
-> 빌드는 확인했습니다(JDK 21, Gradle 8.9, Android Gradle Plugin 8.7.3). 실제 휴대폰에서는 아직 실행해 보지 않았습니다.
+> 빌드와 자동 테스트(`./gradlew testReleaseUnitTest`)는 확인했습니다(JDK 21, Gradle 8.9, Android Gradle Plugin 8.7.3). 실제 휴대폰에서 확인할 것은 7번에 있습니다.
 
 ## 1. 준비
 
@@ -73,10 +73,10 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 앱은 웹의 가족 화면에 있는 **앱과 연결하기** 링크로 열쇠를 받습니다. 이 링크가 나오려면 두 가지가 필요합니다.
 
 1. "화면이 꺼져도 공유" 버튼이 들어간 새 `family.js`가 배포되어 있어야 합니다.
-2. APK를 받을 주소(예: GitHub Releases)를 `config.js`의 `APP_CONFIG`에 넣고 배포해야 합니다. 넣기 전에는 OwnTracks 안내가 나옵니다.
+2. APK를 받을 주소가 `config.js`의 `APP_CONFIG`에 있어야 합니다. 비워 두면 OwnTracks 안내가 나옵니다. 지금은 사이트에 함께 올린 파일을 가리킵니다.
 
 ```js
-androidApp: 'https://github.com/koredin417-rgb/WhereUat/releases/latest/download/app-release.apk',
+androidApp: 'apk/WhereUat.apk',
 ```
 
 `config.js`를 고치면 `index.html`의 `config.js?v=` 숫자도 하나 올립니다.
@@ -84,6 +84,7 @@ androidApp: 'https://github.com/koredin417-rgb/WhereUat/releases/latest/download
 ## 7. 휴대폰에서 확인할 것
 
 1. APK를 설치합니다. "출처를 알 수 없는 앱" 허용이 필요합니다.
+   앱 화면 아래의 **자동 업데이트 허용하기**를 눌러 이 앱의 "앱 설치"를 허용합니다.
 2. Chrome에서 WhereUat에 로그인하고 가족 화면에서 **내 위치 공유**를 켭니다.
 3. **화면이 꺼져도 공유 > 앱과 연결하기**를 누르고 앱에서 **시작**을 누릅니다.
 4. 위치를 허용하고, 이어서 "항상 허용"과 배터리 제한 풀기까지 마칩니다.
@@ -94,9 +95,21 @@ androidApp: 'https://github.com/koredin417-rgb/WhereUat/releases/latest/download
 
 삼성 휴대폰에서 공유가 멈추면 설정의 배터리 항목에서 WhereUat을 "절전 예외 앱"에 넣습니다.
 
-## 8. 업데이트할 때
+9. 새 버전을 올린 뒤(8번) 앱 화면의 **업데이트 확인**을 누르면 스스로 새 버전으로 바뀌는지 봅니다.
 
-`app/build.gradle`의 `versionCode`를 1 올리고 같은 `whereuat.jks`로 서명합니다.
+## 8. 새 버전 내보내기 (자동 업데이트)
+
+1. `app/build.gradle`의 `versionCode`를 1 올리고 `versionName`을 바꿉니다.
+2. 이 폴더에서 `./release.sh`를 실행합니다(Windows는 Git Bash). 테스트와 빌드를 하고 `../apk/WhereUat.apk`와 `../apk/version.json`을 함께 바꿉니다.
+   버전을 올리지 않았거나 서명 열쇠가 올라가 있는 앱과 다르면 멈춥니다.
+3. 두 파일을 커밋해 `main`에 올립니다.
+
+앱은 화면을 열 때와 위치를 공유하는 동안 하루에 한 번 `version.json`을 읽고, `versionCode`가 설치된 것보다 크면 `WhereUat.apk`를 받아 설치합니다.
+
+- Android 12 이상: 이 앱의 "앱 설치"를 한 번 허용해 두면 묻지 않고 설치됩니다. 설치 중 앱이 잠깐 꺼졌다가 공유가 다시 이어집니다.
+- Android 8~11: 알림을 눌러 **설치**를 한 번 눌러야 합니다.
+- 같은 `whereuat.jks`로 서명한 파일만 Android가 받아 줍니다. 열쇠를 잃어버리면 자동 업데이트도 끝입니다.
+- 받은 파일이 `version.json`의 `sha256`과 다르면 설치하지 않습니다.
 
 ## 코드 구조
 
@@ -105,11 +118,15 @@ androidApp: 'https://github.com/koredin417-rgb/WhereUat/releases/latest/download
 | `java/.../MainActivity.java` | 연결 확인, 권한 요청, 지도 열기 |
 | `java/.../ShareService.java` | 위치를 받아 Firebase로 보내기 |
 | `java/.../BootReceiver.java` | 재부팅과 업데이트 뒤 이어 가기 |
+| `java/.../UpdateCheck.java` | `version.json` 읽기, 설치 파일 받기와 확인 |
+| `java/.../Updater.java` | 새 버전 확인 시점, 설치 요청, 알림 |
+| `java/.../UpdateReceiver.java` | 설치 결과 받기 |
 | `AndroidManifest.xml` | 권한과 `whereuat://share` 링크 |
 
-외부 라이브러리는 쓰지 않습니다. 바꿀 때 함께 맞춰야 하는 값은 두 가지입니다.
+앱에는 외부 라이브러리를 넣지 않습니다. 테스트(`app/src/test/`)에만 JUnit과 Robolectric을 씁니다. 바꿀 때 함께 맞춰야 하는 값은 세 가지입니다.
 
 - 패키지 이름 `io.github.koredin417.whereuat`: `family.js`의 `appLink`와 같아야 합니다.
 - Firebase 주소: `ShareService.java`의 `DB`와 `config.js`의 `databaseURL`이 같은 데이터베이스여야 합니다.
+- 업데이트 주소: `Updater.java`의 `site`가 `apk/` 폴더가 배포되는 주소여야 합니다.
 
 연결 링크의 열쇠를 가진 사람은 그 이름으로 위치를 보낼 수 있습니다. 화면 캡처나 로그에 남기지 않습니다.
