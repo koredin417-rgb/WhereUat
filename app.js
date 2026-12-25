@@ -156,20 +156,17 @@ function drawList(res, rk, fast, t) {
     return `<button class="rt" data-r="${k}"><span class="hd"><strong>${dur(e.arr - (lv ?? t))}</strong><span>${lv == null ? '' : fmt(lv) + ' 출발, '}${fmt(e.arr)} 도착</span>${k === fast && ks.length > 1 ? '<span class="fast">가장 빠름</span>' : ''}</span>${strip(k, e)}<ul class="rides">${rides.map(o => { const l = r.legs[o.i]; return `<li><span class="badge" style="${cv(l)}">${esc(o.name || l.names[0])}</span><span class="st">${esc(stopName(l))}</span><span class="nx">${o.riding ? '타고 있음' : when(o.dep, t) + how(o.src)}</span></li>`; }).join('')}</ul><span class="ft">${r.pay ? `<span>${r.pay.toLocaleString()}원</span>` : ''}${n > 1 ? `<span>환승 ${n - 1}번</span>` : ''}<span>걷기 ${dur(foot)}</span></span></button>`;
   }).join('');
 }
-function board(L, o, t) { // 못 타는 차 하나와 탈 수 있는 차들
-  const miss = known(L).filter(x => x.t < o.start - .25 && x.t >= t).at(-1), items = [...(miss ? [{ ...miss, miss: 1 }] : []), ...(o.up || [])].slice(0, 4);
-  return items.length ? `<ul class="deps">${items.map((x, i) => { const go = x === o.up?.[0]; return `<li class="${x.miss ? 'miss' : go ? 'go' : ''}">${fmt(x.t)}<small>${x.miss ? '못 타요' : go ? (x.t - o.start < 1 ? '바로 탑승' : dur(x.t - o.start) + ' 기다림') : '놓치면 +' + dur(x.t - o.up[0].t)}</small>${L.names.length > 1 ? `<small>${esc(x.n)}</small>` : ''}${x.src === 'live' ? '<small class="lv">실시간</small>' : ''}</li>`; }).join('')}</ul>` : '';
+function board(L, o, t) { // 정류장에 닿은 뒤 탈 수 있는 차를 번호마다 한 줄로, 3대까지
+  const by = new Map(); for (const x of known(L)) if (x.t >= o.start - .25) { const g = by.get(x.n) || by.set(x.n, []).get(x.n); if (g.length < 3) g.push(x); }
+  if (!by.size) return `<p class="arr"><small>${L.loading ? '도착 시각을 불러오는 중입니다' : `도착 자료가 없어 ${o.hw}분 간격으로 어림했습니다`}</small></p>`;
+  return `<ul class="arr">${[...by].slice(0, 5).map(([n, g]) => `<li><span class="badge" style="${cv(L)}">${esc(n)}</span><span class="ts">${g.map((x, k) => `<b class="${x === o.up?.[0] || x.t === o.dep && n === o.name ? 'go' : ''}">${k ? when(x.t, t).replace('분 뒤', '분') : when(x.t, t)}</b>${x.src !== g[k + 1]?.src ? how(x.src) : ''}`).join(' ')}</span></li>`).join('')}</ul>`;
 }
 function drawDetail(rk, st, exp, t) {
   const r = R[rk], done = st.leg >= r.legs.length, D = $('detail'), opened = [...D.querySelectorAll('details[open]')].map(d => d.dataset.i);
   const nx = exp.segs.find(o => r.legs[o.i].k === 'ride' && !o.riding), cur = r.legs[st.leg], ridingNow = exp.segs[0]?.riding;
   let card = '';
   if (ridingNow) card = `<div class="nextcar"><div class="h"><span class="badge" style="${cv(cur)}">${esc(cur.names[0])}</span><h2>타고 가는 중</h2></div><div class="b"><p class="go">${esc(r.nodes[st.leg + 1].n)}에서 내리세요. ${dur(exp.segs[0].end - t)} 남았습니다.</p>${st.est ? '<p>위치 신호가 없어 열차 속도로 추정하고 있습니다.</p>' : ''}</div></div>`;
-  if (nx) {
-    const L = r.legs[nx.i], slack = nx.dep - nx.start, first = nx.i === st.leg + 1 && r.legs[st.leg]?.k === 'walk' && st.f < .04;
-    const tip = nx.src === 'guess' ? `${L.loading ? '시간표를 불러오는 중입니다.' : `이 노선은 시간표 자료가 없어 ${nx.hw}분 간격으로 어림했습니다.`}` : nx.i === st.leg ? `${when(nx.dep, t)} ${esc(nx.name)} 출발` : first ? (slack >= 1 ? `${fmt(nx.dep - (nx.start - t))}까지 출발하면 ${fmt(nx.dep)} 차를 탑니다.` : `지금 바로 나서야 ${fmt(nx.dep)} 차를 탑니다.`) : `${fmt(nx.start)}에 도착해 ${fmt(nx.dep)} 차를 탑니다.`;
-    card += `<div class="nextcar"><div class="h"><span class="badge" style="${cv(L)}">${esc(nx.name || L.names[0])}</span><h2>${esc(r.nodes[nx.i].n)}</h2></div><div class="b"><p class="go">${tip}${nx.src === 'guess' ? '' : how(nx.src)}</p>${board(L, nx, t)}</div></div>`;
-  }
+  const lead = nx && nx.src !== 'guess' && nx.i === st.leg + 1 && r.legs[st.leg].k === 'walk' && nx.dep - nx.start >= 2 ? fmt(t + nx.dep - nx.start) : ''; // 늦어도 이때 나서면 탈 수 있음
   let h = '';
   r.nodes.forEach((n, i) => {
     const past = i < st.leg || i === st.leg && st.f >= .04 && !done, here = i === st.leg && st.f < .04 && !st.off && live(), tm = exp.times[i];
@@ -177,10 +174,10 @@ function drawDetail(rk, st, exp, t) {
     const L = r.legs[i]; if (!L) return;
     const o = exp.segs.find(s => s.i === i), on = i === st.leg && st.f >= .04 ? `<span class="here">${st.est ? '추정 위치' : '현재 위치'}</span>` : '';
     let b;
-    if (L.k === 'walk') b = `${L.m ? `${L.m}m 걷기` : '갈아타기'} ${dur(o ? o.end - o.start : L.min)}${on}${L.deep ? '<br><small>깊은 GTX 승강장까지 오르내리는 시간을 넣었습니다</small>' : L.guess ? '<br><small>직선거리로 어림한 시간입니다</small>' : ''}`;
+    if (L.k === 'walk') b = `${L.m ? `${L.m}m 걷기` : '갈아타기'} ${dur(o ? o.end - o.start : L.min)}${on}${lead && i === st.leg ? `<br><strong class="lead">${lead}까지 나서면 ${esc(nx.name)} 탑승</strong>` : ''}${L.deep ? '<br><small>깊은 GTX 승강장까지 오르내리는 시간을 넣었습니다</small>' : L.guess ? '<br><small>직선거리로 어림한 시간입니다</small>' : ''}`;
     else {
       const mid = (L.stops || []).slice(1, -1);
-      b = `<span class="badge" style="${cv(L)}">${esc(L.names.join(', '))}</span>${on}<p>${o && !o.riding ? `${fmt(o.dep)} 출발${how(o.src)} ` : ''}${dur(o?.riding ? o.end - o.start : L.ride)} ${o?.riding ? '남음' : '이동'}</p>${mid.length ? `<details data-i="${i}"${opened.includes('' + i) ? ' open' : ''}><summary>${mid.length + 1}개 ${L.sub ? '역' : '정류장'} 이동</summary>${mid.map(esc).join('<br>')}</details>` : ''}${o && nx && o !== nx && !o.riding && o.src !== 'guess' ? board(L, o, t) : ''}`;
+      b = `${o && !o.riding ? board(L, o, t) : `<span class="badge" style="${cv(L)}">${esc(L.names.join(', '))}</span>`}${on}<p>${dur(o?.riding ? o.end - o.start : L.ride)} ${o?.riding ? '남음' : '이동'}</p>${mid.length ? `<details data-i="${i}"${opened.includes('' + i) ? ' open' : ''}><summary>${mid.length + 1}개 ${L.sub ? '역' : '정류장'} 이동</summary>${mid.map(esc).join('<br>')}</details>` : ''}`;
     }
     h += `<li class="leg${L.k === 'walk' ? ' w' : ''}${i < st.leg ? ' past' : ''}" style="${L.color ? cv(L) : ''}"><time></time><div class="rail"></div><div>${b}${!gps && live() && i >= st.leg && !(i === r.legs.length) ? `<button class="at" data-n="${i + 1}">${esc(r.nodes[i + 1].n)}까지 왔어요</button>` : ''}</div></li>`;
   });
