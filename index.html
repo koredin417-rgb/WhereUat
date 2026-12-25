@@ -76,7 +76,7 @@ main{max-width:1080px;margin:auto;padding:16px max(16px,4vw) 40px;display:grid;g
 #keyform{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #keyform input{flex:1 1 220px;min-height:44px;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);padding:0 10px}
 #keyform button{border:0;border-radius:9px;background:var(--ink);color:var(--bg);padding:0 14px;font-weight:600}
-#keymsg{color:var(--me);font-size:14px}
+#keymsg{color:var(--me);font-size:14px}#keyhelp{font-size:14px}#keyhelp ul{margin:0;padding-left:1.2em}
 .kn{display:inline-flex;align-items:center;gap:4px;font:600 13px var(--font);background:#fff;color:#0f1a30;border:1px solid #c9d1e0;border-radius:11px;padding:1px 7px 1px 1px;white-space:nowrap;margin-left:-11px}
 .kn i{font-style:normal;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#0f1a30;color:#fff;font-size:11px}
 .kn.dot{padding:0;border:0;background:none;margin:0}
@@ -143,7 +143,7 @@ ol#tl{list-style:none;margin:0;padding:0}
 <section class="panel" id="mapbox"><h2>노선 지도</h2>
 <div id="stage"><div id="kmap"></div>
 <div id="keybox" hidden><h2>카카오 지도 키 입력</h2><p>카카오 개발자 콘솔에서 받은 JavaScript 키를 넣으면 실제 지도가 배경으로 깔립니다. 키는 이 브라우저에만 저장됩니다.</p>
-<form id="keyform"><label for="kkey">JavaScript 키</label><input id="kkey" autocomplete="off" spellcheck="false"><button>저장하고 지도 열기</button></form><p id="keymsg" role="alert"></p></div><p id="clock"><b id="ck">--:--</b><span id="cks">시간표 기준 열차 위치</span></p>
+<form id="keyform"><label for="kkey">JavaScript 키</label><input id="kkey" autocomplete="off" spellcheck="false"><button>저장하고 지도 열기</button></form><p id="keymsg" role="alert"></p><div id="keyhelp"></div></div><p id="clock"><b id="ck">--:--</b><span id="cks">시간표 기준 열차 위치</span></p>
 <div id="sctl"><button id="play">▶ 여정 재생</button><button id="vme" aria-pressed="false">내 위치</button><button id="vall" aria-pressed="true">전체</button><button id="zin" aria-label="확대">+</button><button id="zout" aria-label="축소">−</button></div></div>
 <svg id="map" viewBox="0 0 390 640" role="img" aria-label="운정에서 동탄까지 경로 약도"></svg>
 <p id="cap">배경은 카카오맵입니다. GTX-A 열차는 시간표대로 움직입니다. 버스와 지하철은 실시간 위치가 아니라 배차 간격으로 그린 예상 위치입니다. ▼는 내가 탈 차입니다. <button id="keyreset" type="button">카카오 키 다시 입력</button></p></section>
@@ -365,12 +365,16 @@ $('gps').onclick=()=>{if(watch!=null){navigator.geolocation.clearWatch(watch);wa
 (()=>{
 const KK='kakaoJsKey';let key='';try{key=localStorage.getItem(KK)||''}catch(e){}key=key||window.APP_CONFIG?.kakaoKey||'';
 const ask=m=>{$('keybox').hidden=false;$('keymsg').textContent=m||''};
-$('keyform').addEventListener('submit',e=>{e.preventDefault();const v=$('kkey').value.trim();if(!v)return;try{localStorage.setItem(KK,v)}catch(e){}location.reload()});
+$('keyform').addEventListener('submit',e=>{e.preventDefault();const v=$('kkey').value.replace(/[\s'"]/g,'');if(!v)return;if(!/^[0-9a-f]{32}$/i.test(v))return ask('키 모양이 다릅니다. JavaScript 키는 영문과 숫자 32자리입니다. 앱 ID나 앱 이름이 아닌지 확인해 주세요.');try{localStorage.setItem(KK,v)}catch(e){}location.reload()});
 $('keyreset').onclick=()=>{try{localStorage.removeItem(KK)}catch(e){}location.reload()};
+if(location.protocol==='file:')return ask('컴퓨터에 있는 파일로 열면 카카오 지도가 나오지 않습니다. 웹 주소 https://koredin417-rgb.github.io/unjeong-dongtan-eta/ 로 열어 주세요.');
 if(!key)return ask('');
+const fail=()=>{ask('카카오가 지도 요청을 거절했습니다. 아래 링크를 누르면 카카오가 보낸 이유가 나옵니다.');const u=document.createElement('a');u.href=sc.src;u.target='_blank';u.rel='noopener';u.referrerPolicy='origin';u.textContent='카카오가 보낸 오류 보기';
+ const l=document.createElement('ul');for(const[k,v]of[['domain mismatched','카카오 콘솔의 JavaScript SDK 도메인에 '+location.origin+' 을 등록합니다.'],['disabled','카카오 콘솔에서 카카오맵 사용 설정을 켭니다.'],['does not exist','키를 잘못 넣었습니다. JavaScript 키를 다시 복사합니다.']]){const li=document.createElement('li'),b=document.createElement('b');b.textContent=k;li.append(b,' 가 보이면: '+v);l.append(li)}
+ $('keymsg').append(document.createElement('br'),u);$('keyhelp').replaceChildren(l)};
 const sc=document.createElement('script');sc.src='https://dapi.kakao.com/v2/maps/sdk.js?autoload=false&libraries=services&appkey='+encodeURIComponent(key);
-sc.onerror=()=>ask('카카오 지도를 불러오지 못했습니다. 키가 맞는지, 이 페이지 주소가 카카오 개발자 콘솔에 등록되어 있는지 확인해 주세요.');
-sc.onload=()=>{try{kakao.maps.load(init)}catch(e){console.error(e);ask('카카오 지도를 시작하지 못했습니다.')}};document.head.append(sc);
+sc.onerror=fail;
+sc.onload=()=>{const bad=e=>{console.error(e);ask('지도를 그리다 오류가 났습니다: '+(e&&e.message||e))};try{kakao.maps.load(()=>{try{init()}catch(e){bad(e)}})}catch(e){bad(e)}};document.head.append(sc);
 function init(){
 const K=kakao.maps,LL=p=>new K.LatLng(p[0],p[1]),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const map=new K.Map($('kmap'),{center:LL([37.47,126.92]),level:11});
