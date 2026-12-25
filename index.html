@@ -5,32 +5,31 @@
 <meta name="description" content="가족의 현재 위치와 대중교통 도착 예상 시각을 지도에서 함께 보는 페이지">
 <meta property="og:title" content="WhereUat">
 <meta name="apple-mobile-web-app-title" content="WhereUat">
-<meta name="theme-color" content="#1a2230">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=2">
+<meta name="theme-color" content="#14181e">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head><body>
 <div id="app">
 <section id="top" aria-label="출발지와 도착지">
-  <h1>WhereUat</h1>
+  <div id="when"><h1>WhereUat</h1><button id="whenb" aria-haspopup="dialog"></button><button id="again" aria-label="다시 찾기" title="다시 찾기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 11a8 8 0 1 0-1.8 6M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
   <div id="od">
     <button class="field" data-w="start"><i class="dot s"></i><span class="lb">출발</span><b id="tS"></b></button>
     <button class="field" data-w="end"><i class="dot e"></i><span class="lb">도착</span><b id="tE"></b></button>
-    <button id="swap" aria-label="출발지와 도착지 맞바꾸기"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 4v15M8 19l-4-4M8 19l4-4M16 20V5M16 5l-4 4M16 5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button id="swap" aria-label="출발지와 도착지 맞바꾸기"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 4v15M8 19l-4-4M8 19l4-4M16 20V5M16 5l-4 4M16 5l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
-  <div id="when"><button id="whenb" aria-expanded="false" aria-controls="whenbox"></button><button id="again">다시 찾기</button>
-    <div id="whenbox" hidden><label>출발 시각 <input type="time" id="at"></label><button id="now">지금 출발로</button></div></div>
 </section>
 
 <section id="maps" aria-label="지도">
   <div class="mapbox" id="routebox"><div class="map" id="kmap"></div>
     <p id="hint" role="status" hidden><span></span><button></button></p>
-    <div class="mctl"><button id="famtoggle" aria-pressed="false">가족</button><button id="fitall">전체 경로</button></div>
+    <div class="mctl"><button id="famtoggle" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.2 3.2 0 0 1 0 6M18 14.5c2.2.8 3.5 2.8 3.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>가족</button><button id="fitall"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 19a2 2 0 1 0 0-.01M18 5a2 2 0 1 0 0-.01M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>전체 경로</button></div>
     <div id="people" role="group" aria-label="가족 이름을 누르면 그 위치로 이동합니다" hidden></div>
     <div class="mzoom"><button id="locme" aria-label="내 위치로 이동"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button id="zin" aria-label="확대">+</button><button id="zout" aria-label="축소">−</button></div>
-    <div id="pv"><button id="play">여정 미리보기</button><div id="pvbar" hidden><button id="pvpause" aria-label="멈춤">멈춤</button><input type="range" id="pvt" min="0" max="1000" value="0" aria-label="미리보기 시각"><output id="pvc"></output><button id="pvx">끝내기</button></div></div>
+    <div id="pv"><button id="play" aria-label="여정 미리보기" title="여정 미리보기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg></button><div id="pvbar" hidden><button id="pvpause" aria-label="멈춤"></button><input type="range" id="pvt" min="0" max="1000" value="0" aria-label="미리보기 시각"><output id="pvc"></output><button id="pvx" aria-label="끝내기" title="끝내기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div>
   </div>
 </section>
 
+<div id="sheet" data-s="half"><button id="grip" aria-controls="panel" aria-expanded="true" aria-label="정보 더 펼치기"></button>
 <main id="panel">
   <p id="geo" role="status"></p>
   <section id="list"></section>
@@ -43,20 +42,30 @@
     <p>버스·지하철 시간표 국가교통DB, <a href="https://transitous.org/sources/">Transitous 자료 출처</a></p>
     <p><a href="https://github.com/koredin417-rgb/WhereUat">소스 코드와 문의</a></p>
   </footer>
-</main>
+</main></div>
 </div>
 
 <dialog id="find" aria-labelledby="findt">
-  <form id="pf"><button type="button" id="pclose" aria-label="닫기">←</button><label id="findt" for="pq"></label><input id="pq" type="search" autocomplete="off" enterkeyhint="search" placeholder="장소나 주소 검색"></form>
-  <div class="quick"><button id="pgps">현재 위치</button><button id="pmap">지도에서 선택</button></div>
+  <form id="pf"><button type="button" id="pclose" aria-label="닫기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><label id="findt" for="pq"></label><input id="pq" type="search" autocomplete="off" enterkeyhint="search" placeholder="장소나 주소 검색"><button type="button" id="pclear" aria-label="검색어 지우기" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#66727f"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="#f8fafc" stroke-width="1.8" stroke-linecap="round"/></svg></button></form>
+  <div class="quick"><button id="pgps"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M21 3L3 10.5l7.5 3L13.5 21z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>현재 위치</button><button id="pmap"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 6l6-2.5 6 2.5 6-2.5V18l-6 2.5L9 18l-6 2.5zM9 3.5V18M15 6v14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>지도에서 선택</button></div>
+  <div id="smap" aria-label="검색 결과 위치" hidden></div>
   <p id="pm" role="status"></p>
   <div id="pr"></div>
 </dialog>
 
+<dialog id="time" aria-labelledby="timet">
+  <div class="th"><h2 id="timet">시간 설정</h2><button id="tclose" aria-label="닫기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+  <div id="tmode" role="group" aria-label="무엇을 기준으로 찾을까요"><button data-m="go">출발</button><button data-m="arr">도착</button><button data-m="last">막차</button></div>
+  <div class="whs"><div class="wh" id="wd" aria-label="날짜"></div><div class="wh" id="wa" aria-label="오전 오후"></div><div class="wh" id="wh" aria-label="시"></div><span class="co" aria-hidden="true">:</span><div class="wh" id="wm" aria-label="분"></div></div>
+  <p id="tmsg" role="status"></p>
+  <div class="tf2"><button id="now">지금 출발</button><button id="tok">확인</button></div>
+</dialog>
+
 <script src="config.js?v=6"></script>
 <script src="route.js?v=2"></script>
-<script src="timetable.js?v=1"></script>
-<script src="app.js?v=3"></script>
-<script src="map.js?v=1"></script>
-<script type="module" src="family.js?v=4"></script>
+<script src="timetable.js?v=2"></script>
+<script src="app.js?v=4"></script>
+<script src="sheet.js?v=1"></script>
+<script src="map.js?v=2"></script>
+<script type="module" src="family.js?v=5"></script>
 </body></html>

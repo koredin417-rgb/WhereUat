@@ -20,6 +20,7 @@ https://koredin417-rgb.github.io/WhereUat/
 | `map.js` | 지도, 차량, 가족 표시 |
 | `timetable.js` | 실시간 도착과 시간표 |
 | `route.js` | 카카오 대중교통 길찾기 요청과 결과 저장 |
+| `sheet.js` | 휴대폰 화면의 아래 정보 시트 높이 조절 |
 | `family.js` | 로그인, 가족 그룹, 위치 공유 |
 | `worker/route-proxy.js` | 인증키를 숨기는 중계 서버(Cloudflare Workers) |
 | `config.js` | Firebase 웹 설정, 카카오 지도 키, 중계 서버 주소 |

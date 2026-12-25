@@ -21,15 +21,15 @@ window.TT = (() => {
   // ---- 전국 버스·지하철 시간표: Transitous (국가교통DB 자료, 키 없음)
   const mem = new Map();
   const mins = s => (Date.parse(s) - day0()) / 6e4;
-  async function board(where, t, radius, n) { // where: 좌표 또는 정류장 ID
-    const q = new URLSearchParams({ ...(Array.isArray(where) ? { center: where.map(x => (+x).toFixed(6)).join() } : { stopId: where }), radius, n, time: new Date(day0() + Math.floor(t) * 6e4).toISOString() });
-    const r = await fetch('https://api.transitous.org/api/v5/stoptimes?' + q);
+  async function board(where, t, radius, n, early) { // where: 좌표 또는 정류장 ID, early: 그 시각 이전의 차
+    const q = new URLSearchParams({ ...(Array.isArray(where) ? { center: where.map(x => (+x).toFixed(6)).join() } : { stopId: where }), radius, n, time: new Date(day0() + Math.floor(t) * 6e4).toISOString(), ...(early && { direction: 'EARLIER' }) });
+    const r = await fetch('https://api.transitous.org/api/v5/stoptimes?' + q, { signal: AbortSignal.timeout?.(12000) }); // 답이 없으면 어림값으로 넘어갑니다
     if (!r.ok) throw Error('시간표 ' + r.status);
     return (await r.json()).stopTimes || [];
   }
-  async function fetchLeg(s, t) {
+  async function fetchLeg(s, t, early) {
     const hit = x => s.names.some(n => s.sub ? x.routeShortName === n || x.routeShortName.endsWith(n) : x.routeShortName === n), at = x => x.place.lat + ',' + x.place.lon;
-    const [A, B] = await Promise.all([board(s.fp, t, s.sub ? 200 : 60, s.sub ? 300 : 600), board(s.tp, t + s.min * .4, s.sub ? 200 : 90, 600)]);
+    const [A, B] = await Promise.all([board(s.fp, t, s.sub ? 200 : 60, s.sub && !early ? 300 : 600, early), board(s.tp, t + s.min * (early ? 1.8 : .4), s.sub ? 200 : 90, 600, early)]);
     const arr = new Map(B.filter(hit).map(x => [x.tripId, mins(x.place.scheduledArrival || x.place.arrival)]));
     let own = A.filter(x => hit(x) && x.place.scheduledDeparture);
     // 내리는 곳에 같은 차가 알맞은 시각에 서는지로 방향을 가립니다. true 맞음, false 반대쪽, null 모름
@@ -40,7 +40,7 @@ window.TT = (() => {
     } else if (own.length) {
       // 버스는 정류장이 곧 방향입니다. 하차 정류장이 자료에 없는 새 정류장이면 가장 가까운 정류장을 고릅니다.
       const far = x => (x.place.lat - s.fp[0]) ** 2 + ((x.place.lon - s.fp[1]) * .8) ** 2, sure = own.filter(way), pick = (sure.length ? sure : own).reduce((a, b) => far(b) < far(a) ? b : a);
-      if (own.filter(x => at(x) === at(pick)).length < 6) own = own.concat((await board(pick.place.stopId, t, 1, 600).catch(() => [])).filter(x => hit(x) && x.place.scheduledDeparture)); // 붐비는 정류장은 다른 노선에 밀려 몇 편만 옵니다
+      if (own.filter(x => at(x) === at(pick)).length < 6) own = own.concat((await board(pick.place.stopId, t, 1, 600, early).catch(() => [])).filter(x => hit(x) && x.place.scheduledDeparture)); // 붐비는 정류장은 다른 노선에 밀려 몇 편만 옵니다
       own = own.filter(x => at(x) === at(pick) && way(x) !== false);
     }
     let back = 0;
@@ -50,7 +50,14 @@ window.TT = (() => {
     }
     const seen = new Set(), list = own.map(x => ({ e: back ? 1 : 0, t: mins(x.place.scheduledDeparture) - back, n: s.sub ? s.names[0] : x.routeShortName, h: x.headsign })).sort((a, b) => a.t - b.t).filter(r => { const k = r.n + Math.round(r.t); return !seen.has(k) && seen.add(k); });
     const ids = back ? [] : [...new Set(own.map(x => String(x.place.stopId).match(/_(\d{9})$/)?.[1]).filter(Boolean))].slice(0, 3); // 경기버스 실시간 조회에 쓰는 정류장 번호
+    if (early) { const ok = list.filter(x => x.t <= t + .25), low = Math.min(...A.map(x => mins(x.place.scheduledDeparture || x.place.departure)).filter(Number.isFinite)); return { list: ok, ids, low }; }
     return list.length ? { list, ids, from: t } : null;
+  }
+  function before(s, t) { // t까지 떠나는 차. 도착 시각 기준과 막차를 거꾸로 계산할 때 씁니다
+    const t1 = Math.ceil(t), k = ['~', Math.floor(day0() / 864e5), t1, s.names.join(), ...s.fp, ...s.tp].join('|');
+    const run = async () => { let at = t1; for (let i = 0; i < 5; i++) { const v = await fetchLeg(s, at, true); if (v.list.length) return v; at = v.low < at - 1 ? v.low : at - 120; if (at < t1 - 1080) break; } return null; };
+    if (!mem.has(k)) mem.set(k, run().catch(e => { console.warn(e); setTimeout(() => mem.delete(k), 6e4); return null; }));
+    return mem.get(k);
   }
   function plan(s, t) { // 같은 구간은 30분 단위로 한 번만 받습니다.
     const t1 = Math.floor((t - 15) / 30) * 30, k = [Math.floor(day0() / 864e5), t1, s.names.join(), ...s.fp, ...s.tp].join('|');
@@ -91,5 +98,5 @@ window.TT = (() => {
     const out = list.filter(x => g.at[x.to] >= g.at[b] && (g.at[x.at] < g.at[a] || x.at === a && !x.left)).map(x => ({ t: Math.max(now(), x.t + g.at[a] - g.at[x.at]), n: 'GTX-A' })).sort((p, q) => p.t - q.t);
     return out.length ? { at: now(), list: out } : null;
   }
-  return { gtx, plan, live, ready, trains, onLeg, gtxLive, now, day0 };
+  return { gtx, plan, before, live, ready, trains, onLeg, gtxLive, now, day0 };
 })();
