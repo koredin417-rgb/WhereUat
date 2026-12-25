@@ -8,7 +8,8 @@ const btn = (t, fn) => h('button', { textContent: t, onclick: async () => { try 
 
 const icb = (b, n, t, only) => { b.innerHTML = ic(n); if (only) { b.classList.add('ico'); b.setAttribute('aria-label', t); b.title = t; } else b.append(h('span', { textContent: t })); return b; }; // 아이콘만, 또는 아이콘과 글
 const pri = b => { b.className = 'pri'; return b; };
-let A, D, auth, db, user = null, fid = null, fam = null, msg = '', ready = false, stopFam = null, setup = false, sharing = null, busy = false; // sharing: 내 위치를 지금 가족에게 보여 주는지
+const APP = window.WhereUatApp; // Android 앱 안에서 열렸을 때만 있습니다. 로그인과 화면이 꺼진 동안의 위치 전송을 앱이 맡습니다
+let A, D, auth, db, user = null, fid = null, fam = null, msg = '', ready = false, stopFam = null, setup = false, sharing = null, busy = false, known = false; // sharing: 내 위치를 지금 가족에게 보여 주는지. known: 어느 가족인지 서버에서 읽었는지
 const locs = {}, subs = {}; let sel = null, okMsg = ''; // sel: 목록에서 펼친 구성원
 const note = () => h('p', { className: msg === okMsg ? 'fok' : 'fwarn', role: 'status', textContent: msg });
 const invite = () => { const m = location.hash.match(/^#join-([0-9a-f]{32})-([0-9a-f]{32})$/); return m && { f: m[1], code: m[2] }; };
@@ -38,6 +39,19 @@ window.familySync = () => window.kk?.family?.(list().map(m => ({ id: m.u, batt: 
 
 const mine = () => fam?.members?.[user?.uid]?.token;
 
+// ---------- 앱 안에서: 공유가 켜졌는지 꺼졌는지 확실히 알 때만 앱에 알립니다. 모를 때(불러오는 중, 인터넷 끊김)는 앱이 하던 대로 둡니다
+let told = null;
+function tellApp() {
+  if (!APP || !ready) return;
+  const t = mine(), want = !user ? '' : !known ? null : !fid ? '' : !fam ? null : !t || sharing === false ? '' : sharing === true ? t : null;
+  if (want == null || want === told) return;
+  told = want; if (want) APP.share(want); else APP.shareOff();
+}
+const login = () => APP ? APP.login() : A.signInWithPopup(auth, new A.GoogleAuthProvider()); // 앱 안의 화면에서는 Google이 로그인 창을 막아, 앱이 대신 로그인해 토큰을 넘겨 줍니다
+window.whereuatLogin = t => A.signInWithCredential(auth, A.GoogleAuthProvider.credential(t)).catch(e => { console.error(e); msg = '로그인하지 못했습니다: ' + (e.code || e.message); draw(); });
+window.whereuatLoginFailed = m => { msg = m || ''; draw(); };
+const appBtn = () => APP ? icb(btn('', () => APP.settings()), 'phone', '앱 설정') : null;
+
 // ---------- 이 기기에서 위치 보내기. 여러 기기에 로그인해도 마지막으로 고른 한 기기(by)만 보냅니다
 const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
 const kept = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -59,7 +73,7 @@ async function sendHere() { // 이 기기가 맡습니다. 보내던 다른 기�
   const t = mine(); await D.update(D.ref(db, 'dev/' + t), { by: DEV });
   keep('famShare', t); last = { at: 0, tst: 0, p: null }; if (!gps) startGps(true); push();
 }
-const shareNote = on => !on ? '가족에게 오프라인으로 보입니다' : locs[mine()]?.by === 'app' ? '휴대폰 앱이 계속 보내고 있습니다'
+const shareNote = on => !on ? '가족에게 오프라인으로 보입니다' : APP ? '화면이 꺼져도 이 앱이 보냅니다' : locs[mine()]?.by === 'app' ? '휴대폰 앱이 계속 보내고 있습니다'
   : !here() ? '다른 기기나 앱에서 보냅니다' : gps ? '이 화면을 열어 둔 동안 보냅니다' : '위치를 허용하면 보내기 시작합니다';
 function watchTokens() {
   const want = new Set(list().map(m => m.token).filter(Boolean));
@@ -91,7 +105,8 @@ async function shareOn() {
   let t = mine(), fresh = !t; if (fresh) t = rnd(20);
   await set('tokens/' + t, { u: user.uid, f: fid });
   if (fresh) await set(`families/${fid}/members/${user.uid}/token`, t);
-  await sendHere(); sharing = true; subs[t]?.(); delete subs[t]; watchTokens(); push();
+  if (!APP) await sendHere(); // 앱 안에서는 앱이 보냅니다
+  sharing = true; subs[t]?.(); delete subs[t]; watchTokens(); push();
 }
 async function shareOff() {
   const t = mine(); keep('famShare', null); await set('dev/' + t, null); await set('tokens/' + t, null);
@@ -109,15 +124,12 @@ function trackLink(t) {
 }
 const ask = (t, fn, n, red) => { let armed = false; const base = red ? 'red' : '', set = (x, c) => { icb(b, n, x); b.className = c; }; const b = h('button', { onclick: () => { if (!armed) { armed = true; set('정말 ' + t + '?', 'arm'); setTimeout(() => { armed = false; set(t, base); }, 6000); return; } go.onclick(); } }); const go = btn('', fn); set(t, base); return b; };
 
-// WhereUat 앱에 열쇠를 넘깁니다. 받을 앱을 정해 두어 다른 앱이 가로채지 못합니다
-const appLink = t => `intent://share?t=${t}#Intent;scheme=whereuat;package=io.github.koredin417.whereuat;end`;
 function guide(t) {
   const apk = window.APP_CONFIG.androidApp;
   if (apk) return h('ol', { className: 'fsteps' },
-    h('li', {}, h('a', { href: apk, textContent: 'WhereUat 앱' }), '을 받아 설치합니다.'),
-    h('li', {}, '이 휴대폰에서 ', h('a', { href: appLink(t), textContent: '앱과 연결하기' }), '를 누르고 공유를 시작합니다.'),
-    h('li', {}, '앱 안내대로 위치를 "항상 허용"으로 바꾸고 배터리 제한을 풉니다.'),
-    h('li', { className: 'tip' }, '연결 링크에는 이 휴대폰 전용 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.'));
+    h('li', {}, 'Android 휴대폰에 ', h('a', { href: apk, textContent: 'WhereUat 앱' }), '을 받아 설치합니다.'),
+    h('li', {}, '앱을 열고 같은 Google 계정으로 로그인합니다. 지도와 가족 화면이 앱 안에 그대로 나옵니다.'),
+    h('li', {}, '앱 안내대로 위치를 "항상 허용"으로 바꾸고 배터리 제한을 풉니다.'));
   return h('ol', { className: 'fsteps' },
     h('li', {}, 'OwnTracks 앱을 설치합니다. ', h('a', { href: 'https://apps.apple.com/app/owntracks/id692424691', textContent: 'iPhone' }), ', ', h('a', { href: 'https://play.google.com/store/apps/details?id=org.owntracks.android', textContent: 'Android' })),
     h('li', {}, '이 휴대폰에서 ', h('a', { href: trackLink(t), textContent: 'OwnTracks에 설정 넣기' }), '를 누르고 가져오기를 확인합니다.'),
@@ -126,6 +138,7 @@ function guide(t) {
     h('li', { className: 'tip' }, '설정 링크에는 이 휴대폰 전용 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.'));
 }
 function draw() {
+  tellApp();
   if ($f.contains(document.activeElement) && document.activeElement === prompt_) return familySync();
   const out = [h('h2', { textContent: '가족 위치' })];
   if (!cfg) out.push(h('p', { textContent: 'Firebase 연결을 준비하고 있습니다.' }));
@@ -133,11 +146,11 @@ function draw() {
   else if (!user) {
     out.push(h('p', { textContent: invite() ? '가족 그룹에 초대받았습니다. 로그인하면 들어갈 수 있습니다.' : '로그인한 가족끼리만 서로의 위치를 봅니다.' }));
     if (/KAKAOTALK|NAVER|Instagram|FBAN/i.test(navigator.userAgent)) out.push(h('p', { className: 'fwarn', textContent: '앱 안의 브라우저에서는 Google 로그인이 막힙니다. Safari나 Chrome에서 이 주소를 열어 주세요.' }));
-    out.push(h('div', { className: 'ctl' }, pri(btn('Google로 로그인', () => A.signInWithPopup(auth, new A.GoogleAuthProvider())))));
+    out.push(h('div', { className: 'ctl' }, pri(btn('Google로 로그인', login))), APP ? h('div', { className: 'ctl quiet' }, appBtn()) : null);
   } else if (!fid || invite() && invite().f !== fid) {
     const v = invite(); if (!prompt_.value) prompt_.value = (user.displayName || '').slice(0, 20);
     out.push(h('p', { textContent: v ? '초대받은 가족 그룹에 들어갑니다. 지도에 보일 이름을 적어 주세요.' : '가족 그룹을 만들고 초대 링크를 보내세요. 이미 그룹이 있으면 받은 링크로 다시 열어 주세요.' }),
-      h('div', { className: 'ctl' }, h('label', { htmlFor: 'famName', textContent: '표시 이름' }), prompt_, v ? pri(btn('가족 그룹 들어가기', () => join(v))) : pri(btn('가족 그룹 만들기', create))), h('div', { className: 'ctl quiet' }, icb(btn('', () => A.signOut(auth)), 'out', '로그아웃')));
+      h('div', { className: 'ctl' }, h('label', { htmlFor: 'famName', textContent: '표시 이름' }), prompt_, v ? pri(btn('가족 그룹 들어가기', () => join(v))) : pri(btn('가족 그룹 만들기', create))), h('div', { className: 'ctl quiet' }, icb(btn('', () => A.signOut(auth)), 'out', '로그아웃'), appBtn()));
   } else if (!fam) out.push(h('p', { textContent: '가족 정보를 불러오는 중입니다.' }));
   else {
     const me = fam.members[user.uid], own = fam.owner === user.uid, on = !!me?.token && sharing === true;
@@ -163,11 +176,11 @@ function draw() {
     })));
     out.push(h('div', { className: 'ctl' },
       icb(btn('', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); okMsg = msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; }), 'link', '초대 링크 복사', true),
-      on && !here() && locs[me.token]?.by !== 'app' ? btn('이 기기에서 보내기', sendHere) : null,
-      on ? (b => { b.setAttribute('aria-expanded', setup); return b; })(icb(btn('', () => { setup = !setup; }), 'phone', '화면이 꺼져도 공유')) : null));
+      on && !APP && !here() && locs[me.token]?.by !== 'app' ? btn('이 기기에서 보내기', sendHere) : null,
+      on && !APP ? (b => { b.setAttribute('aria-expanded', setup); return b; })(icb(btn('', () => { setup = !setup; }), 'phone', '화면이 꺼져도 공유')) : null));
     if (msg) { out.push(note()); }
     if (on && setup) out.push(guide(me.token));
-    out.push(h('div', { className: 'ctl quiet' }, ask('그룹 나가기', () => leave(user.uid), 'out', true), icb(btn('', () => A.signOut(auth)), 'out', '로그아웃')));
+    out.push(h('div', { className: 'ctl quiet' }, ask('그룹 나가기', () => leave(user.uid), 'out', true), icb(btn('', () => A.signOut(auth)), 'out', '로그아웃'), appBtn()));
     out.push(h('small', { textContent: '마지막 위치 하나만 저장하고 이동 기록은 남기지 않습니다. 공유를 끄면 저장된 위치도 지워집니다.' }));
   }
   if (msg && ready && !fam) out.push(note());
@@ -178,8 +191,8 @@ if (cfg) try {
   const [app, a, d] = await Promise.all(['app', 'auth', 'database'].map(x => import(`${CDN}firebase-${x}.js`)));
   A = a; D = d; const inst = app.initializeApp(cfg); auth = A.getAuth(inst); db = D.getDatabase(inst); auth.languageCode = 'ko';
   A.onAuthStateChanged(auth, async u => {
-    user = u; msg = ''; sharing = null; openFam(null);
-    if (u) try { openFam((await D.get(D.ref(db, 'users/' + u.uid))).val()); } catch (e) { console.error(e); msg = '가족 정보를 읽지 못했습니다.'; }
+    user = u; msg = ''; sharing = null; known = false; openFam(null);
+    if (u) try { openFam((await D.get(D.ref(db, 'users/' + u.uid))).val()); known = true; } catch (e) { console.error(e); msg = '가족 정보를 읽지 못했습니다.'; }
     ready = true; draw();
   });
   setInterval(() => { watchTokens(); if (here() && gps && !document.hidden && Date.now() - gps.at > 50000) navigator.geolocation.getCurrentPosition(p => onFix(p.coords), () => {}, { maximumAge: 0, timeout: 20000 }); // 멈춰 있으면 새 위치가 오지 않으므로 다시 묻습니다

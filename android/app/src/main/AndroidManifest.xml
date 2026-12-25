@@ -16,16 +16,13 @@
     <!-- 위치 열쇠가 들어 있으므로 백업하지 않습니다 -->
     <application android:label="WhereUat" android:icon="@mipmap/ic_launcher" android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules" tools:targetApi="31" android:theme="@style/App">
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
+        <!-- 화면을 돌려도 웹 화면을 다시 불러오지 않습니다 -->
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="whereuat" android:host="share" />
             </intent-filter>
         </activity>
         <service android:name=".ShareService" android:exported="false" android:foregroundServiceType="location" />

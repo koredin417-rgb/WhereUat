@@ -1,10 +1,11 @@
 package io.github.koredin417.whereuat;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -12,134 +13,236 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.View;
+import android.webkit.GeolocationPermissions;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** 지도는 로그인되어 있는 브라우저 화면으로 열고, 여기서는 연결과 권한만 다룹니다. */
-public class MainActivity extends Activity {
-    private static final String WEB = "https://koredin417-rgb.github.io/WhereUat/";
-    private LinearLayout box;
+import org.json.JSONObject;
 
+/** WhereUat 웹 화면을 앱 안에 띄우고, 웹이 못 하는 것(Google 로그인, 화면이 꺼진 동안의 위치 전송, 권한)을 맡습니다. */
+public class MainActivity extends Activity implements WebBridge.Host {
+    private static final String WEB = "https://koredin417-rgb.github.io/WhereUat/";
+    private static final int BG = 0xFF14181E;
+    WebView web;
+    Login login = new GoogleLogin();
+    private LinearLayout map, box, bar, offline;
+    private ScrollView settings;
+    private GeolocationPermissions.Callback geoAnswer;
+    private String geoOrigin;
+
+    @SuppressLint("SetJavaScriptEnabled") // WhereUat 화면만 띄우고, 다른 사이트는 브라우저로 넘깁니다
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        Intent i = getIntent();
-        boolean plain = Intent.ACTION_MAIN.equals(i.getAction()) && !i.getBooleanExtra("settings", false);
-        if (b == null && plain && ShareService.on(this) && ready()) { ShareService.start(this); openMap(); finish(); return; } // 다 켜져 있으면 바로 지도로
-        ScrollView s = new ScrollView(this);
-        s.setFitsSystemWindows(true);
-        box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(24), dp(40), dp(24), dp(24));
-        s.addView(box);
-        setContentView(s);
-        if (b == null) connect(i);
+        FrameLayout root = new FrameLayout(this);
+        root.setFitsSystemWindows(true);
+        root.setBackgroundColor(BG);
+
+        map = column(); map.setTag("map");
+        web = new WebView(this);
+        web.setBackgroundColor(BG);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true); // 로그인을 기억합니다
+        web.addJavascriptInterface(new WebBridge(this), WebBridge.NAME);
+        web.setWebViewClient(new Pages());
+        web.setWebChromeClient(new Asks());
+        offline = column(); offline.setGravity(Gravity.CENTER); offline.setPadding(dp(24), dp(24), dp(24), dp(24)); offline.setVisibility(View.GONE);
+        bar = column(); bar.setPadding(dp(16), dp(10), dp(16), dp(14)); bar.setBackgroundColor(0xFF1B212A); bar.setVisibility(View.GONE);
+        map.addView(web, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        map.addView(offline, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        map.addView(bar);
+
+        settings = new ScrollView(this);
+        box = column(); box.setPadding(dp(24), dp(40), dp(24), dp(24));
+        settings.addView(box);
+
+        root.addView(map); root.addView(settings);
+        setContentView(root);
+        if (b == null || web.restoreState(b) == null) web.loadUrl(WEB);
+        show(getIntent().getBooleanExtra("settings", false));
     }
 
-    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); connect(i); }
+    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); show(i.getBooleanExtra("settings", false)); }
     @Override protected void onResume() {
         super.onResume();
-        if (box == null) return;
+        web.onResume();
         ShareService.start(this);
         Updater.check(this, Updater.SOON, this::redraw); // 화면을 열 때마다 보되 10분 안에는 다시 묻지 않습니다
-        draw();
+        redraw();
     }
-    private void redraw() { if (!isFinishing() && !isDestroyed()) draw(); }
+    @Override protected void onPause() { web.onPause(); super.onPause(); }
+    @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+    @Override public void onBackPressed() {
+        if (settings.getVisibility() == View.VISIBLE) show(false);
+        else if (web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) {
+        if (geoAnswer != null) { geoAnswer.invoke(geoOrigin, ShareService.canLocate(this), false); geoAnswer = null; }
         if (r == 1 && !ShareService.canLocate(this) && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)) appSettings(); // 두 번 거부하면 설정에서만 바꿀 수 있습니다
-        ShareService.start(this); draw();
+        ShareService.start(this); redraw();
     }
 
-    /** 아무 웹페이지나 이 링크를 열 수 있으므로, 사람이 확인해야만 연결합니다. */
-    private void connect(Intent i) {
-        Uri u = i.getData();
-        if (!Intent.ACTION_VIEW.equals(i.getAction()) || u == null || !u.isHierarchical()) return;
-        String t = u.getQueryParameter("t");
-        if (t == null || !t.matches("[0-9a-f]{40}")) return;
-        if (t.equals(ShareService.token(this)) && ShareService.on(this)) return;
-        new AlertDialog.Builder(this).setTitle("위치 공유를 시작할까요?")
-                .setMessage("WhereUat 가족 그룹에 이 휴대폰의 위치를 계속 보냅니다.\n\n방금 WhereUat 가족 화면에서 \"앱과 연결하기\"를 직접 눌렀을 때만 시작하세요.")
-                .setNegativeButton("취소", null)
-                .setPositiveButton("시작", (d, w) -> { ShareService.prefs(this).edit().putString("token", t).putBoolean("on", true).apply(); next(); })
-                .show();
+    // ---------- 웹 화면이 부르는 것 (WebBridge.Host)
+    @Override public boolean trusted() { return ours(web.getUrl()); }
+
+    @Override public void login() {
+        login.start(this, new Login.Result() {
+            @Override public void token(String t) { tell("whereuatLogin", t); }
+            @Override public void failed(String m) { tell("whereuatLoginFailed", m); }
+        });
+    }
+    private void tell(String fn, String arg) { if (trusted()) web.evaluateJavascript("window." + fn + "(" + JSONObject.quote(arg) + ")", null); }
+
+    /** 웹 화면은 열릴 때마다 공유가 켜져 있다고 알려 줍니다. 새로 켰을 때만 권한을 바로 묻습니다. */
+    @Override public void share(String token) {
+        boolean fresh = !ShareService.on(this) || !token.equals(ShareService.token(this));
+        ShareService.prefs(this).edit().putString("token", token).putBoolean("on", true).apply();
+        if (fresh) next(); else ShareService.start(this);
+        redraw();
     }
 
+    @Override public void shareOff() {
+        ShareService.prefs(this).edit().putBoolean("on", false).apply();
+        stopService(new Intent(this, ShareService.class));
+        redraw();
+    }
+
+    @Override public void settings() { show(true); }
+
+    // ---------- 웹 화면
+    /** 우리 사이트의 주소인지. 위치 권한은 주소가 아니라 출처(https://호스트)로 물어 와서 경로가 없을 수 있습니다. */
+    private static boolean ours(String url) {
+        if (url == null) return false;
+        Uri u = Uri.parse(url), w = Uri.parse(WEB);
+        String path = u.getPath();
+        return "https".equals(u.getScheme()) && w.getHost().equals(u.getHost()) && (path == null || path.isEmpty() || path.startsWith(w.getPath()));
+    }
+
+    private final class Pages extends WebViewClient {
+        @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            if (!r.isForMainFrame() || ours(r.getUrl().toString())) return false;
+            open(new Intent(Intent.ACTION_VIEW, r.getUrl())); // 다른 사이트와 전화, 지도 앱 링크는 밖에서 엽니다
+            return true;
+        }
+        @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+            if (!r.isForMainFrame()) return;
+            offline.removeAllViews();
+            text(offline, "인터넷에 연결하지 못했습니다", 20, Color.WHITE);
+            text(offline, "연결을 확인한 뒤 다시 시도해 주세요. 위치 공유는 연결되면 이어집니다.", 15, 0xFFB4BDC9);
+            button(offline, "다시 시도", true, x -> { offline.setVisibility(View.GONE); web.setVisibility(View.VISIBLE); web.loadUrl(WEB); });
+            web.setVisibility(View.GONE); offline.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private final class Asks extends WebChromeClient {
+        /** 지도에서 내 위치를 보려면 앱에 위치 권한이 있어야 합니다. */
+        @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
+            if (!ours(origin)) { cb.invoke(origin, false, false); return; }
+            if (ShareService.canLocate(MainActivity.this)) { cb.invoke(origin, true, false); return; }
+            geoOrigin = origin; geoAnswer = cb;
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 3);
+        }
+    }
+
+    // ---------- 권한
     private boolean ready() { return ShareService.canBackground(this) && unrestricted(); }
     private boolean unrestricted() { return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()); }
+
+    /** 공유에 아직 필요한 것: {설명, 버튼}. 없으면 null. */
+    private String[] todo() {
+        if (!ShareService.on(this) || ready()) return null;
+        if (!ShareService.canLocate(this)) return new String[]{"위치를 허용해야 가족에게 보낼 수 있습니다.", "위치 허용하기"};
+        if (!ShareService.canBackground(this)) return new String[]{"휴대폰을 다시 켜도 이어지게 위치를 \"항상 허용\"으로 바꿔 주세요.", "항상 허용으로 바꾸기"};
+        return new String[]{"절전 기능이 공유를 멈추지 않게 배터리 제한을 풀어 주세요.", "배터리 제한 풀기"};
+    }
 
     /** 남은 권한을 한 번에 하나씩 묻습니다. Android는 위치와 "항상 허용"을 함께 물을 수 없습니다. */
     private void next() {
         ShareService.start(this);
+        SharedPreferences p = ShareService.prefs(this);
+        boolean notes = Build.VERSION.SDK_INT >= 33 && !ShareService.has(this, Manifest.permission.POST_NOTIFICATIONS);
         if (!ShareService.canLocate(this)) {
-            requestPermissions(Build.VERSION.SDK_INT >= 33
-                    ? new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS}
+            requestPermissions(notes ? new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.POST_NOTIFICATIONS}
                     : new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
+            p.edit().putBoolean("askedNote", true).apply();
+        } else if (notes && !p.getBoolean("askedNote", false)) { // 공유 중 알림과 업데이트 알림. 한 번만 묻습니다
+            p.edit().putBoolean("askedNote", true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4);
         } else if (!ShareService.canBackground(this)) requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, 2);
         else if (!unrestricted()) open(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
-        draw();
+        redraw();
     }
 
-    private void draw() {
+    // ---------- 화면 그리기
+    private void show(boolean set) {
+        settings.setVisibility(set ? View.VISIBLE : View.GONE);
+        map.setVisibility(set ? View.GONE : View.VISIBLE);
+        redraw();
+    }
+
+    private void redraw() {
+        if (isFinishing() || isDestroyed() || box == null) return;
+        String[] todo = todo();
+        bar.removeAllViews();
+        bar.setVisibility(todo == null ? View.GONE : View.VISIBLE);
+        if (todo != null) { text(bar, todo[0], 14, 0xFFB4BDC9); button(bar, todo[1], true, v -> next()); }
+        if (settings.getVisibility() == View.VISIBLE) draw(todo);
+    }
+
+    private void draw(String[] todo) {
         box.removeAllViews();
-        boolean linked = !ShareService.token(this).isEmpty(), on = ShareService.on(this);
+        boolean on = ShareService.on(this);
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo);
         box.addView(logo, new LinearLayout.LayoutParams(dp(108), dp(108)));
-        text(!linked ? "가족 그룹에 연결해 주세요" : !on ? "위치 공유를 껐습니다" : ShareService.canLocate(this) ? "위치를 공유하고 있습니다" : "위치 권한이 필요합니다", 24, Color.WHITE);
-        if (!linked) {
-            text("WhereUat에 로그인하고, 가족 화면에서 내 위치 공유를 켠 뒤 \"화면이 꺼져도 공유\" 안의 \"앱과 연결하기\"를 누르세요.\n\n평소 쓰는 브라우저에 이미 로그인되어 있다면 그 브라우저에서 여는 것이 가장 쉽습니다.", 16, 0xFFB4BDC9);
-            button("WhereUat 열기", true, v -> openMap());
-            update();
-            return;
-        }
-        text(!on ? "다시 켤 때까지 이 휴대폰은 위치를 보내지 않습니다." : !ShareService.canLocate(this) ? "위치를 허용해야 가족에게 보낼 수 있습니다."
-                : !ShareService.canBackground(this) ? "휴대폰을 다시 켜도 이어지게 위치를 \"항상 허용\"으로 바꿔 주세요." : !unrestricted() ? "절전 기능이 공유를 멈추지 않게 배터리 제한을 풀어 주세요." : "화면이 꺼져 있어도 계속 보냅니다.", 16, 0xFFB4BDC9);
-        if (on && !ready()) button(!ShareService.canLocate(this) ? "위치 허용하기" : !ShareService.canBackground(this) ? "항상 허용으로 바꾸기" : "배터리 제한 풀기", true, v -> next());
-        button("지도 열기", !on || ready(), v -> openMap());
-        button(on ? "위치 공유 끄기" : "위치 공유 켜기", false, v -> {
-            ShareService.prefs(this).edit().putBoolean("on", !on).apply();
-            if (on) { stopService(new Intent(this, ShareService.class)); draw(); } else next();
-        });
-        if (on) text("마지막 위치까지 지우려면 WhereUat 가족 화면에서 내 위치 공유를 끄세요.", 14, 0xFF8D97A5);
-        update();
-    }
+        text(box, !on ? "위치 공유가 꺼져 있습니다" : ShareService.canLocate(this) ? "위치를 공유하고 있습니다" : "위치 권한이 필요합니다", 24, Color.WHITE);
+        text(box, !on ? "지도 화면의 가족 화면에서 내 위치 공유를 켜면, 화면이 꺼져 있어도 이 앱이 위치를 보냅니다." : todo != null ? todo[0] : "화면이 꺼져 있어도 계속 보냅니다.", 16, 0xFFB4BDC9);
+        if (todo != null) button(box, todo[1], true, v -> next());
+        button(box, "지도로 돌아가기", todo == null, v -> show(false));
+        if (on) text(box, "공유를 끄려면 가족 화면에서 내 위치 공유를 끄세요. 저장된 마지막 위치도 함께 지워집니다.", 14, 0xFF8D97A5);
 
-    /** 화면 맨 아래: 지금 버전과 새 버전 확인. */
-    private void update() {
-        String status = Updater.status(this);
-        text("버전 " + Updater.version(this) + (status.isEmpty() ? "" : " · " + status), 14, 0xFF8D97A5);
+        String status = Updater.status(this); // 맨 아래: 지금 버전과 새 버전 확인
+        text(box, "버전 " + Updater.version(this) + (status.isEmpty() ? "" : " · " + status), 14, 0xFF8D97A5);
         if (!Updater.allowed(this)) {
-            text("새 버전이 나오면 스스로 설치하도록 이 앱의 \"앱 설치\"를 허용해 주세요. 한 번만 하면 됩니다.", 14, 0xFFB4BDC9);
-            button("자동 업데이트 허용하기", false, v -> open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
+            text(box, "새 버전이 나오면 스스로 설치하도록 이 앱의 \"앱 설치\"를 허용해 주세요. 한 번만 하면 됩니다.", 14, 0xFFB4BDC9);
+            button(box, "자동 업데이트 허용하기", false, v -> open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
         }
-        button("업데이트 확인", false, v -> {
-            if (Updater.check(this, 0, this::redraw)) { Updater.say(this, "새 버전을 확인하고 있습니다"); draw(); }
+        button(box, "업데이트 확인", false, v -> {
+            if (Updater.check(this, 0, this::redraw)) { Updater.say(this, "새 버전을 확인하고 있습니다"); redraw(); }
         });
     }
 
-    private void text(String s, int size, int color) {
+    private LinearLayout column() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
+
+    private void text(LinearLayout to, String s, int size, int color) {
         TextView t = new TextView(this);
         t.setText(s); t.setTextSize(size); t.setTextColor(color); t.setPadding(0, dp(8), 0, dp(8));
-        box.addView(t);
+        to.addView(t);
     }
 
-    private void button(String s, boolean main, View.OnClickListener f) {
+    private void button(LinearLayout to, String s, boolean main, View.OnClickListener f) {
         Button b = new Button(this);
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(10)); g.setColor(main ? 0xFF74B4FF : 0xFF232A34);
         b.setBackground(g); b.setText(s); b.setAllCaps(false); b.setTextSize(16); b.setTextColor(main ? 0xFF0B1420 : Color.WHITE); b.setOnClickListener(f);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
         p.topMargin = dp(12);
-        box.addView(b, p);
+        to.addView(b, p);
     }
 
-    /** 앱 안 화면(Custom Tab)에서는 Google 로그인 창이 따로 떨어져 로그인이 끝나지 않는 브라우저가 있어, 브라우저에서 바로 엽니다. */
-    private void openMap() { open(new Intent(Intent.ACTION_VIEW, Uri.parse(WEB))); }
-
     private void appSettings() { open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
-    private void open(Intent i) { try { startActivity(i); } catch (ActivityNotFoundException e) { draw(); } }
+    private void open(Intent i) { try { startActivity(i); } catch (ActivityNotFoundException e) { redraw(); } }
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 }

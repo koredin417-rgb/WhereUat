@@ -1,0 +1,10 @@
+<resources>
+    <!-- Android 15부터 앱 화면이 상태 표시줄 밑까지 깔립니다. 웹 화면이 가려지지 않게 예전처럼 둡니다. -->
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#74B4FF</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>
