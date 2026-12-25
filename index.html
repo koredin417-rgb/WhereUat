@@ -68,7 +68,7 @@ main{max-width:1080px;margin:auto;padding:16px max(16px,4vw) 40px;display:grid;g
 .tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:4px 0}.tr span,#pm{color:var(--soft)}
 .tr button,#pr button,#pf button{border:1.5px solid var(--line);background:none;border-radius:9px;padding:0 14px;font-weight:600}
 #twarn{color:var(--me);font-size:14px}#ed{border-top:1px solid var(--line);margin-top:10px;padding-top:12px;display:grid;gap:10px}#ed[hidden]{display:none}#ed h3{margin:0;font-size:16px}
-#od{display:grid;gap:8px;margin-top:10px}#od p{font-size:14px;color:var(--soft)}#odmsg:empty{display:none}#odform{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#odform input{flex:1 1 200px;min-height:44px;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);padding:0 10px}#odform button{border:1.5px solid var(--line);background:none;border-radius:9px;padding:0 14px;font-weight:600}#od [hidden]{display:none}
+#od{display:grid;gap:8px;margin-top:10px}#od p{font-size:14px;color:var(--soft)}#odmsg:empty{display:none}#od [hidden]{display:none}
 #pf{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#pf input{flex:1 1 200px}
 #pf input,#pmin,#pmode{min-height:44px;font:inherit;color:inherit;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);padding:0 10px}#pmin{width:84px}
 #pr{display:grid;gap:6px}#pr button{text-align:left;padding:8px 12px}#pr small{display:block;font-weight:400;color:var(--soft)}
@@ -160,8 +160,7 @@ ol#tl{list-style:none;margin:0;padding:0}
 <p id="twarn" role="status"></p>
 <div id="od"><div class="ctl"><button id="odgo">이 출발지와 도착지로 길찾기</button><button id="odoff">기본 노선으로 보기</button></div>
 <p id="odmsg" role="status"></p>
-<form id="odform"><label for="odkey">ODsay API 키</label><input id="odkey" autocomplete="off" spellcheck="false"><button>저장</button></form>
-<p id="odby"><a href="https://www.odsay.com">powered by www.ODsay.com</a></p></div>
+<p id="odby"><a id="odlink" target="_blank" rel="noopener">카카오맵에서 같은 길 보기</a></p></div>
 <div id="ed" hidden><h3 id="edt"></h3>
 <form id="pf"><label for="pq">장소나 주소</label><input id="pq" autocomplete="off"><button>검색</button></form>
 <div id="pr"></div><p id="pm" role="status"></p>
@@ -207,8 +206,8 @@ ol#tl{list-style:none;margin:0;padding:0}
 </ul></section>
 </div>
 </main>
-<script src="config.js?v=4"></script>
-<script src="odsay.js?v=1"></script>
+<script src="config.js?v=5"></script>
+<script src="route.js?v=1"></script>
 <script>
 const $=i=>document.getElementById(i);
 const hm=s=>s.split(',').map(x=>{const[h,m]=x.trim().split(':').map(Number);return (h<4?h+24:h)*60+m});
@@ -281,13 +280,13 @@ function build(){START=trip.start?{...trip.start,s:'직접 고른 출발지'}:HO
   R[k]={...BASE[k],nodes,legs}}}
 function buildOd(){if(odOn.walk){R.O0={name:'걸어가기',desc:'700m 안쪽이라 걷는 편이 빠릅니다',nodes:[START,END],legs:[access(START.p,END.p,{mode:'walk'},0)]};return}
  odOn.paths.forEach((p,x)=>{const nodes=[START],legs=[],walk=w=>legs.push({k:'walk',c:'walk',label:w&&w.m?`도보 ${w.m}m`:'갈아타기',dur:Math.max(w&&w.m?1:2,w?w.min:0)});let w=null,ride=[];
-  for(const s of p.steps){if(s.k==='w'){w=s;continue}
+  for(const s of p.steps){if(s.k==='w'){w=w?{min:w.min+s.min,m:w.m+s.m}:s;continue}
    walk(w);w=null;const nm=s.names.join(' · '),st=n=>s.sub&&!/역$/.test(n)?n+'역':n;ride.push(s.names[0]);
-   nodes.push({n:st(s.from)+(s.sub?' '+s.names[0]:''),s:s.sub?[s.way&&s.way+' 방면',s.door&&'빠른 환승 '+s.door].filter(Boolean).join(' · ')||'승강장':nm+' 승차',p:s.fp});
+   nodes.push({n:st(s.from)+(s.sub?' '+s.names[0]:''),s:s.sub?'승강장':nm+' 승차',p:s.fp});
    const list=s.c==='gtx'?(/운정중앙/.test(s.from)?GTX_U:/수서/.test(s.from)&&/성남|구성|동탄/.test(s.to)?GTX_S:null):null,base={c:s.c,label:(s.sub?'':'버스 ')+nm,tags:s.names,via:s.via,ride:()=>s.min,note:`${s.n}개 ${s.sub?'역':'정류장'} 이동`};
-   legs.push(list?{...base,k:'sched',list}:{...base,k:'hw',hwOf:()=>s.iv||(s.sub?6:15),win:[330,1440],note:base.note+(s.iv?'':' · 배차 간격 정보가 없어 어림한 값')});
+   legs.push(list?{...base,k:'sched',list}:{...base,k:'hw',hwOf:()=>s.c==='gtx'?10:s.sub?6:15,win:[330,1440],note:base.note+' · 배차 간격은 어림한 값'});
    nodes.push({n:st(s.to)+(s.sub?'':' 정류장'),s:'내리는 곳',p:s.tp})}
-  walk(w);nodes.push(END);R['O'+x]={name:ride.join(' → '),desc:p.pay?`요금 ${p.pay.toLocaleString()}원`:'ODsay 추천 경로',nodes,legs}})}
+  walk(w);nodes.push(END);R['O'+x]={name:ride.join(' → '),desc:p.pay?`요금 ${p.pay.toLocaleString()}원`:'카카오 추천 경로',nodes,legs}})}
 build();
 
 const S={route:null,mode:'now',at:'',hol:null,man:{leg:0,f:0}};
@@ -369,7 +368,7 @@ function drawMap(rk,st){const col={walk:'--walk',bus:'--bus',gtx:'--gtx',mbus:'-
  s+=`<circle class="pulse" cx="${mx}" cy="${my}" r="10" fill="var(--me)"/><circle cx="${mx}" cy="${my}" r="7" fill="var(--me)" stroke="var(--panel)" stroke-width="2.5"/>`;
  $('map').innerHTML=s}
 // 조작
-$('routes').onclick=e=>{const b=e.target.closest('button');if(b){S.route=b.dataset.r;S.man=gps?S.man:{leg:Math.min(S.man.leg,HEADN),f:0};render();odShape()}};
+$('routes').onclick=e=>{const b=e.target.closest('button');if(b){S.route=b.dataset.r;S.man=gps?S.man:{leg:Math.min(S.man.leg,HEADN),f:0};render()}};
 $('tl').onclick=e=>{const b=e.target.closest('button');if(b){S.man={leg:+b.dataset.n,f:0};render()}};
 $('now').onclick=()=>{S.mode='now';S.at='';$('at').value='';render()};
 $('at').oninput=e=>{S.at=e.target.value;S.mode=S.at?'at':'now';render()};
@@ -472,11 +471,11 @@ update();requestAnimationFrame(frame)}
 let ew='start';
 function showTrip(){$('tS').textContent=START.n;$('tE').textContent=END.n;$('odS').textContent='출발 '+START.n;$('odE').textContent='도착 '+END.n;
  const w=[];if(trip.start&&km(START.p,UJ.p)>10)w.push('출발지가 운정중앙역에서 10km 넘게 떨어져 있습니다.');if(trip.end&&km(END.p,[37.20036,127.09558])>10)w.push('도착지가 동탄역에서 10km 넘게 떨어져 있습니다.');
- $('odgo').hidden=!OD.key()||!!odOn;$('odoff').hidden=!odOn;$('odform').hidden=!!OD.key();$('odby').hidden=!odOn;
+ $('odgo').hidden=!OD.ready()||!!odOn;$('odoff').hidden=!odOn;$('odby').hidden=!odOn?.url;if(odOn?.url)$('odlink').href=odOn.url;
  $('twarn').textContent=w.length&&!odOn?w.join(' ')+' 이 페이지는 운정중앙역에서 동탄 방면 노선만 계산하므로 다른 길이 더 빠를 수 있습니다.':'';
  const o=trip[ew];$('pacc').hidden=!o;$('pacc').style.display=o?'':'none';$('pminw').style.display=ew==='start'?'':'none';if(o){$('pmode').value=o.mode||'auto';$('pmin').value=o.min||''}}
 function saveTrip(){S.route=null;try{localStorage.setItem(TK,JSON.stringify(trip))}catch(e){}build();S.man={leg:0,f:0};window.scene3d?.reset?.();showTrip();render()}
-function setPlace(w,q){trip[w]=q&&{n:q.n,p:q.p,mode:'auto'};$('pr').innerHTML='';$('pm').textContent=(w==='start'?'출발지':'도착지')+'를 바꿨습니다.';trip.od=true;saveTrip();if(q&&OD.key()&&!odOn)odFind()}
+function setPlace(w,q){trip[w]=q&&{n:q.n,p:q.p,mode:'auto'};$('pr').innerHTML='';$('pm').textContent=(w==='start'?'출발지':'도착지')+'를 바꿨습니다.';trip.od=true;saveTrip();if(q&&OD.ready()&&!odOn)odFind()}
 $('trip').addEventListener('click',e=>{const w=e.target.dataset.w;if(!w)return;ew=w;$('ed').hidden=false;$('edt').textContent=w==='start'?'출발지 바꾸기':'도착지 바꾸기';$('pr').innerHTML='';$('pm').textContent='';$('pq').value='';showTrip();$('pq').focus()});
 $('pclose').onclick=()=>{$('ed').hidden=true};
 $('pdef').onclick=()=>setPlace(ew,null);
@@ -487,18 +486,14 @@ $('pmap').onclick=()=>{if(!window.kk)return $('pm').textContent='지도를 불�
 $('pgps').onclick=()=>{const w=ew;if(!navigator.geolocation)return $('pm').textContent='이 브라우저는 위치 기능이 없습니다.';$('pm').textContent='위치를 확인하는 중입니다.';navigator.geolocation.getCurrentPosition(g=>setPlace(w,{n:'현재 위치에서 고른 곳',p:[g.coords.latitude,g.coords.longitude]}),()=>$('pm').textContent='위치를 잡지 못했습니다. 위치 권한을 확인해 주세요.',{enableHighAccuracy:true,timeout:20000})};
 $('pmode').onchange=e=>{if(trip[ew]){trip[ew].mode=e.target.value;saveTrip()}};
 $('pmin').onchange=e=>{if(trip[ew]){trip[ew].min=Math.max(0,Math.min(180,+e.target.value||0));saveTrip()}};
-// ---------- ODsay 길찾기
+// ---------- 카카오 길찾기
 let odBusy=false;
 const odSay=t=>{$('odmsg').textContent=t};
 async function odFind(){if(odBusy)return;odBusy=true;odSay('경로를 찾는 중입니다.');
- try{await OD.find(START.p,END.p);trip.od=true;saveTrip();odSay(`경로를 찾았습니다. 오늘 이 브라우저에서 ODsay를 ${OD.used()}번 썼습니다 (무료 한도는 키 하나에 하루 30번).`)}catch(e){console.error(e);odSay(e.message)}
- odBusy=false;odShape()}
-async function odShape(){if(!odOn||odBusy||!LIVE||!/^O/.test(LIVE.rk))return;odBusy=true;const rk=LIVE.rk;
- try{if(await OD.shape(START.p,END.p,+rk.slice(1))){const m=S.man;build();S.route=rk;S.man=m;window.scene3d?.reset?.();render()}}catch(e){console.error(e)}
+ try{await OD.find(START.p,END.p);trip.od=true;saveTrip();odSay('카카오 길찾기로 경로를 찾았습니다.')}catch(e){console.error(e);odSay(e.message)}
  odBusy=false}
 $('odgo').onclick=odFind;
 $('odoff').onclick=()=>{trip.od=false;saveTrip();odSay('운정–동탄 기본 노선으로 계산합니다.')};
-$('odform').addEventListener('submit',e=>{e.preventDefault();const v=$('odkey').value.trim();if(!v)return;OD.setKey(v);showTrip();odFind()});
 showTrip();
 function start(d){if(d&&d.man){Object.assign(S,d);if(S.at)$('at').value=S.at;if(S.hol!==null)$('hol').checked=S.hol}render();setInterval(render,10000);if(navigator.geolocation)$('gps').click()}
 window.claude?.hot?.snapshot?.(()=>S);
