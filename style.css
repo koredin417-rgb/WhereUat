@@ -20,7 +20,7 @@ h2{font-size:18px;font-weight:600}
 #whenb :is(span,svg){color:var(--me)}#whenb::after{content:"";display:inline-block;width:7px;height:7px;margin:-4px 2px 0 3px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}
 #again,#routeclose{display:grid;place-items:center;width:44px;color:var(--soft);padding:0;border-radius:10px}#routeclose{margin-right:-12px}#routeclose:hover{background:var(--panel2)}
 /* 가족 위치가 먼저입니다. 경로에 딸린 것은 "경로 탐색"으로 경로를 찾는 동안만 보입니다 (app.js의 routeMode) */
-#app[data-route=off] :is(#od,#whenb,#again,#routeclose,#fitall,#geo,#list,#detail){display:none}#app[data-route=on] #routego{display:none}
+#app[data-route=off] :is(#od,#whenb,#again,#routeclose,#fitall,#rhead,#geo,#list,#detail){display:none}#app[data-route=on] #routego{display:none}
 #od{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding-right:56px}
 .field{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0 14px;text-align:left;border-radius:var(--r)}.field:hover b{text-decoration:underline;text-decoration-color:var(--soft);text-underline-offset:4px}
 .field+.field::before{content:"";position:absolute;left:14px;right:64px;top:50%;border-top:1px solid var(--line)}
@@ -195,8 +195,11 @@ h2{font-size:18px;font-weight:600}
 /* 휴대폰: 화면 아래 탭으로 지도 / 경로 / 가족을 고릅니다 (tabs.js). 지도 탭은 지도만, 나머지 탭은 지도 아래에 그 내용을 둡니다. 경로 탭은 경로를 찾는 동안만 있습니다 */
 #app{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
 #top{flex:none}#maps{flex:1 1 0;min-height:110px}
-#sheet{position:relative;z-index:6;flex:none;min-height:0;margin-top:-14px;display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--line);border-radius:14px 14px 0 0;height:50vh;height:50dvh}
+#sheet{position:relative;z-index:6;flex:none;min-height:0;margin-top:-14px;display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--line);border-radius:14px 14px 0 0;height:34vh;height:34dvh}
 #panel{flex:1;min-height:0;padding-bottom:20px}
+/* 아래 칸 맨 위의 제목과 닫기. 목록을 내려도 그 자리에 있습니다 */
+#rhead{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;margin:-12px -14px 6px;padding:4px 4px 4px 14px;background:var(--bg);border-radius:14px 14px 0 0}
+#routeclose2{display:grid;place-items:center;width:44px;padding:0;color:var(--soft);border-radius:10px}#routeclose2:hover{background:var(--panel2)}
 .map{bottom:14px}
 #tabs{flex:none;position:relative;z-index:7;display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 #tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;padding:0;border:0;border-radius:0;background:none;color:var(--soft);font-size:12px;font-weight:600}
@@ -205,16 +208,16 @@ h2{font-size:18px;font-weight:600}
  #app[data-tab=map] #sheet{display:none}#app[data-tab=map] .map{bottom:0}
  #app[data-tab=route] #fam{display:none}
  #app[data-route=off] #tabs{grid-template-columns:repeat(2,1fr)}#app[data-route=off] #tabs [data-tab=route]{display:none}
- #app[data-tab=fam] :is(#geo,#list,#detail,#src){display:none}#app[data-tab=fam] #fam{margin-top:0}
+ #app[data-tab=fam] :is(#rhead,#geo,#list,#detail,#src){display:none}#app[data-tab=fam] #fam{margin-top:0}
 }
 
 @media(min-width:900px),(min-width:640px) and (max-height:560px){
  #app{display:grid;grid-template-columns:clamp(320px,32vw,460px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
  #top{grid-area:1/1;padding:12px 16px 16px}#maps{grid-area:1/2/3/3;border-left:1px solid var(--line)}
- #sheet{grid-area:2/1;height:auto;margin:0;border:0;border-radius:0}#tabs{display:none}:root{--pp:16px}#panel{padding:14px 16px 24px}
+ #sheet{grid-area:2/1;height:auto;margin:0;border:0;border-radius:0}#tabs,#rhead{display:none}:root{--pp:16px}#panel{padding:14px 16px 24px}
  .map{bottom:0}
  #time{width:clamp(320px,32vw,460px);border-radius:0 18px 0 0}#find{width:clamp(320px,32vw,460px);border-right:1px solid var(--line)}
 }
-@media(max-width:899px) and (max-height:700px){#sheet{height:42vh;height:42dvh}}
+@media(max-width:899px) and (max-height:700px){#sheet{height:28vh;height:28dvh}}
 @media(max-width:360px){.rides li{grid-template-columns:82px minmax(0,1fr)}.rides .nx{grid-column:2}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}#people,#time[open]{animation:none}.msg.busy::before,.strip.load,.kv .car::after{animation:none}.kv .car::after{display:none}}

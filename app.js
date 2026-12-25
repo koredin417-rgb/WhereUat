@@ -80,7 +80,7 @@ function routeOpen() { // 지난번 도착지가 있으면 바로 찾고, 처음
   setTrip(gps && (!chosen(trip.start) || trip.start.n === '현재 위치') ? here() : trip.start, trip.end); // "현재 위치"는 지금 있는 곳으로 다시 잡습니다
 }
 function routeClose() { routeMode(false); build(); mem = null; render(); window.kk?.home(); }
-$('routego').onclick = routeOpen; $('routeclose').onclick = routeClose;
+$('routego').onclick = routeOpen; $('routeclose').onclick = $('routeclose2').onclick = routeClose;
 function setAt(v, tom, mode = 'go') { // 출발·도착 시각이나 막차를 고름. v가 비면 지금
   S.mode = mode; S.at = v; S.tom = (!!v || mode === 'last') && !!tom; if (mode !== 'go') S.man = { leg: 0, f: 0 };
   $('panel').scrollTop = 0; render();
