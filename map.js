@@ -71,7 +71,10 @@ function fit(m, pts, pad = [92, 64, 60, 24], exact) {
   const k = exact ? 1 : Math.min(1, box.clientHeight * .62 / (pad[0] + pad[2]), box.clientWidth * .5 / (pad[1] + pad[3])); // 지도가 작으면 여백도 줄입니다
   m.setBounds(b, ...pad.map(v => Math.round(v * k)));
 }
-function fitRoute() { auto = true; const r = R[LIVE?.rk]; fit(map, r ? r.legs.flatMap((L, i) => poly(r, i)) : [START.p, END.p]); }
+function fitFam() { // 경로를 찾지 않을 때: 가족이 다 보이게, 아직 아무도 없으면 내 위치로
+  if (seen().length) { seeAll(); auto = true; } else if (gps) { map.setLevel(5); map.setCenter(LL([gps.lat, gps.lon])); }
+}
+function fitRoute() { if (!S.on) return fitFam(); auto = true; const r = R[LIVE?.rk]; fit(map, r ? r.legs.flatMap((L, i) => poly(r, i)) : [START.p, END.p]); }
 function area() { // 곧 탈 차가 오고 있으면 정류장과 그 차들이 들어오는 범위
   const now = TT.now(), l = cars.filter(c => c.next && !c.me && c.way && !c.idle && c.t - now < 75); if (!l.some(c => c.mine && c.t - now < 40)) return null;
   const stop = l[0].L.s.fp, me = myPos(LIVE); return [stop, ...l.map(c => c.at), ...(km(me, stop) < 5 ? [me] : [])];
@@ -182,10 +185,11 @@ function move(dt) { // 새 도착 시각을 받으면 건너뛰지 않고 미끄
 }
 
 // ---------- 갱신. 그려진 차가 있을 때만 움직임을 돌립니다
-let ticking = false, moved = 0, checked = 0;
+let ticking = false, moved = 0, checked = 0, homed = false;
 function update() {
   const x = LIVE && R[LIVE.rk] ? LIVE : null; checked = performance.now();
   draw(); roster(x, TT.now()); drawMe(x);
+  if (!S.on && !homed && gps) { homed = true; if (!seen().length) fitFam(); } // 가족 위치를 아직 못 받았으면 먼저 내 위치를 보여 줍니다
   if (auto && !wide && !near && !follow && area()) refit();
   tidy(); if (cars.length && !ticking) { ticking = true; moved = checked; requestAnimationFrame(frame); }
 }
@@ -236,7 +240,7 @@ async function spareSearch(q, cb, again) { // 카카오 검색을 쓸 수 없을
       out.push({ n, a: (x.areas || []).map(a => a.name).filter(a => a !== '대한민국').slice(0, 3).join(' '), c: { STOP: '정류장', ADDRESS: '주소' }[x.type] || '', p });
     }
   } catch (e) { return again ? cb([], true) : setTimeout(spareSearch, 700, q, cb, true); } // 한 번은 다시 찾습니다
-  if (out.every(o => o.n.startsWith(q))) out.sort((x, y) => km(x.p, START.p) - km(y.p, START.p));
+  const from = gps ? [gps.lat, gps.lon] : START.p; if (out.every(o => o.n.startsWith(q))) out.sort((x, y) => km(x.p, from) - km(y.p, from));
   cb(out.slice(0, 12));
 }
 
@@ -297,8 +301,9 @@ window.kk = {
   fit() { setFollow(false); wide = !S.open; near = false; update(); refit(); },
   pick(t, cb) { picking = cb; hint(t); window.tab?.('map', true); }, // 고르는 동안만 지도 탭으로 갑니다
   family(list, state) { fam = { list, state }; drawFam(); },
-  person(p, id) { first = false; sel = id; showFam(true); choose(id); go(p); }
+  person(p, id) { first = false; sel = id; showFam(true); choose(id); go(p); },
+  home() { drawn = null; first = true; showFam(true); update(); fitFam(); } // 경로를 닫고 가족 위치만 봅니다
 };
-window.familySync?.(); update(); fitRoute();
+window.familySync?.(); if (!S.on) showFam(true); update(); fitRoute();
 }
 })();

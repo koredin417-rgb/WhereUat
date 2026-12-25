@@ -18,7 +18,9 @@ h2{font-size:18px;font-weight:600}
 #when{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:0 2px;margin-bottom:6px}
 #whenb{display:flex;align-items:center;gap:6px;font-weight:600;padding:0 8px;border-radius:10px}#whenb:hover,#again:hover{background:var(--panel2)}
 #whenb :is(span,svg){color:var(--me)}#whenb::after{content:"";display:inline-block;width:7px;height:7px;margin:-4px 2px 0 3px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}
-#again{display:grid;place-items:center;width:44px;color:var(--soft);padding:0;border-radius:10px;margin-right:-12px}
+#again,#routeclose{display:grid;place-items:center;width:44px;color:var(--soft);padding:0;border-radius:10px}#routeclose{margin-right:-12px}#routeclose:hover{background:var(--panel2)}
+/* 가족 위치가 먼저입니다. 경로에 딸린 것은 "경로 탐색"으로 경로를 찾는 동안만 보입니다 (app.js의 routeMode) */
+#app[data-route=off] :is(#od,#whenb,#again,#routeclose,#fitall,#geo,#list,#detail){display:none}#app[data-route=on] #routego{display:none}
 #od{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding-right:56px}
 .field{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0 14px;text-align:left;border-radius:var(--r)}.field:hover b{text-decoration:underline;text-decoration-color:var(--soft);text-underline-offset:4px}
 .field+.field::before{content:"";position:absolute;left:14px;right:64px;top:50%;border-top:1px solid var(--line)}
@@ -190,7 +192,7 @@ h2{font-size:18px;font-weight:600}
 #pr .pl{display:flex;gap:14px;width:100%;text-align:left;padding:13px 16px;border-bottom:1px solid var(--line)}#pr .pl>i{width:40px;height:40px;border-radius:50%;background:var(--panel2)}#pr .pl>span{flex:1}#pr .pl b{display:block;font-size:17px;line-height:1.4}#pr .pl small{display:block;color:var(--soft);font-size:14px}#pr .pl .ex{color:var(--ink)}
 #pr button:focus-visible,.quick button:focus-visible{outline-offset:-2px}
 
-/* 휴대폰: 화면 아래 탭으로 지도 / 경로 / 가족을 고릅니다 (tabs.js). 지도 탭은 지도만, 나머지 탭은 지도 아래에 그 내용을 둡니다 */
+/* 휴대폰: 화면 아래 탭으로 지도 / 경로 / 가족을 고릅니다 (tabs.js). 지도 탭은 지도만, 나머지 탭은 지도 아래에 그 내용을 둡니다. 경로 탭은 경로를 찾는 동안만 있습니다 */
 #app{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
 #top{flex:none}#maps{flex:1 1 0;min-height:110px}
 #sheet{position:relative;z-index:6;flex:none;min-height:0;margin-top:-14px;display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--line);border-radius:14px 14px 0 0;height:50vh;height:50dvh}
@@ -202,6 +204,7 @@ h2{font-size:18px;font-weight:600}
 @media(max-width:639px),(max-width:899px) and (min-height:561px){
  #app[data-tab=map] #sheet{display:none}#app[data-tab=map] .map{bottom:0}
  #app[data-tab=route] #fam{display:none}
+ #app[data-route=off] #tabs{grid-template-columns:repeat(2,1fr)}#app[data-route=off] #tabs [data-tab=route]{display:none}
  #app[data-tab=fam] :is(#geo,#list,#detail,#src){display:none}#app[data-tab=fam] #fam{margin-top:0}
 }
 

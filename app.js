@@ -53,6 +53,7 @@ async function poll() {
 async function find(force) {
   if (busy) return; // 끝나면 아래에서 바뀐 출발지와 도착지로 다시 찾습니다
   build(); err = '';
+  if (!S.on) return render(); // 경로 탐색을 누르기 전에는 찾지 않습니다
   if (V && !force) return render();
   if (!ROUTES.ready()) { err = '길찾기 서버가 연결되어 있지 않습니다.'; return render(); }
   const asked = trip; busy = true; render();
@@ -60,10 +61,26 @@ async function find(force) {
   busy = false; if (asked !== trip) return find();
   build(); render(); window.kk?.fit(); setTimeout(poll, 1500);
 }
+const here = () => ({ n: '현재 위치', a: '', p: [gps.lat, gps.lon] });
 function setTrip(a, b) {
+  if (!chosen(a) && chosen(b) && gps) a = here(); // 출발지를 고른 적이 없으면 지금 있는 곳에서 떠납니다
   trip = { start: a, end: b }; store(TK, trip); Object.assign(S, { route: null, open: false, man: { leg: 0, f: 0 } }); mem = null;
-  START = a; END = b; window.kk?.reset(); find().then(() => window.kk?.fit());
+  START = a; END = b;
+  if (!chosen(a) || !chosen(b)) { render(); return window.askPlace?.(chosen(b) ? 'start' : 'end'); } // 둘 다 정해져야 경로 화면을 엽니다
+  routeMode(true); window.kk?.reset(); find().then(() => window.kk?.fit());
 }
+
+// ---------- 가족 위치가 먼저, 경로는 "경로 탐색"을 눌렀을 때만
+function routeMode(on) {
+  S.on = on; $('app').dataset.route = on ? 'on' : 'off';
+  if (on) window.tab?.('route'); else { Object.assign(S, { route: null, open: false }); window.tab?.('fam'); }
+}
+function routeOpen() { // 지난번 도착지가 있으면 바로 찾고, 처음이면 도착지부터 묻습니다
+  if (!chosen(trip.end)) return window.askPlace?.('end');
+  setTrip(gps && (!chosen(trip.start) || trip.start.n === '현재 위치') ? here() : trip.start, trip.end); // "현재 위치"는 지금 있는 곳으로 다시 잡습니다
+}
+function routeClose() { routeMode(false); build(); mem = null; render(); window.kk?.home(); }
+$('routego').onclick = routeOpen; $('routeclose').onclick = routeClose;
 function setAt(v, tom, mode = 'go') { // 출발·도착 시각이나 막차를 고름. v가 비면 지금
   S.mode = mode; S.at = v; S.tom = (!!v || mode === 'last') && !!tom; if (mode !== 'go') S.man = { leg: 0, f: 0 };
   $('panel').scrollTop = 0; render();

@@ -28,23 +28,24 @@ function paint(L) {
 }
 
 // ---------- 출발지·도착지
-const HOME = { n: '산내로 90', a: '산내마을12단지 디에트르 더클래스', p: [37.72852, 126.74064] };
-const DEST = { n: '코너원스마트타워', a: '화성시 동탄영천로 131', p: [37.21405, 127.10193] };
+// 고른 출발지와 도착지는 이 기기에만 기억합니다. 공개된 코드에 주소를 넣지 않습니다.
+const NONE = { n: '', a: '', p: [37.5665, 126.978] }; // 아직 고르지 않음. 좌표는 지도를 처음 펼칠 자리(서울시청)일 뿐입니다
+const chosen = x => !!x?.n;
 const TK = 'trip-v2';
 const okP = x => x && typeof x.n === 'string' && Array.isArray(x.p) && x.p.length === 2 && x.p.every(Number.isFinite) ? { n: x.n, a: typeof x.a === 'string' ? x.a : '', p: x.p } : null;
-let trip = (v => ({ start: okP(v?.start) || HOME, end: okP(v?.end) || DEST }))(load(TK, load('trip-v1', {})));
+let trip = (v => ({ start: okP(v?.start) || NONE, end: okP(v?.end) || NONE }))(load(TK, load('trip-v1', {})));
 
 // ---------- 상태
 // R: 경로 목록 { O0: { nodes, legs, pay } }, V: 받아 둔 길찾기 결과, LIVE: 지금 지도에 그리는 경로와 그 계산 결과
 let START = trip.start, END = trip.end, R = {}, V = null, today = TT.day0(), LIVE = null;
-const S = { route: null, open: false, mode: 'go', at: '', tom: false, man: { leg: 0, f: 0 } }; // mode: go 출발, arr 도착, last 막차. man: 위치 없이 직접 누른 진행 지점
+const S = { on: false, route: null, open: false, mode: 'go', at: '', tom: false, man: { leg: 0, f: 0 } }; // on: 경로를 찾는 중인지(꺼져 있으면 가족 위치만 봅니다). mode: go 출발, arr 도착, last 막차. man: 위치 없이 직접 누른 진행 지점
 let gps = null, mem = null; // gps: { lat, lon, acc, v, at }, mem: 지금 타고 있거나 기다리는 구간
 const live = () => S.mode === 'go' && !S.at; // '지금 출발'로 보고 있는지
 const isRide = L => L?.k === 'ride';
 
 // ---------- 길찾기 결과를 지점(nodes)과 구간(legs)으로 조립
 function build() {
-  START = trip.start; END = trip.end; R = {}; V = ROUTES.get(START.p, END.p); today = TT.day0();
+  START = trip.start; END = trip.end; R = {}; V = S.on ? ROUTES.get(START.p, END.p) : null; today = TT.day0();
   if (!V) return;
   if (V.walk) R.O0 = { nodes: [START, END], legs: [onFoot(START.p, END.p)], pay: 0 };
   else V.paths.forEach((p, i) => { R['O' + i] = assemble(p); });

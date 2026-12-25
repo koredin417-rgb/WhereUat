@@ -84,7 +84,7 @@ function words(q, places) { // 결과에 실제로 있는 업종으로 이어서
 }
 function suggest() { // 검색어가 없을 때: 저장된 장소와 최근 검색
   window.kk?.results([]); $('pclear').hidden = !box.value; out.replaceChildren(); say('');
-  group('저장된 장소', [HOME, DEST]); group('최근 검색', recent().filter(x => x.n !== HOME.n && x.n !== DEST.n), { clear: true, sign: CLOCK });
+  group('최근 검색', recent(), { clear: true, sign: CLOCK });
 }
 function search() {
   const q = box.value.trim(), my = ++seq; if (!q) return suggest();
@@ -103,10 +103,11 @@ function useHere() { // 현재 위치를 출발지나 도착지로
   say('위치를 확인하는 중입니다.');
   navigator.geolocation.getCurrentPosition(g => use([g.coords.latitude, g.coords.longitude]), () => { if (my === seq) say('위치를 잡지 못했습니다. 브라우저의 위치 권한을 켜 주세요.'); }, { enableHighAccuracy: true, timeout: 20000 });
 }
-for (const b of document.querySelectorAll('.field')) b.onclick = () => {
-  which = b.dataset.w; seq++; find.dataset.w = which; $('findt').textContent = which === 'start' ? '출발' : '도착';
-  box.value = ''; suggest(); find.showModal(); box.focus();
+window.askPlace = w => { // 출발지(start)나 도착지(end)를 고르는 창을 엽니다
+  which = w; seq++; find.dataset.w = which; $('findt').textContent = which === 'start' ? '출발' : '도착';
+  box.value = ''; suggest(); if (!find.open) find.showModal(); box.focus();
 };
+for (const b of document.querySelectorAll('.field')) b.onclick = () => askPlace(b.dataset.w);
 find.addEventListener('close', () => { clearTimeout(typing); seq++; });
 box.oninput = () => { clearTimeout(typing); typing = setTimeout(search, 250); };
 $('pf').onsubmit = e => { e.preventDefault(); clearTimeout(typing); search(); };
