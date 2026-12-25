@@ -26,6 +26,7 @@ https://koredin417-rgb.github.io/WhereUat/
 | `sheet.js` | 휴대폰 화면의 아래 정보 시트 높이 조절 |
 | `family.js` | 로그인, 가족 그룹, 위치 공유 |
 | `worker/route-proxy.js` | 인증키를 숨기는 중계 서버(Cloudflare Workers) |
+| `icons/`, `manifest.webmanifest` | 브라우저 탭과 휴대폰 홈 화면 아이콘 |
 | `config.js` | Firebase 웹 설정, 카카오 지도 키, 중계 서버 주소 |
 | `database.rules.json` | Firebase Realtime Database 접근 규칙. 고치면 Firebase 콘솔에도 다시 넣어야 합니다. |
 | `artifact.html` | claude.ai 아티팩트로 만든 초기 버전 |
