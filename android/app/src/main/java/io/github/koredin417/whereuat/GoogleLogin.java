@@ -13,6 +13,7 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.NoCredentialException;
 
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
@@ -41,9 +42,19 @@ final class GoogleLogin implements Login {
 
             @Override public void onError(GetCredentialException e) {
                 Log.w("WhereUat", "Google 로그인 실패", e);
-                if (e instanceof GetCredentialCancellationException) r.failed("");
-                else r.failed("Google 로그인을 하지 못했습니다: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())); // 설정이 빠졌을 때 원인을 볼 수 있게 그대로 보여 줍니다
+                r.failed(explain(e));
             }
         });
+    }
+
+    /**
+     * 로그인이 안 됐을 때 웹 화면에 보여 줄 글. Firebase 콘솔에 앱 등록이 빠져 있으면 Google은 계정을 고른 뒤
+     * "취소"라고만 알려 주므로, 취소도 조용히 넘기지 않고 Google이 준 글을 그대로 붙입니다.
+     */
+    static String explain(GetCredentialException e) {
+        String why = e.getMessage() == null ? "" : e.getMessage();
+        if (e instanceof GetCredentialCancellationException || e instanceof NoCredentialException)
+            return "Google 로그인이 끝나지 않았습니다. 계정을 골랐는데도 이 글이 나오면 Firebase 콘솔에 이 앱(패키지 이름, SHA-1)이 등록되어 있는지 확인해 주세요." + (why.isEmpty() ? "" : " (" + why + ")");
+        return "Google 로그인을 하지 못했습니다. (" + e.getClass().getSimpleName() + (why.isEmpty() ? "" : ": " + why) + ")";
     }
 }
