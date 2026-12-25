@@ -27,6 +27,7 @@ https://koredin417-rgb.github.io/WhereUat/
 | `family.js` | 로그인, 가족 그룹, 위치 공유 |
 | `worker/route-proxy.js` | 인증키를 숨기는 중계 서버(Cloudflare Workers) |
 | `icons/`, `manifest.webmanifest` | 브라우저 탭과 휴대폰 홈 화면 아이콘 |
+| `apk/WhereUat.apk` | `android/`를 빌드해 서명한 설치 파일. 가족 화면의 "화면이 꺼져도 공유"에서 내려받습니다. |
 | `android/` | 화면이 꺼져도 위치를 보내는 Android 앱. 서명 열쇠(`keystore.properties`, `*.jks`)는 커밋하지 않습니다. |
 | `config.js` | Firebase 웹 설정, 카카오 지도 키, 중계 서버 주소 |
 | `database.rules.json` | Firebase Realtime Database 접근 규칙. 고치면 Firebase 콘솔에도 다시 넣어야 합니다. |
