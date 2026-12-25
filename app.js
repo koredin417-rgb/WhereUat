@@ -65,8 +65,8 @@ let soon = 0;
 const redraw = () => { clearTimeout(soon); soon = setTimeout(render, 60); };
 function want(L, t) { // 시간표가 없거나 그 시각을 덮지 못하면 받아 옵니다
   if (L.gtx || L.tt && t >= L.tt.from && L.tt.list.filter(x => x.t >= t).length > 2) return;
-  const b = Math.floor(t / 30); L.asked ||= new Set(); if (L.asked.has(b)) return; L.asked.add(b);
-  L.loading = true; TT.plan(L.s, t).then(v => { L.loading = false; if (v && v.list.some(x => x.t >= t - 1)) L.tt = v; redraw(); });
+  const b = Math.floor(t / 30); L.asked ||= new Map(); if (L.asked.has(b)) { const v = L.asked.get(b); if (v) L.tt = v; return; } L.asked.set(b, null); // 시각을 바꿨다가 되돌리면 받아 둔 시간표를 다시 씁니다
+  L.loading = true; TT.plan(L.s, t).then(v => { L.loading = false; if (v && v.list.some(x => x.t >= t - 1)) { L.asked.set(b, v); L.tt = v; } redraw(); });
 }
 function plan(rk, st, t) {
   const r = R[rk], segs = [], times = Array(r.nodes.length).fill(null); if (st.f < .04) times[st.leg] = t;
