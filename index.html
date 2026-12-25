@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>운정에서 동탄까지 실시간 도착 예상 (카카오 지도)</title>
+<title>운정에서 동탄까지 실시간 도착 예상</title>
 <meta name="claude:search" content="파주 운정 산내로 90에서 동탄 코너원스마트타워까지 대중교통으로 가는 길을 지점별 예상 시각으로 보여주는 페이지. GTX-A 운정중앙·수서 시간표와 버스 배차를 반영해 M버스 직행과 수서 경유 두 경로의 도착 시각을 비교하고, 내 위치나 직접 고른 지점부터 남은 시간을 다시 계산한다. 세로 노선 타임라인과 약도로 된 환승 안내, 통근 ETA 트래커로도 부를 수 있다.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <style>
@@ -70,8 +70,8 @@ main{max-width:1080px;margin:auto;padding:16px max(16px,4vw) 40px;display:grid;g
 #pr{display:grid;gap:6px}#pr button{text-align:left;padding:8px 12px}#pr small{display:block;font-weight:400;color:var(--soft)}
 #cap{font-size:13px;color:var(--soft);margin-top:8px}
 #cap button{min-height:32px;border:1px solid var(--line);background:none;border-radius:7px;font-size:13px;padding:0 8px}
-#kmap{position:absolute;inset:0}#clock,#sctl{z-index:5}
-#keybox{position:absolute;inset:0;z-index:6;background:var(--panel);padding:18px;overflow:auto;display:grid;gap:10px;align-content:start}
+#kmap{position:absolute;inset:0;z-index:0;isolation:isolate}#kmap .leaflet-control-attribution{font-size:10px}#clock,#sctl{z-index:5}
+#keybox{border:1.5px solid var(--line);border-radius:9px;padding:12px 14px;margin-top:10px;display:grid;gap:8px}#keybox h2{margin:0;font-size:16px}#keybox p{font-size:14px}
 #keybox[hidden]{display:none}
 #keyform{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #keyform input{flex:1 1 220px;min-height:44px;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);padding:0 10px}
@@ -142,11 +142,12 @@ ol#tl{list-style:none;margin:0;padding:0}
 <main>
 <section class="panel" id="mapbox"><h2>노선 지도</h2>
 <div id="stage"><div id="kmap"></div>
-<div id="keybox" hidden><h2>카카오 지도 키 입력</h2><p>카카오 개발자 콘솔에서 받은 JavaScript 키를 넣으면 실제 지도가 배경으로 깔립니다. 키는 이 브라우저에만 저장됩니다.</p>
-<form id="keyform"><label for="kkey">JavaScript 키</label><input id="kkey" autocomplete="off" spellcheck="false"><button>저장하고 지도 열기</button></form><p id="keymsg" role="alert"></p><div id="keyhelp"></div></div><p id="clock"><b id="ck">--:--</b><span id="cks">시간표 기준 열차 위치</span></p>
+<p id="clock"><b id="ck">--:--</b><span id="cks">시간표 기준 열차 위치</span></p>
 <div id="sctl"><button id="play">▶ 여정 재생</button><button id="vme" aria-pressed="false">내 위치</button><button id="vall" aria-pressed="true">전체</button><button id="zin" aria-label="확대">+</button><button id="zout" aria-label="축소">−</button></div></div>
 <svg id="map" viewBox="0 0 390 640" role="img" aria-label="운정에서 동탄까지 경로 약도"></svg>
-<p id="cap">배경은 카카오맵입니다. GTX-A 열차는 시간표대로 움직입니다. 버스와 지하철은 실시간 위치가 아니라 배차 간격으로 그린 예상 위치입니다. ▼는 내가 탈 차입니다. <button id="keyreset" type="button">카카오 키 다시 입력</button></p></section>
+<div id="keybox" hidden><h2>카카오 지도 키 입력</h2><p>지금은 OpenStreetMap 지도입니다. 카카오 JavaScript 키를 넣으면 카카오맵으로 바뀌고 장소 검색도 됩니다. 키는 이 브라우저에만 저장됩니다.</p>
+<form id="keyform"><label for="kkey">JavaScript 키</label><input id="kkey" autocomplete="off" spellcheck="false"><button>저장하고 지도 열기</button></form><p id="keymsg" role="alert"></p><div id="keyhelp"></div></div>
+<p id="cap"><span id="mapsrc"></span> GTX-A 열차는 시간표대로 움직입니다. 버스와 지하철은 실시간 위치가 아니라 배차 간격으로 그린 예상 위치입니다. ▼는 내가 탈 차입니다. <button id="keyreset" type="button">카카오 키 다시 입력</button></p></section>
 <section class="panel" id="fam"></section>
 <section class="panel" id="trip"><h2>출발지와 도착지</h2>
 <div class="tr"><span>출발</span><b id="tS"></b><button data-w="start">바꾸기</button></div>
@@ -363,8 +364,9 @@ $('gps').onclick=()=>{if(watch!=null){navigator.geolocation.clearWatch(watch);wa
 
 // ---------- 카카오 지도
 (()=>{
+let drew=false,osmOn=false;
 const KK='kakaoJsKey';let key='';try{key=localStorage.getItem(KK)||''}catch(e){}key=key||window.APP_CONFIG?.kakaoKey||'';
-const ask=m=>{$('keybox').hidden=false;$('keymsg').textContent=m||''};
+const ask=m=>{$('keybox').hidden=false;$('keymsg').textContent=m||'';osm()};
 $('keyform').addEventListener('submit',e=>{e.preventDefault();const v=$('kkey').value.replace(/[\s'"]/g,'');if(!v)return;if(!/^[0-9a-f]{32}$/i.test(v))return ask('키 모양이 다릅니다. JavaScript 키는 영문과 숫자 32자리입니다. 앱 ID나 앱 이름이 아닌지 확인해 주세요.');try{localStorage.setItem(KK,v)}catch(e){}location.reload()});
 $('keyreset').onclick=()=>{try{localStorage.removeItem(KK)}catch(e){}location.reload()};
 if(location.protocol==='file:')return ask('컴퓨터에 있는 파일로 열면 카카오 지도가 나오지 않습니다. 웹 주소 https://koredin417-rgb.github.io/unjeong-dongtan-eta/ 로 열어 주세요.');
@@ -374,9 +376,23 @@ const fail=()=>{ask('카카오가 지도 요청을 거절했습니다. 아래 �
  $('keymsg').append(document.createElement('br'),u);$('keyhelp').replaceChildren(l)};
 const sc=document.createElement('script');sc.src='https://dapi.kakao.com/v2/maps/sdk.js?autoload=false&libraries=services&appkey='+encodeURIComponent(key);
 sc.onerror=fail;
-sc.onload=()=>{const bad=e=>{console.error(e);ask('지도를 그리다 오류가 났습니다: '+(e&&e.message||e))};try{kakao.maps.load(()=>{try{init()}catch(e){bad(e)}})}catch(e){bad(e)}};document.head.append(sc);
-function init(){
-const K=kakao.maps,LL=p=>new K.LatLng(p[0],p[1]),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+sc.onload=()=>{const bad=e=>{console.error(e);ask('지도를 그리다 오류가 났습니다: '+(e&&e.message||e))};try{kakao.maps.load(()=>{try{init(kakao.maps,"카카오맵")}catch(e){bad(e)}})}catch(e){bad(e)}};document.head.append(sc);
+// 카카오 키가 없거나 거절되면 같은 화면을 OpenStreetMap(Leaflet)으로 그립니다. 아래는 init이 쓰는 카카오 API만큼만 맞춘 것입니다.
+
+function osm(){if(drew||osmOn)return;osmOn=true;const B='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/',c=document.createElement('link'),j=document.createElement('script');c.rel='stylesheet';c.href=B+'leaflet.min.css';j.src=B+'leaflet.min.js';
+ j.onload=()=>{try{init(shim(window.L),'OpenStreetMap')}catch(e){console.error(e);$('keymsg').append(' 대체 지도도 열지 못했습니다: '+e.message)}};j.onerror=()=>$('keymsg').append(' 대체 지도를 받지 못했습니다. 인터넷 연결을 확인해 주세요.');document.head.append(c,j)}
+function shim(L){const ll=(a,b)=>{const p=L.latLng(a,b);p.getLat=()=>p.lat;p.getLng=()=>p.lng;return p};
+ class Base{setMap(m){m?this.o.addTo(m.m):this.o.remove()}}
+ return{LatLng:function(a,b){return ll(a,b)},
+ Map:class{constructor(e,o){this.m=L.map(e,{zoomControl:false,center:o.center,zoom:19-o.level});this.m.attributionControl.setPosition('topright');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(this.m)}
+  getLevel(){return 19-this.m.getZoom()}setLevel(l){this.m.setZoom(19-l,{animate:false})}setCenter(p){this.m.panTo(p,{animate:false})}setBounds(b,t,r,d,l){this.m.fitBounds(b.b,{paddingTopLeft:[l,t],paddingBottomRight:[r,d],animate:false})}relayout(){this.m.invalidateSize()}},
+ Polyline:class extends Base{constructor(o){super();this.o=L.polyline(o.path,{weight:o.strokeWeight,color:o.strokeColor,opacity:o.strokeOpacity,dashArray:o.strokeStyle==='shortdash'?'6 6':null,interactive:false});if(o.map)this.setMap(o.map)}},
+ CustomOverlay:class extends Base{constructor(o){super();const w=document.createElement('div');w.style.cssText=`width:max-content;transform:translate(${-(o.xAnchor??.5)*100}%,${-(o.yAnchor??.5)*100}%)`;w.append(o.content);this.o=L.marker(o.position||[37.5,127],{icon:L.divIcon({className:'',html:w,iconSize:[0,0]}),interactive:false,keyboard:false,zIndexOffset:(o.zIndex||0)*1000});if(o.map)this.setMap(o.map)}setPosition(p){this.o.setLatLng(p)}setZIndex(z){this.o.setZIndexOffset(z*1000)}},
+ LatLngBounds:class{constructor(){this.b=L.latLngBounds([])}extend(p){this.b.extend(p)}},
+ event:{addListener(m,t,f){m.m.on(t,e=>f(e.latlng?{latLng:ll(e.latlng.lat,e.latlng.lng)}:e))}}}}
+function init(K,src){
+if(drew)return;drew=true;$('mapsrc').textContent='배경은 '+src+'입니다.';$('keyreset').hidden=src!=='카카오맵';
+const LL=p=>new K.LatLng(p[0],p[1]),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const map=new K.Map($('kmap'),{center:LL([37.47,126.92]),level:11});
 let shapes=[],drawn=null,view='all',play=null,last=0,lastU=0,legSeen=-1,rkSeen=null,fitRk=null;
 const el=(c,h)=>{const e=document.createElement('div');e.className=c;e.innerHTML=h||'';return e};
@@ -422,10 +438,11 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.1,(now-last)
  else if(now-lastU>1000){lastU=now;update()}}
 let pickCb=null;
 K.event.addListener(map,'click',e=>{if(!pickCb)return;const cb=pickCb,q=[e.latLng.getLat(),e.latLng.getLng()];pickCb=null;
+ if(!K.services)return cb({n:'지도에서 고른 곳',p:q});
  new K.services.Geocoder().coord2Address(q[1],q[0],(r,st)=>{const a=st==='OK'&&r[0];cb({n:a?(a.road_address?.building_name||a.road_address?.address_name||a.address.address_name):'지도에서 고른 곳',p:q})})});
 let fo=[];
 window.kk={go(p){view='free';$('vme').setAttribute('aria-pressed',false);$('vall').setAttribute('aria-pressed',false);map.setLevel(4);map.setCenter(LL(p))},
- family(l){fo.forEach(o=>o.setMap(null));fo=l.map(m=>{const e=el('kf'+(m.old?' old':''),`<b>${esc(m.name)}</b><small>${m.ago}</small>`);e.style.setProperty('--c',m.color);return new K.CustomOverlay({map,position:LL(m.p),content:e,yAnchor:1,zIndex:10})})},pick(cb){pickCb=cb},find(q,cb){const out=[],ad=x=>({n:x.place_name||x.address_name,a:x.road_address_name||x.address_name,p:[+x.y,+x.x]});
+ family(l){fo.forEach(o=>o.setMap(null));fo=l.map(m=>{const e=el('kf'+(m.old?' old':''),`<b>${esc(m.name)}</b><small>${m.ago}</small>`);e.style.setProperty('--c',m.color);return new K.CustomOverlay({map,position:LL(m.p),content:e,yAnchor:1,zIndex:10})})},pick(cb){pickCb=cb},find:K.services&&function(q,cb){const out=[],ad=x=>({n:x.place_name||x.address_name,a:x.road_address_name||x.address_name,p:[+x.y,+x.x]});
  new K.services.Geocoder().addressSearch(q,(r,st)=>{if(st==='OK')out.push(...r.map(ad));new K.services.Places().keywordSearch(q,(r2,s2)=>{if(s2==='OK')out.push(...r2.map(ad));cb(out.slice(0,6),st==='ERROR'&&s2==='ERROR')})})}};
 window.scene3d={reset(){play=null;$('play').textContent='▶ 여정 재생';drawn=null;fitRk=null;legSeen=-1},sync(){update();if(gps&&view==='all'&&!this.auto){this.auto=1;setView('me')}}};
 window.familySync?.();
@@ -442,10 +459,10 @@ function setPlace(w,q){trip[w]=q&&{n:q.n,p:q.p,mode:'auto'};$('pr').innerHTML=''
 $('trip').addEventListener('click',e=>{const w=e.target.dataset.w;if(!w)return;ew=w;$('ed').hidden=false;$('edt').textContent=w==='start'?'출발지 바꾸기':'도착지 바꾸기';$('pr').innerHTML='';$('pm').textContent='';$('pq').value='';showTrip();$('pq').focus()});
 $('pclose').onclick=()=>{$('ed').hidden=true};
 $('pdef').onclick=()=>setPlace(ew,null);
-$('pf').addEventListener('submit',e=>{e.preventDefault();const q=$('pq').value.trim(),w=ew;if(!q)return;if(!window.kk)return $('pm').textContent='검색하려면 위 지도에 카카오 키를 먼저 입력해 주세요.';
+$('pf').addEventListener('submit',e=>{e.preventDefault();const q=$('pq').value.trim(),w=ew;if(!q)return;if(!window.kk?.find)return $('pm').textContent='장소 검색은 카카오 키가 있어야 합니다. 지금은 "지도에서 고르기"를 써 주세요.';
  $('pm').textContent='검색하는 중입니다.';kk.find(q,(r,err)=>{$('pm').textContent=r.length?'':err?'검색하지 못했습니다. 잠시 뒤 다시 시도해 주세요.':'결과가 없습니다. 다른 이름이나 도로명 주소로 찾아보세요.';$('pr').innerHTML='';
   r.forEach(x=>{const b=document.createElement('button'),m=document.createElement('small');b.textContent=x.n;m.textContent=x.a;b.append(m);b.onclick=()=>setPlace(w,x);$('pr').append(b)})})});
-$('pmap').onclick=()=>{if(!window.kk)return $('pm').textContent='지도에서 고르려면 카카오 키를 먼저 입력해 주세요.';const w=ew;$('pm').textContent='지도에서 원하는 곳을 누르세요.';kk.pick(q=>setPlace(w,q));$('mapbox').scrollIntoView()};
+$('pmap').onclick=()=>{if(!window.kk)return $('pm').textContent='지도를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.';const w=ew;$('pm').textContent='지도에서 원하는 곳을 누르세요.';kk.pick(q=>setPlace(w,q));$('mapbox').scrollIntoView()};
 $('pgps').onclick=()=>{const w=ew;if(!navigator.geolocation)return $('pm').textContent='이 브라우저는 위치 기능이 없습니다.';$('pm').textContent='위치를 확인하는 중입니다.';navigator.geolocation.getCurrentPosition(g=>setPlace(w,{n:'현재 위치에서 고른 곳',p:[g.coords.latitude,g.coords.longitude]}),()=>$('pm').textContent='위치를 잡지 못했습니다. 위치 권한을 확인해 주세요.',{enableHighAccuracy:true,timeout:20000})};
 $('pmode').onchange=e=>{if(trip[ew]){trip[ew].mode=e.target.value;saveTrip()}};
 $('pmin').onchange=e=>{if(trip[ew]){trip[ew].min=Math.max(0,Math.min(180,+e.target.value||0));saveTrip()}};
@@ -454,5 +471,5 @@ function start(d){if(d&&d.man){Object.assign(S,d);if(S.at)$('at').value=S.at;if(
 window.claude?.hot?.snapshot?.(()=>S);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 </script>
-<script type="module" src="family.js?v=2"></script>
+<script type="module" src="family.js?v=3"></script>
 </body></html>

@@ -101,7 +101,7 @@ function draw() {
       h('i', { style: 'background:' + m.color }),
       h('div', {}, h('b', { textContent: m.name + (m.u === user.uid ? ' (나)' : '') }),
         h('small', { textContent: m.loc ? `${ago(m.loc.tst)} 위치${m.loc.batt >= 0 ? ` · 배터리 ${m.loc.batt}%` : ''}${eta(m.loc)}` : m.token ? '첫 위치를 기다리는 중' : '위치 공유 꺼짐' })),
-      m.loc ? btn('지도에서 보기', () => { if (window.kk?.go) { kk.go([m.loc.lat, m.loc.lon]); document.getElementById('mapbox').scrollIntoView(); } else msg = '지도에서 보려면 카카오 키가 필요합니다.'; }) : null,
+      m.loc ? btn('지도에서 보기', () => { if (window.kk?.go) { kk.go([m.loc.lat, m.loc.lon]); document.getElementById('mapbox').scrollIntoView(); } else msg = '지도를 아직 불러오지 못했습니다.'; }) : null,
       own && m.u !== user.uid ? ask('내보내기', () => leave(m.u)) : null))));
     out.push(h('div', { className: 'ctl' },
       me.token ? btn('내 위치 공유 끄기', shareOff) : btn('내 위치 공유 켜기', shareOn),
