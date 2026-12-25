@@ -14,7 +14,7 @@ h2{font-size:18px;font-weight:600}
 
 /* 출발·도착 */
 #top{padding:8px 14px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
-#top h1{font-size:18px;font-weight:700;letter-spacing:-.02em;margin-right:auto}
+#top h1{display:flex;align-items:center;gap:9px;font-size:18px;font-weight:600;letter-spacing:-.02em;color:#f5f6f8;margin-right:auto}#top h1 svg{flex:none}@media(max-width:359px){#top h1{font-size:0}}
 #when{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:0 2px;margin-bottom:6px}
 #whenb{display:flex;align-items:center;gap:6px;font-weight:600;padding:0 8px;border-radius:10px}#whenb:hover,#again:hover{background:var(--panel2)}
 #whenb :is(span,svg){color:var(--me)}#whenb::after{content:"";display:inline-block;width:7px;height:7px;margin:-4px 2px 0 3px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}
