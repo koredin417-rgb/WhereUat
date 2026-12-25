@@ -83,7 +83,7 @@ public class MainActivity extends Activity {
         box.addView(logo, new LinearLayout.LayoutParams(dp(108), dp(108)));
         text(!linked ? "가족 그룹에 연결해 주세요" : !on ? "위치 공유를 껐습니다" : ShareService.canLocate(this) ? "위치를 공유하고 있습니다" : "위치 권한이 필요합니다", 24, Color.WHITE);
         if (!linked) {
-            text("WhereUat을 열어 로그인하고, 가족 화면에서 내 위치 공유를 켠 뒤 \"화면이 꺼져도 공유\" 안의 \"앱과 연결하기\"를 누르세요.", 16, 0xFFB4BDC9);
+            text("WhereUat에 로그인하고, 가족 화면에서 내 위치 공유를 켠 뒤 \"화면이 꺼져도 공유\" 안의 \"앱과 연결하기\"를 누르세요.\n\n평소 쓰는 브라우저에 이미 로그인되어 있다면 그 브라우저에서 여는 것이 가장 쉽습니다.", 16, 0xFFB4BDC9);
             button("WhereUat 열기", true, v -> openMap());
             return;
         }
@@ -114,11 +114,8 @@ public class MainActivity extends Activity {
         box.addView(b, p);
     }
 
-    private void openMap() {
-        Bundle x = new Bundle();
-        x.putBinder("android.support.customtabs.extra.SESSION", null); // 브라우저의 로그인을 그대로 쓰는 앱 안 화면(Custom Tab)
-        open(new Intent(Intent.ACTION_VIEW, Uri.parse(WEB)).putExtras(x).putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF14181E));
-    }
+    /** 앱 안 화면(Custom Tab)에서는 Google 로그인 창이 따로 떨어져 로그인이 끝나지 않는 브라우저가 있어, 브라우저에서 바로 엽니다. */
+    private void openMap() { open(new Intent(Intent.ACTION_VIEW, Uri.parse(WEB))); }
 
     private void appSettings() { open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
     private void open(Intent i) { try { startActivity(i); } catch (ActivityNotFoundException e) { draw(); } }
