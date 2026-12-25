@@ -279,14 +279,16 @@ function build(){START=trip.start?{...trip.start,s:'직접 고른 출발지'}:HO
   if(trip.start){nodes.splice(0,3,START,{n:'운정중앙역 입구',s:'GTX 승강장은 지하 9층',p:UJS.p});legs.splice(0,2,access(START.p,UJS.p,trip.start,0))}
   R[k]={...BASE[k],nodes,legs}}}
 function buildOd(){if(odOn.walk){R.O0={name:'걸어가기',desc:'700m 안쪽이라 걷는 편이 빠릅니다',nodes:[START,END],legs:[access(START.p,END.p,{mode:'walk'},0)]};return}
- odOn.paths.forEach((p,x)=>{const nodes=[START],legs=[],walk=(w,last)=>legs.push({k:'walk',c:'walk',label:w&&w.m?`도보 ${w.m}m`:legs.length&&!last?'갈아타기':'걷기',dur:Math.max(w&&w.m?1:2,w?w.min:0)});let w=null,ride=[];
+ odOn.paths.forEach((p,x)=>{const nodes=[START],legs=[],walk=(w,a,b,g)=>{ // 카카오는 첫 구간과 마지막 구간의 도보를 주지 않아 직선거리로 어림하고, GTX 승강장은 깊어서 여유를 둡니다
+   const L=w&&w.m?{k:'walk',c:'walk',label:`도보 ${w.m}m`,dur:Math.max(1,w.min)}:a===START.p||b===END.p?access(a,b,{mode:'walk'},0):{k:'walk',c:'walk',label:'갈아타기',dur:2};
+   if(g&&L.dur<g){L.dur=g;L.label+=' · 승강장 이동 포함'}legs.push(L)};let w=null,ride=[],prev=null;const deep=(...q)=>{const g=q.find(x=>x&&x.c==='gtx');return g?(/서울역/.test(q[0]===g?g.to:g.from)?10:8):0};
   for(const s of p.steps){if(s.k==='w'){w=w?{min:w.min+s.min,m:w.m+s.m}:s;continue}
-   walk(w);w=null;const nm=s.names.join(' · '),st=n=>s.sub&&!/역$/.test(n)?n+'역':n;ride.push(s.names[0]);
+   walk(w,nodes.at(-1).p,s.fp,deep(prev,s));w=null;prev=s;const nm=s.names.join(' · '),st=n=>s.sub&&!/역$/.test(n)?n+'역':n;ride.push(s.names[0]);
    nodes.push({n:st(s.from)+(s.sub?' '+s.names[0]:''),s:s.sub?'승강장':nm+' 승차',p:s.fp});
    const list=s.c==='gtx'?(/운정중앙/.test(s.from)?GTX_U:/수서/.test(s.from)&&/성남|구성|동탄/.test(s.to)?GTX_S:null):null,base={c:s.c,label:(s.sub?'':'버스 ')+nm,tags:s.names,via:s.via,ride:()=>s.min,note:`${s.n}개 ${s.sub?'역':'정류장'} 이동`};
    legs.push(list?{...base,k:'sched',list}:{...base,k:'hw',hwOf:()=>s.c==='gtx'?10:s.sub?6:15,win:[330,1440],note:base.note+' · 배차 간격은 어림한 값'});
    nodes.push({n:st(s.to)+(s.sub?'':' 정류장'),s:'내리는 곳',p:s.tp})}
-  walk(w,1);nodes.push(END);R['O'+x]={name:ride.join(' → '),desc:p.pay?`요금 ${p.pay.toLocaleString()}원`:'카카오 추천 경로',nodes,legs}})}
+  walk(w,nodes.at(-1).p,END.p,deep(prev));nodes.push(END);R['O'+x]={name:ride.join(' → '),desc:p.pay?`요금 ${p.pay.toLocaleString()}원`:'카카오 추천 경로',nodes,legs}})}
 build();
 
 const S={route:null,mode:'now',at:'',hol:null,man:{leg:0,f:0}};
