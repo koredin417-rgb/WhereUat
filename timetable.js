@@ -62,18 +62,22 @@ window.TT = (() => {
     while (i < s.length) { p = p.map(v => { let b, n = 0, m = 1; do { b = s.charCodeAt(i++) - 63; n += (b & 31) * m; m *= 32; } while (b >= 32); return v + (n % 2 ? -(n + 1) / 2 : n / 2); }); out.push([p[0] / k, p[1] / k]); }
     return out;
   }
+  const halts = new Map(); // 차마다, 타는 정류장보다 먼저 서는 정류장 [{ n, p, lead: 몇 분 먼저 }]. 타는 곳에 가까운 정류장부터
   async function fetchWay(x, stop) {
     const r = await fetch('https://api.transitous.org/api/v5/trip?' + new URLSearchParams({ tripId: x.id }), { signal: AbortSignal.timeout?.(12000) }); if (!r.ok) throw Error('노선 ' + r.status);
     const L = (await r.json()).legs[0], line = shape(L.legGeometry), out = []; let at = 0;
-    for (const z of [L.from, ...L.intermediateStops, L.to]) {
-      const s = mins(z.scheduledDeparture || z.scheduledArrival) - x.t, p = s > -.01 ? stop : [z.lat, z.lon], a = out.at(-1); let best = at, bd = 1e9, run = 0;
+    const all = [L.from, ...L.intermediateStops, L.to], T = all.map(z => mins(z.scheduledDeparture || z.scheduledArrival) - x.t), pt = z => [z.lat, z.lon];
+    let me = T.findIndex(s => s > -.01); if (me < 0) me = all.length - 1; // 타는 정류장. 같은 분에 서는 정류장이 이어지면 타는 곳에 가까운 쪽입니다
+    for (let j = me + 1; j < all.length && T[j] < .01; j++) if (far(pt(all[j]), stop) < far(pt(all[me]), stop)) me = j;
+    halts.set(x.id, all.slice(0, me).map((z, j) => ({ n: z.name, p: pt(z), lead: Math.max(0, -T[j]) })).reverse());
+    for (let j = 0; j <= me; j++) {
+      const z = all[j], s = j === me ? 0 : Math.min(-.02, T[j]), p = j === me ? stop : pt(z), a = out.at(-1); let best = at, bd = 1e9, run = 0;
       if (a) { // 앞 정류장부터 이 정류장까지의 길을 따라가며 시간을 거리에 나눕니다
         for (let i = at; i < line.length && run < far(a, p) * 3 + .5; i++) { if (i > at) run += far(line[i - 1], line[i]); const d = far(line[i], p); if (d < bd) { bd = d; best = i; } }
         const seg = [a, ...(bd < .3 ? line.slice(at + 1, best) : []), p], ls = seg.slice(1).map((q, i) => far(seg[i], q)), tot = ls.reduce((m, n) => m + n, 0) || 1, end = Math.min(0, s); let acc = 0;
         for (let i = 1; i < seg.length; i++) { acc += ls[i - 1]; out.push([seg[i][0], seg[i][1], a[2] + (end - a[2]) * acc / tot]); }
         if (bd < .3) at = best;
       } else out.push([p[0], p[1], Math.min(0, s)]);
-      if (s > -.01) break;
     }
     return out;
   }
@@ -82,6 +86,8 @@ window.TT = (() => {
     const k = 'way' + x.id; if (!mem.has(k)) mem.set(k, fetchWay(x, stop).catch(e => { console.warn(e); setTimeout(() => mem.delete(k), 6e4); return null; }));
     return mem.get(k);
   }
+  // 이 차가 타는 정류장에 오기 전에 서는 정류장들. path는 그 정류장에서 타는 정류장까지 가는 길입니다. 못 받으면 null
+  const earlier = (x, stop) => way(x, stop).then(w => w && (halts.get(x.id) || []).map(h => ({ ...h, path: w.filter(q => q[2] > -h.lead + .01 && q[2] < -.01).map(q => [q[0], q[1]]) })));
   function before(s, t) { // t까지 떠나는 차. 도착 시각 기준과 막차를 거꾸로 계산할 때 씁니다
     const t1 = Math.ceil(t), k = ['~', Math.floor(day0() / 864e5), t1, s.names.join(), ...s.fp, ...s.tp].join('|');
     const seek = async () => { let at = t1; for (let i = 0; i < 5; i++) { const v = await fetchLeg(s, at, true); if (v.list.length) return v; at = v.low < at - 1 ? v.low : at - 120; if (at < t1 - 1080) break; } return null; };
@@ -123,5 +129,5 @@ window.TT = (() => {
     const out = list.filter(x => g.at[x.to] >= g.at[b] && (g.at[x.at] < g.at[a] || x.at === a && !x.left)).map(x => ({ t: Math.max(now(), x.t + g.at[a] - g.at[x.at]), n: 'GTX-A' })).sort((p, q) => p.t - q.t);
     return out.length ? { at: now(), list: out } : null;
   }
-  return { gtx, plan, before, way, live, ready, trains, gtxLive, now, day0 };
+  return { gtx, plan, before, way, earlier, live, ready, trains, gtxLive, now, day0 };
 })();

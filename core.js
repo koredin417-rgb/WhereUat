@@ -67,11 +67,42 @@ function assemble(p) {
     const name = n => s.sub && !/역(\(.*\))?$/.test(n) ? n + '역' : n;
     walk(s.fp, s); prev = s;
     nodes.push({ n: name(s.from), p: s.fp });
-    legs.push({ k: 'ride', c: s.c, sub: s.sub, type: s.type, names: s.names, ride: s.min, via: s.via, stops: s.stops, s, gtx: s.c === 'gtx' ? TT.gtx(s.from, s.to) : null, ...paint(s) });
+    legs.push(rideLeg(s));
     nodes.push({ n: name(s.to), p: s.tp });
   }
   walk(END.p, null); nodes.push(END);
-  return { nodes, legs, pay: p.pay };
+  const r = { nodes, legs, pay: p.pay }, c = canMove(r) && NEARER.get(nearKey(r));
+  return c && !c.then ? moved(r, c) : r; // 앞서 찾아 둔 더 가까운 정류장이 있으면 처음부터 거기서 탑니다
+}
+const rideLeg = s => ({ k: 'ride', c: s.c, sub: s.sub, type: s.type, names: s.names, ride: s.min, via: s.via, stops: s.stops, s, gtx: s.c === 'gtx' ? TT.gtx(s.from, s.to) : null, ...paint(s) });
+
+// ---------- 더 가까운 정류장: 길찾기가 고른 정류장보다 출발지에 가까운 곳을 같은 버스가 먼저 지나면 거기서 탑니다.
+// 걷는 시간이 줄어드는 만큼이 버스를 더 타는 시간보다 1분 넘게 클 때만, 그리고 이 구간의 버스 번호가 모두 서는 정류장으로만 옮깁니다.
+const NEARER = new Map(); // 출발지와 타는 정류장마다 한 번만 찾습니다. 값: 찾는 중(Promise), 옮길 정류장 { n, p, lead, mid, path }, 없음(null)
+const canMove = r => !r.near && r.legs[0].guess && isRide(r.legs[1]) && !r.legs[1].sub && !r.legs[1].gtx;
+const nearKey = r => [...r.nodes[0].p, ...r.legs[1].s.fp, r.legs[1].names].join();
+const footMin = (a, b) => km(a, b) * 1250 / 67; // onFoot과 같은 어림
+async function nearStop(r) {
+  const L = r.legs[1], now = TT.now(), refs = new Map();
+  for (const x of L.tt.list) if (x.t >= now - 1 && !refs.has(x.n)) refs.set(x.n, x); // 번호마다 곧 올 차 하나로 노선을 봅니다
+  if (!refs.size || [...refs.values()].some(x => !x.id || x.e)) return null;
+  const lists = await Promise.all([...refs.values()].map(x => TT.earlier(x, L.s.fp))); if (lists.some(l => !l)) return null;
+  const walk = footMin(r.nodes[0].p, L.s.fp); let best = null;
+  lists[0].forEach((c, i) => {
+    if (c.lead > 12 || !lists.every(l => l.some(d => km(d.p, c.p) < .03))) return;
+    const gain = walk - footMin(r.nodes[0].p, c.p) - c.lead;
+    if (gain >= 1 && gain > (best?.gain ?? 0)) best = { ...c, gain, mid: lists[0].slice(0, i).reverse().map(d => d.n) };
+  });
+  return best;
+}
+function moved(r, c) { // 첫 버스를 c에서 타도록 고친 경로
+  const L = r.legs[1], s = { ...L.s, fp: c.p, from: c.n, min: L.s.min + Math.round(c.lead), stops: [c.n, ...c.mid, ...L.s.stops], via: [...c.path, L.s.fp, ...L.s.via] };
+  return { ...r, near: true, nodes: [r.nodes[0], { n: c.n, p: c.p }, ...r.nodes.slice(2)], legs: [onFoot(r.nodes[0].p, c.p), rideLeg(s), ...r.legs.slice(2)] };
+}
+function nearer(rk) { // 첫 버스의 시간표를 받은 뒤 경로마다 한 번 확인합니다
+  const r = R[rk], k = nearKey(r); r.near = true;
+  if (!NEARER.has(k)) NEARER.set(k, nearStop(r).catch(e => { console.warn(e); return null; }).then(c => { NEARER.set(k, c); return c; }));
+  Promise.resolve(NEARER.get(k)).then(c => { if (c && R[rk] === r) { R[rk] = moved({ ...r, near: false }, c); redraw(); } });
 }
 
 // ---------- 다음 차: 실시간 > 시간표 > 어림
@@ -118,6 +149,7 @@ function plan(rk, st, t) { // st에서 t에 떠났을 때의 구간별 시각. w
     else if (f > 0) { o.riding = true; o.dep = t - f * L.ride; t += L.ride * (1 - f); }
     else {
       const w = want(L, t); o.up = known(L).filter(x => x.t >= t - .25).slice(0, 4);
+      if (i === 1 && L.tt && S.mode === 'go' && canMove(r)) nearer(rk);
       if (w && !o.up.length && wait > i) wait = i;
       if (o.up.length) { o.dep = Math.max(t, o.up[0].t); o.src = o.up[0].src; o.name = o.up[0].n; }
       else { // 자료가 없을 때만 어림합니다. 낮 05:30~24:30 운행으로 봅니다

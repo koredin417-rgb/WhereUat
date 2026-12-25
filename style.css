@@ -119,6 +119,7 @@ h2{font-size:18px;font-weight:600}
 .arr{margin:0 0 6px;display:grid;gap:6px}#tl .arr li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px;align-items:baseline}
 .arr .ts{display:flex;flex-wrap:wrap;gap:3px 7px;align-items:baseline}.arr b{font-weight:500}.arr .how{margin-left:0}.arr .ts .how:is(.live,.ico){align-self:center}
 .arr .ts{gap:3px 11px}.arr b{font-weight:600;color:var(--next)}.arr .go{font-size:20px;line-height:1.2;font-weight:700;color:var(--ink)}.lead{font-size:14px;font-weight:600;color:var(--take)}
+.arr .miss{font-weight:500;color:var(--walk);text-decoration:line-through}.gone{margin:-2px 0 6px;color:var(--soft)}
 #tl{margin-top:16px}
 #tl time{white-space:nowrap}#tl li{display:grid;grid-template-columns:46px 20px minmax(0,1fr);column-gap:8px}
 #tl time{font-weight:700}#tl .rail{position:relative}
