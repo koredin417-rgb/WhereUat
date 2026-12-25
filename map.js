@@ -152,7 +152,7 @@ window.kk = {
   results, focusPin,
   sync: update, search, reset() { P && stopPv(); drawn = null; }, fit() { if (!P) { setFollow(false); update(); fitRoute(); } },
   pick(t, cb) { pickCb = cb; hint(t); window.sheet?.('peek'); },
-  family(list, state) { fam = { list, state }; drawFam(); }, person(p) { first = false; showFam(true); window.sheet?.('half'); go(p); }
+  family(list, state) { fam = { list, state }; drawFam(); }, person(p, id) { first = false; sel = id; showFam(true); pick1(id); window.sheet?.('half'); go(p, true); }
 };
 window.familySync?.(); update(); fitRoute(); requestAnimationFrame(frame);
 }

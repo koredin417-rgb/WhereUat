@@ -115,16 +115,18 @@ function draw() {
     out.push(h('ul', { className: 'flist' }, ...list().map(m => {
       const to = m.loc && eta(m.loc), dot = h('i', { textContent: [...m.name][0] || '' }); dot.style.setProperty('--c', m.color);
       const li = h('li', { className: (m.loc ? '' : 'off') + (sel === m.u ? ' open' : '') }), id = 'fm-' + m.u;
-      const head = h('button', { className: 'fm', onclick: () => { // 다시 그리지 않고 클래스만 바꿔야 펼치고 접는 움직임이 이어집니다
-        sel = sel === m.u ? null : m.u; for (const x of li.parentNode.children) { const on = x === li && sel === m.u; x.classList.toggle('open', on); x.firstChild.setAttribute('aria-expanded', on); }
+      const more = !m.loc || to || own && m.u !== user.uid; // 보여 줄 것이 있을 때만 아래로 펼칩니다
+      const head = h('button', { className: 'fm', onclick: () => { // 누르면 바로 그 위치로 갑니다. 다시 그리지 않고 클래스만 바꿔야 움직임이 이어집니다
+        const go = m.loc && (sel !== m.u || !more); sel = sel === m.u && more ? null : m.u; for (const x of li.parentNode.children) { const on = x === li && sel === m.u; x.classList.toggle('open', on); if (x.firstChild.hasAttribute('aria-expanded')) x.firstChild.setAttribute('aria-expanded', on); }
+        if (go) window.kk?.person([m.loc.lat, m.loc.lon], m.u);
       } }, dot, h('b', { textContent: label(m) }), m.loc?.batt >= 0 ? battery(m.loc.batt) : h('span'),
         dotOr(!m.loc && m.u === user.uid && on ? '위치 기다리는 중' : state(m.loc)));
       li.style.setProperty('--c', m.color);
-      head.setAttribute('aria-expanded', sel === m.u); head.setAttribute('aria-controls', id);
+      if (more) { head.setAttribute('aria-expanded', sel === m.u); head.setAttribute('aria-controls', id); } if (m.loc) head.title = '지도에서 보기';
       const row = (k, v) => h('p', {}, h('small', { textContent: k }), h('b', { textContent: v }));
-      li.append(head, h('div', { className: 'drop', id }, h('div', {},
+      li.append(head, !more ? '' : h('div', { className: 'drop', id }, h('div', {},
         m.loc ? null : h('p', { className: 'q', textContent: '지금은 위치를 볼 수 없습니다.' }), to ? row('도착 예상', to) : null,
-        h('div', { className: 'ctl' }, m.loc ? icb(btn('', () => { if (window.kk) kk.person([m.loc.lat, m.loc.lon]); else msg = '지도를 아직 불러오지 못했습니다.'; }), 'pin', '지도 보기', true) : null, own && m.u !== user.uid ? ask('내보내기', () => leave(m.u), 'kick') : null))));
+        h('div', { className: 'ctl' }, own && m.u !== user.uid ? ask('내보내기', () => leave(m.u), 'kick') : null))));
       return li;
     })));
     out.push(h('div', { className: 'ctl' },

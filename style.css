@@ -29,7 +29,7 @@ h2{font-size:18px;font-weight:600}
 #swap svg{display:block;margin:auto}#swap.turn svg{transition:transform .25s;transform:rotate(180deg)}
 
 /* 지도: 타일은 밝게 두고 조작 버튼만 어둡게 */
-.mapbox{container-type:size;position:relative;height:100%;background:#e6eaed;overflow:hidden}
+.mapbox{user-select:none;-webkit-user-select:none;container-type:size;position:relative;height:100%;background:#e6eaed;overflow:hidden}
 .map{position:absolute;inset:0;z-index:0;isolation:isolate;color-scheme:light}.map .leaflet-control-attribution{font-size:10px}
 .mctl,.mzoom,#pv,#hint{position:absolute;z-index:5}
 .mctl{left:12px;top:12px;display:flex;gap:8px}.mzoom{right:12px;top:12px;display:grid}#locme{margin-bottom:8px}#zin{border-radius:var(--r) var(--r) 0 0!important}#zout{border-radius:0 0 var(--r) var(--r)!important;border-top:0!important}
@@ -142,12 +142,13 @@ h2{font-size:18px;font-weight:600}
 .flist li{border-top:1px solid var(--line)}.flist li:last-child{border-bottom:1px solid var(--line)}
 /* 지도 위 목록과 같은 순서: 얼굴, 이름, 배터리, 상태 */
 .flist .fm{grid-template-columns:32px minmax(0,1fr) 72px minmax(52px,auto) 12px;width:calc(100% + 2*var(--pp));margin:0 calc(-1*var(--pp));padding:9px var(--pp);border:0;border-radius:0;background:none;text-align:left;font-weight:400}.flist .fm:hover{background:var(--panel2)}.fm>b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#fam .fm small{text-align:right;white-space:nowrap}.flist .fm:focus-visible{outline-offset:-2px}
+.fm:not([aria-expanded])::after{visibility:hidden}
 .fm::after{content:"";width:8px;height:8px;margin:-4px 0 0;justify-self:center;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .22s}.open>.fm::after{transform:translateY(4px) rotate(225deg)}
 .flist i{width:32px;height:32px;font-size:14px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-weight:700;display:grid;place-items:center;flex:none}.flist small{display:block}
 /* 구성원을 누르면 아래로 펼쳐지며 서서히 나타납니다 */
 .drop{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transform:translateY(-8px);transition:grid-template-rows .26s ease-out,opacity .22s ease-out,transform .26s ease-out,visibility 0s .26s}.drop>*{overflow:hidden;min-height:0}
 .open>.drop{grid-template-rows:1fr;opacity:1;visibility:visible;transform:none;transition-delay:0s,.05s,0s,0s}
-.flist .drop p{display:flex;justify-content:space-between;gap:12px;margin-left:42px;padding:3px 0}.flist .drop p:first-child{padding-top:10px}.flist .drop .q{display:block}.flist .drop b{font-weight:600;color:var(--ink)}.flist .drop .ctl{margin:8px 0 14px 42px}
+.flist .drop p{display:flex;justify-content:space-between;gap:12px;margin-left:42px;padding:3px 0}.flist .drop p:first-child{padding-top:10px}.flist .drop .q{display:block}.flist .drop b{font-weight:600;color:var(--ink)}.flist .drop .ctl{margin:8px 0 14px 42px}.flist .drop .ctl:empty{margin:0 0 10px}
 @keyframes drop{from{opacity:0;transform:translateY(-8px)}}#people{animation:drop .22s ease-out}
 .flist .off b{color:var(--soft)}.flist .off i{background:none;border:2px solid var(--walk);color:var(--soft)}
 .ctl button{display:inline-flex;align-items:center;justify-content:center;gap:7px}.ctl button.ico{width:44px;padding:0}.ctl button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}#fam .ctl .red{color:var(--warn)}
