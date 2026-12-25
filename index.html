@@ -197,7 +197,7 @@ ol#tl{list-style:none;margin:0;padding:0}
 </ul></section>
 </div>
 </main>
-<script src="config.js"></script>
+<script src="config.js?v=2"></script>
 <script>
 const $=i=>document.getElementById(i);
 const hm=s=>s.split(',').map(x=>{const[h,m]=x.trim().split(':').map(Number);return (h<4?h+24:h)*60+m});
@@ -454,5 +454,5 @@ function start(d){if(d&&d.man){Object.assign(S,d);if(S.at)$('at').value=S.at;if(
 window.claude?.hot?.snapshot?.(()=>S);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 </script>
-<script type="module" src="family.js"></script>
+<script type="module" src="family.js?v=2"></script>
 </body></html>
