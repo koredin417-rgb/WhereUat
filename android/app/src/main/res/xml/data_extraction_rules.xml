@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 위치 열쇠는 클라우드 백업으로도, 새 휴대폰으로 옮길 때도 따라가지 않습니다. 새 휴대폰에서는 다시 연결합니다 -->
+<data-extraction-rules>
+    <cloud-backup><exclude domain="sharedpref" path="." /></cloud-backup>
+    <device-transfer><exclude domain="sharedpref" path="." /></device-transfer>
+</data-extraction-rules>

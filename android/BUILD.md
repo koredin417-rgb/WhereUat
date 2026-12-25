@@ -2,7 +2,7 @@
 
 화면이 꺼져 있어도 가족에게 위치를 보내는 앱입니다. 지도는 앱에 넣지 않고 브라우저 화면(Custom Tab)으로 엽니다.
 
-> 이 코드는 아직 한 번도 빌드하거나 실행하지 않았습니다. 첫 빌드에서 오류가 날 수 있습니다.
+> 빌드는 확인했습니다(JDK 21, Gradle 8.9, Android Gradle Plugin 8.7.3). 실제 휴대폰에서는 아직 실행해 보지 않았습니다.
 
 ## 1. 준비
 
@@ -23,7 +23,7 @@
 3. Gradle Sync가 끝날 때까지 기다립니다.
 4. 플러그인을 올리라는 안내(AGP Upgrade)는 첫 빌드가 될 때까지 넘깁니다.
 
-`gradlew` 파일은 들어 있지 않습니다. 명령줄에서 빌드하려면 Gradle 8.9를 설치하고 이 폴더에서 `gradle wrapper`를 한 번 실행합니다.
+Android Studio 없이 명령줄로만 빌드하려면 JDK 17 이상과 Android SDK(Platform 35)를 설치하고 `ANDROID_HOME`을 SDK 폴더로 지정합니다. Gradle은 `gradlew`가 알아서 받습니다.
 
 ## 3. 시험용으로 실행
 
@@ -52,7 +52,7 @@ keyPassword=정한 비밀번호
 
 ## 5. 배포용 APK 만들기
 
-Android Studio의 Terminal에서 실행합니다(`gradle wrapper`를 실행한 뒤).
+Android Studio의 Terminal에서 실행합니다. macOS와 Linux에서는 `./gradlew assembleRelease`입니다.
 
 ```powershell
 .\gradlew.bat assembleRelease
