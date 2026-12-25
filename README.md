@@ -18,7 +18,7 @@ https://koredin417-rgb.github.io/WhereUat/
 | `index.html` | 페이지 본체, 노선과 시간표 |
 | `family.js` | 로그인, 가족 그룹, 위치 표시 |
 | `odsay.js` | ODsay 대중교통 길찾기 요청과 결과 저장 |
-| `config.js` | Firebase 웹 설정, 카카오 키(선택), ODsay 키(선택) |
+| `config.js` | Firebase 웹 설정, 카카오 키, ODsay 키(선택) |
 | `database.rules.json` | Firebase Realtime Database 접근 규칙. 고치면 Firebase 콘솔에도 다시 넣어야 합니다. |
 | `artifact.html` | claude.ai 아티팩트로 만든 초기 버전 |
 
@@ -32,13 +32,10 @@ https://koredin417-rgb.github.io/WhereUat/
 ODsay 키를 넣으면 고른 출발지와 도착지로 경로를 찾습니다. 무료(Basic)는 하루 30회라 결과를 브라우저에 7일 동안 저장합니다.
 ODsay 애플리케이션의 URI 플랫폼에 이 페이지 주소를 등록해야 합니다.
 
-## 카카오맵 사용 (선택)
+## 카카오맵
 
-키가 없으면 OpenStreetMap이 나옵니다. 카카오맵으로 바꾸려면 다음과 같이 합니다.
-
-1. 카카오 개발자 콘솔에서 앱을 만들고 카카오맵 사용을 켭니다.
-2. JavaScript SDK 도메인에 `https://koredin417-rgb.github.io`를 등록합니다.
-3. 페이지에서 JavaScript 키를 입력합니다.
+`config.js`의 `kakaoKey`에 JavaScript 키가 들어 있어 따로 입력할 것이 없습니다. 이 키는 카카오에 등록한 도메인에서만 동작합니다.
+다른 주소에 올리려면 카카오 개발자 콘솔의 JavaScript SDK 도메인에 그 주소를 추가합니다. 카카오맵을 열지 못하면 OpenStreetMap이 나옵니다.
 
 ## 한계
 
