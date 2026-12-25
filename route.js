@@ -1,11 +1,10 @@
 // 카카오 대중교통 길찾기. 중계 서버(worker/route-proxy.js)를 거쳐 요청하고 결과를 브라우저에 저장합니다.
-// index.html보다 먼저 불러오며, 여기서는 요청과 변환만 합니다. 경로 조립은 index.html의 buildOd()가 합니다.
-window.OD = (() => {
-  const CACHE = 'route-v1', DAYS = 7;
+// index.html보다 먼저 불러오며, 여기서는 요청과 변환만 합니다. 경로 조립은 app.js의 build()가 합니다.
+window.ROUTES = (() => {
+  const CACHE = 'route-v2', DAYS = 7;
   const read = () => { try { return JSON.parse(localStorage.getItem(CACHE)) || {}; } catch (e) { return {}; } };
   const id = (a, b) => [...a, ...b].map(x => (+x).toFixed(4)).join(',');
   const dist = (a, b) => Math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 88.5);
-  try { ['odsayKey', 'od-v1', 'od-count'].forEach(k => localStorage.removeItem(k)); } catch (e) {} // 이전 ODsay 버전이 남긴 값
 
   async function ask(from, to) {
     let r, j;
@@ -27,7 +26,7 @@ window.OD = (() => {
     if (g.length < 2) return null;
     const every = Math.ceil(g.length / 150), n0 = names[0];
     const c = /GTX/i.test(n0) ? 'gtx' : sub ? (n0 === '3호선' ? 'l3' : n0 === '4호선' ? 'l4' : 'sub') : /^M\d/i.test(n0) || /광역|직행|급행/.test(p.vehicles?.[0]?.type || '') ? 'mbus' : 'bus';
-    return { k: 't', c, sub, names, min, n: Math.max(1, stops.length - 1), from: stops[0] || '타는 곳', to: stops.at(-1) || '내리는 곳', fp: g[0], tp: g.at(-1), via: g.slice(1, -1).filter((_, i) => i % every === 0).map(q => q.map(x => +x.toFixed(5))) };
+    return { k: 't', c, sub, type: p.vehicles?.[0]?.type || '', names, min, n: Math.max(1, stops.length - 1), stops, from: stops[0] || '타는 곳', to: stops.at(-1) || '내리는 곳', fp: g[0], tp: g.at(-1), via: g.slice(1, -1).filter((_, i) => i % every === 0).map(q => q.map(x => +x.toFixed(5))) };
   }
   function convert(j) {
     const seen = new Set();
@@ -35,7 +34,7 @@ window.OD = (() => {
       const steps = r.steps.map(step), rides = steps.filter(s => s && s.k === 't');
       const sig = rides.map(s => s.names[0] + s.from).join('>');
       if (!rides.length || steps.includes(null) || seen.has(sig)) return [];
-      seen.add(sig); return [{ pay: r.properties.fare?.value ?? r.properties.fare?.min, steps }];
+      seen.add(sig); return [{ pay: r.properties.fare?.value ?? r.properties.fare?.min, m: r.properties.totalDistance, steps }];
     }).slice(0, 4);
   }
 
