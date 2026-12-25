@@ -16,7 +16,10 @@ https://koredin417-rgb.github.io/WhereUat/
 | 파일 | 용도 |
 |---|---|
 | `index.html`, `style.css` | 화면 구조와 모양 |
-| `app.js` | 경로 계산, 목록과 상세 화면, 장소 검색 |
+| `core.js` | 경로 상태와 시각 계산 |
+| `view.js` | 목록과 상세 화면 그리기 |
+| `app.js` | 다시 그리기, 실시간 갱신, 길찾기, 휴대폰 위치 |
+| `pick.js` | 시간 설정 창과 장소 검색 창 |
 | `map.js` | 지도, 차량, 가족 표시 |
 | `timetable.js` | 실시간 도착과 시간표 |
 | `route.js` | 카카오 대중교통 길찾기 요청과 결과 저장 |

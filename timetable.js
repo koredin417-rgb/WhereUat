@@ -11,10 +11,11 @@ window.TT = (() => {
   ];
   const day0 = () => { const d = Date.now() + 9 * 36e5; return d - d % 864e5 - 9 * 36e5; };
   const now = () => (Date.now() - day0()) / 6e4;
-  const stn = s => String(s).replace(/\(.*\)/, '').replace(/역$/, '') === '서울' ? '서울역' : String(s).replace(/\(.*\)/, '').replace(/역$/, '');
+  const stn = s => { const n = String(s).replace(/\(.*\)/, '').replace(/역$/, ''); return n === '서울' ? '서울역' : n; };
 
+  const run = (a, b) => GTX.find(x => a in x.at && x.at[b] > x.at[a]); // a에서 b로 가는 방향의 시간표
   function gtx(from, to) {
-    const a = stn(from), b = stn(to), g = GTX.find(x => a in x.at && x.at[b] > x.at[a]);
+    const a = stn(from), g = run(a, stn(to));
     return g ? [-1440, 0, 1440].flatMap(d => g.list.map(t => ({ t: t + d + g.at[a], n: 'GTX-A' }))) : null;
   }
 
@@ -77,14 +78,14 @@ window.TT = (() => {
     return out;
   }
   function way(x, stop, from, to) { // GTX-A는 역 위치와 역 사이 시간으로, 나머지는 시간표 자료의 실제 노선으로
-    if (from) { const a = stn(from), b = stn(to), g = GTX.find(q => a in q.at && q.at[b] > q.at[a]); return Promise.resolve(g ? Object.keys(g.at).filter(n => g.at[n] <= g.at[a]).map(n => [...(n === a ? stop : AT[n]), g.at[n] - g.at[a]]) : null); }
+    if (from) { const a = stn(from), b = stn(to), g = run(a, b); return Promise.resolve(g ? Object.keys(g.at).filter(n => g.at[n] <= g.at[a]).map(n => [...(n === a ? stop : AT[n]), g.at[n] - g.at[a]]) : null); }
     const k = 'way' + x.id; if (!mem.has(k)) mem.set(k, fetchWay(x, stop).catch(e => { console.warn(e); setTimeout(() => mem.delete(k), 6e4); return null; }));
     return mem.get(k);
   }
   function before(s, t) { // t까지 떠나는 차. 도착 시각 기준과 막차를 거꾸로 계산할 때 씁니다
     const t1 = Math.ceil(t), k = ['~', Math.floor(day0() / 864e5), t1, s.names.join(), ...s.fp, ...s.tp].join('|');
-    const run = async () => { let at = t1; for (let i = 0; i < 5; i++) { const v = await fetchLeg(s, at, true); if (v.list.length) return v; at = v.low < at - 1 ? v.low : at - 120; if (at < t1 - 1080) break; } return null; };
-    if (!mem.has(k)) mem.set(k, run().catch(e => { console.warn(e); setTimeout(() => mem.delete(k), 6e4); return null; }));
+    const seek = async () => { let at = t1; for (let i = 0; i < 5; i++) { const v = await fetchLeg(s, at, true); if (v.list.length) return v; at = v.low < at - 1 ? v.low : at - 120; if (at < t1 - 1080) break; } return null; };
+    if (!mem.has(k)) mem.set(k, seek().catch(e => { console.warn(e); setTimeout(() => mem.delete(k), 6e4); return null; }));
     return mem.get(k);
   }
   function plan(s, t) { // 같은 구간은 30분 단위로 한 번만 받습니다.
@@ -96,29 +97,29 @@ window.TT = (() => {
   // ---- 실시간 도착: 중계 서버에 공공데이터 키가 있을 때만
   let can = null;
   const api = () => window.APP_CONFIG?.routeApi;
+  const post = async body => { // 중계 서버가 답하지 않아도 다음 갱신이 막히지 않게 10초만 기다립니다
+    const r = await fetch(api(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout?.(10000) });
+    if (!r.ok) throw Error('실시간 ' + r.status); return (await r.json()).list || [];
+  };
   async function ready() {
-    if (!can && api()) can = fetch(api()).then(r => r.json()).then(j => j.live || {}).catch(() => { can = null; return {}; });
+    if (!can && api()) can = fetch(api(), { signal: AbortSignal.timeout?.(10000) }).then(r => r.json()).then(j => j.live || {}).catch(() => { can = null; return {}; });
     return (await can) || {};
   }
   async function live(s) {
     const c = await ready();
     if (s.sub ? !c.subway : !c.bus) return null;
     try {
-      const r = await fetch(api(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(s.sub ? { live: 'subway', line: s.names[0], station: stn(s.from), next: stn(s.stops[1] || s.to) } : { live: 'bus', ids: s.ids || [], at: s.fp, names: s.names }) });
-      if (!r.ok) return null;
-      const j = await r.json(), n = now();
-      return j.list?.length ? { at: n, list: j.list.map(x => ({ t: n + x.sec / 60, n: x.name || s.names[0], left: x.left, h: x.head })).sort((a, b) => a.t - b.t) } : null;
+      const list = await post(s.sub ? { live: 'subway', line: s.names[0], station: stn(s.from), next: stn(s.stops[1] || s.to) } : { live: 'bus', ids: s.ids || [], at: s.fp, names: s.names }), n = now();
+      return list.length ? { at: n, list: list.map(x => ({ t: n + x.sec / 60, n: x.name || s.names[0], left: x.left, h: x.head })).sort((a, b) => a.t - b.t) } : null;
     } catch (e) { console.warn(e); return null; }
   }
   // GTX-A 열차의 지금 위치 (역 단위)
-  async function trains() {
-    try {
-      const j = await (await fetch(api(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"live":"gtx"}' })).json(), n = now();
-      return (j.list || []).map(x => ({ at: stn(x.at), to: stn(x.to), left: x.st === '2', t: n - x.age / 60 }));
-    } catch (e) { return []; }
+  async function trains() { // 못 받으면 null
+    try { const n = now(); return (await post({ live: 'gtx' })).map(x => ({ at: stn(x.at), to: stn(x.to), left: x.st === '2', t: n - x.age / 60 })); }
+    catch (e) { console.warn(e); return null; }
   }
   function gtxLive(from, to, list) { // 이 역으로 오고 있는 열차의 도착 시각: 마지막으로 지난 역 + 역 사이 운행 시간
-    const a = stn(from), b = stn(to), g = GTX.find(q => a in q.at && q.at[b] > q.at[a]); if (!g) return null;
+    const a = stn(from), b = stn(to), g = run(a, b); if (!g) return null;
     const out = list.filter(x => g.at[x.to] >= g.at[b] && (g.at[x.at] < g.at[a] || x.at === a && !x.left)).map(x => ({ t: Math.max(now(), x.t + g.at[a] - g.at[x.at]), n: 'GTX-A' })).sort((p, q) => p.t - q.t);
     return out.length ? { at: now(), list: out } : null;
   }

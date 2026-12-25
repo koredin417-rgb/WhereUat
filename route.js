@@ -1,5 +1,5 @@
 // 카카오 대중교통 길찾기. 중계 서버(worker/route-proxy.js)를 거쳐 요청하고 결과를 브라우저에 저장합니다.
-// index.html보다 먼저 불러오며, 여기서는 요청과 변환만 합니다. 경로 조립은 app.js의 build()가 합니다.
+// 여기서는 요청과 변환만 합니다. 경로 조립은 app.js의 build()가 합니다.
 window.ROUTES = (() => {
   const CACHE = 'route-v2', DAYS = 7;
   const read = () => { try { return JSON.parse(localStorage.getItem(CACHE)) || {}; } catch (e) { return {}; } };
@@ -8,7 +8,7 @@ window.ROUTES = (() => {
 
   async function ask(from, to) {
     let r, j;
-    try { r = await fetch(window.APP_CONFIG.routeApi, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from: from.map(Number), to: to.map(Number) }) }); j = await r.json(); }
+    try { r = await fetch(window.APP_CONFIG.routeApi, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from: from.map(Number), to: to.map(Number) }), signal: AbortSignal.timeout?.(20000) }); j = await r.json(); }
     catch (e) { throw Error('길찾기 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'); }
     if (r.ok) return j;
     if (j.error === 'nokey') throw Error('길찾기 서버에 카카오 REST API 키가 아직 없습니다.');
