@@ -86,6 +86,12 @@ main{max-width:1080px;margin:auto;padding:16px max(16px,4vw) 40px;display:grid;g
 .kv .car{width:26px;height:12px;border-radius:4px;background:var(--c);border:2px solid #fff;box-shadow:0 1px 3px #0008}
 .kv.t .car{width:40px}
 .kv.c-gtx{--c:#8a3f9c}.kv.c-bus{--c:#2a9148}.kv.c-mbus{--c:#1a5fc4}.kv.c-l3{--c:#e0700f}.kv.c-l4{--c:#0092c7}
+.kf{display:grid;justify-items:center;background:var(--c);color:#fff;border:2px solid #fff;border-radius:10px;padding:2px 9px;margin-bottom:9px;font:13px/1.25 var(--font);box-shadow:0 1px 4px #0007;position:relative;pointer-events:none}
+.kf small{font-size:11px}.kf::after{content:"";position:absolute;bottom:-9px;border:7px solid transparent;border-top-color:var(--c);border-bottom:0}.kf.old{opacity:.6}
+#fam{display:grid;gap:10px}#fam h2{margin:0}#fam small{color:var(--soft);font-size:14px}.fwarn{color:var(--me)}
+#famName{min-height:44px;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);padding:0 10px;width:150px}
+.flist{list-style:none;margin:0;padding:0;display:grid;gap:8px}.flist li{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}.flist i{width:14px;height:14px;border-radius:50%}.flist div{flex:1 1 180px}.flist small{display:block}
+.flist button{border:1.5px solid var(--line);background:none;border-radius:9px;padding:0 12px;font-weight:600}.fsteps{margin:0;padding-left:1.3em}.fsteps li{padding:3px 0}
 .kme{width:18px;height:18px;border-radius:50%;background:#e0213c;border:3px solid #fff;box-shadow:0 0 0 7px #e0213c44}
 .deps{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px}
 .deps span{position:relative;border:1.5px solid var(--line);border-radius:9px;padding:8px 10px 5px;text-align:center;min-width:86px;font-weight:700;font-size:18px;line-height:1.25}
@@ -141,6 +147,7 @@ ol#tl{list-style:none;margin:0;padding:0}
 <div id="sctl"><button id="play">▶ 여정 재생</button><button id="vme" aria-pressed="false">내 위치</button><button id="vall" aria-pressed="true">전체</button><button id="zin" aria-label="확대">+</button><button id="zout" aria-label="축소">−</button></div></div>
 <svg id="map" viewBox="0 0 390 640" role="img" aria-label="운정에서 동탄까지 경로 약도"></svg>
 <p id="cap">배경은 카카오맵입니다. GTX-A 열차는 시간표대로 움직입니다. 버스와 지하철은 실시간 위치가 아니라 배차 간격으로 그린 예상 위치입니다. ▼는 내가 탈 차입니다. <button id="keyreset" type="button">카카오 키 다시 입력</button></p></section>
+<section class="panel" id="fam"></section>
 <section class="panel" id="trip"><h2>출발지와 도착지</h2>
 <div class="tr"><span>출발</span><b id="tS"></b><button data-w="start">바꾸기</button></div>
 <div class="tr"><span>도착</span><b id="tE"></b><button data-w="end">바꾸기</button></div>
@@ -190,6 +197,7 @@ ol#tl{list-style:none;margin:0;padding:0}
 </ul></section>
 </div>
 </main>
+<script src="config.js"></script>
 <script>
 const $=i=>document.getElementById(i);
 const hm=s=>s.split(',').map(x=>{const[h,m]=x.trim().split(':').map(Number);return (h<4?h+24:h)*60+m});
@@ -355,7 +363,7 @@ $('gps').onclick=()=>{if(watch!=null){navigator.geolocation.clearWatch(watch);wa
 
 // ---------- 카카오 지도
 (()=>{
-const KK='kakaoJsKey';let key='';try{key=localStorage.getItem(KK)||''}catch(e){}
+const KK='kakaoJsKey';let key='';try{key=localStorage.getItem(KK)||''}catch(e){}key=key||window.APP_CONFIG?.kakaoKey||'';
 const ask=m=>{$('keybox').hidden=false;$('keymsg').textContent=m||''};
 $('keyform').addEventListener('submit',e=>{e.preventDefault();const v=$('kkey').value.trim();if(!v)return;try{localStorage.setItem(KK,v)}catch(e){}location.reload()});
 $('keyreset').onclick=()=>{try{localStorage.removeItem(KK)}catch(e){}location.reload()};
@@ -411,9 +419,12 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.1,(now-last)
 let pickCb=null;
 K.event.addListener(map,'click',e=>{if(!pickCb)return;const cb=pickCb,q=[e.latLng.getLat(),e.latLng.getLng()];pickCb=null;
  new K.services.Geocoder().coord2Address(q[1],q[0],(r,st)=>{const a=st==='OK'&&r[0];cb({n:a?(a.road_address?.building_name||a.road_address?.address_name||a.address.address_name):'지도에서 고른 곳',p:q})})});
-window.kk={pick(cb){pickCb=cb},find(q,cb){const out=[],ad=x=>({n:x.place_name||x.address_name,a:x.road_address_name||x.address_name,p:[+x.y,+x.x]});
+let fo=[];
+window.kk={go(p){view='free';$('vme').setAttribute('aria-pressed',false);$('vall').setAttribute('aria-pressed',false);map.setLevel(4);map.setCenter(LL(p))},
+ family(l){fo.forEach(o=>o.setMap(null));fo=l.map(m=>{const e=el('kf'+(m.old?' old':''),`<b>${esc(m.name)}</b><small>${m.ago}</small>`);e.style.setProperty('--c',m.color);return new K.CustomOverlay({map,position:LL(m.p),content:e,yAnchor:1,zIndex:10})})},pick(cb){pickCb=cb},find(q,cb){const out=[],ad=x=>({n:x.place_name||x.address_name,a:x.road_address_name||x.address_name,p:[+x.y,+x.x]});
  new K.services.Geocoder().addressSearch(q,(r,st)=>{if(st==='OK')out.push(...r.map(ad));new K.services.Places().keywordSearch(q,(r2,s2)=>{if(s2==='OK')out.push(...r2.map(ad));cb(out.slice(0,6),st==='ERROR'&&s2==='ERROR')})})}};
 window.scene3d={reset(){play=null;$('play').textContent='▶ 여정 재생';drawn=null;fitRk=null;legSeen=-1},sync(){update();if(gps&&view==='all'&&!this.auto){this.auto=1;setView('me')}}};
+window.familySync?.();
 update();requestAnimationFrame(frame)}
 })();
 // ---------- 출발지·도착지 편집
@@ -439,4 +450,5 @@ function start(d){if(d&&d.man){Object.assign(S,d);if(S.at)$('at').value=S.at;if(
 window.claude?.hot?.snapshot?.(()=>S);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 </script>
+<script type="module" src="family.js"></script>
 </body></html>

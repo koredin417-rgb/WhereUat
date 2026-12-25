@@ -1,0 +1,128 @@
+// 가족 위치 공유. 휴대폰의 OwnTracks 앱이 Firebase로 위치를 보내고, 이 페이지는 로그인한 가족에게만 보여줍니다.
+const V = '11.0.2', CDN = `https://www.gstatic.com/firebasejs/${V}/`;
+const $f = document.getElementById('fam'), cfg = window.APP_CONFIG?.firebase;
+const COLORS = ['#1a5fc4', '#2a9148', '#e0700f', '#8a3f9c', '#00838f', '#c2185b', '#6d4c41', '#455a64'];
+const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
+const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
+const btn = (t, fn) => h('button', { textContent: t, onclick: async () => { try { msg = ''; await fn(); } catch (e) { console.error(e); msg = '처리하지 못했습니다: ' + (e.code || e.message); } draw(); } });
+
+let A, D, auth, db, user = null, fid = null, fam = null, msg = '', ready = false, stopFam = null, setup = false;
+const locs = {}, subs = {};
+const invite = () => { const m = location.hash.match(/^#join-([0-9a-f]{32})-([0-9a-f]{32})$/); return m && { f: m[1], code: m[2] }; };
+
+function ago(tst) {
+  const m = Math.max(0, Math.round(Date.now() / 60000 - tst / 60));
+  return m < 1 ? '방금' : m < 60 ? m + '분 전' : m < 1440 ? Math.floor(m / 60) + '시간 전' : Math.floor(m / 1440) + '일 전';
+}
+function eta(l) { // 지금 보고 있는 경로 위에 있을 때만 도착 예상 시각을 냅니다.
+  try {
+    if (!LIVE || Date.now() / 1000 - l.tst > 1200) return '';
+    const s = locate(LIVE.rk, l.lat, l.lon);
+    return s.d > 1.5 ? '' : ` · ${END.n} ${fmt(plan(LIVE.rk, s, kst().t).arr)} 도착 예상`;
+  } catch (e) { return ''; }
+}
+const list = () => Object.entries(fam?.members || {}).sort().map(([u, m], i) => {
+  const l = m.token && locs[m.token];
+  return { u, name: m.name, token: m.token, color: COLORS[i % COLORS.length], loc: l && Number.isFinite(l.lat) && Number.isFinite(l.lon) && l.tst ? l : null };
+});
+window.familySync = () => window.kk?.family?.(list().filter(m => m.loc).map(m => ({ name: m.name, color: m.color, p: [m.loc.lat, m.loc.lon], ago: ago(m.loc.tst), old: Date.now() / 1000 - m.loc.tst > 3600 })));
+
+function watchTokens() {
+  const want = new Set(list().map(m => m.token).filter(Boolean));
+  for (const t in subs) if (!want.has(t)) { subs[t](); delete subs[t]; delete locs[t]; }
+  for (const t of want) if (!subs[t]) subs[t] = D.onValue(D.ref(db, 'dev/' + t), s => { locs[t] = s.val(); draw(); }, () => { delete subs[t]; });
+}
+function openFam(f) {
+  stopFam?.(); stopFam = null; fam = null; fid = f; watchTokens();
+  if (f) stopFam = D.onValue(D.ref(db, 'families/' + f), s => { fam = s.val(); watchTokens(); draw(); },
+    () => { fid = null; fam = null; watchTokens(); msg = '이 가족 그룹에서 나왔거나 볼 권한이 없습니다.'; draw(); });
+}
+const set = (p, v) => D.set(D.ref(db, p), v);
+const myName = () => (prompt_.value.trim() || user.displayName || '가족').slice(0, 20);
+const prompt_ = h('input', { id: 'famName', maxLength: 20, autocomplete: 'off', placeholder: '예: 엄마' });
+
+async function create() {
+  const f = rnd(16), code = rnd(16);
+  await set(`families/${f}/owner`, user.uid); await set(`families/${f}/code`, code);
+  await set(`families/${f}/members/${user.uid}`, { name: myName(), code });
+  await set('users/' + user.uid, f); openFam(f);
+}
+async function join(v) {
+  await set(`families/${v.f}/members/${user.uid}`, { name: myName(), code: v.code });
+  await set('users/' + user.uid, v.f); history.replaceState(null, '', location.pathname); openFam(v.f);
+}
+async function dropToken(t) { if (t) { await set('dev/' + t, null); await set('tokens/' + t, null); } }
+async function shareOn() {
+  const t = rnd(20);
+  await set('tokens/' + t, { u: user.uid, f: fid });
+  await set(`families/${fid}/members/${user.uid}/token`, t); setup = true;
+}
+async function shareOff() {
+  const t = fam.members[user.uid].token;
+  await dropToken(t); await set(`families/${fid}/members/${user.uid}/token`, null); setup = false;
+}
+async function leave(u) {
+  await dropToken(fam.members[u].token); const f = fid;
+  if (u === user.uid) { await set(`families/${f}/members/${u}`, null); await set('users/' + u, null); openFam(null); }
+  else { await set(`families/${f}/members/${u}`, null); await set(`families/${f}/code`, rnd(16)); } // 내보낸 사람의 초대 링크를 무효로 만듭니다.
+}
+function trackLink(t) {
+  const c = { _type: 'configuration', mode: 3, url: `${cfg.databaseURL.replace(/\/$/, '')}/dev/${t}.json?x-http-method-override=PATCH&print=silent`,
+    auth: false, monitoring: 1, tid: user.uid.replace(/[^a-z0-9]/gi, '').slice(0, 2) || 'me', extendedData: false, cmd: false, remoteConfiguration: false, locatorInterval: 300, locatorDisplacement: 200 };
+  return 'owntracks:///config?inline=' + encodeURIComponent(btoa(JSON.stringify(c)));
+}
+const ask = (t, fn) => { let armed = false; const b = h('button', { textContent: t, onclick: () => { if (!armed) { armed = true; b.textContent = '정말 ' + t + '?'; return; } go.onclick(); } }); const go = btn('', fn); return b; };
+
+function guide(t) {
+  return h('ol', { className: 'fsteps' },
+    h('li', {}, 'OwnTracks 앱을 설치합니다. ', h('a', { href: 'https://apps.apple.com/app/owntracks/id692424691', textContent: 'iPhone' }), ' · ', h('a', { href: 'https://play.google.com/store/apps/details?id=org.owntracks.android', textContent: 'Android' })),
+    h('li', {}, '이 휴대폰에서 ', h('a', { href: trackLink(t), textContent: 'OwnTracks에 설정 넣기' }), '를 누르고 가져오기를 확인합니다.'),
+    h('li', {}, '위치 권한을 "항상 허용"으로 바꿉니다. Android는 배터리 최적화에서도 OwnTracks를 제외합니다.'),
+    h('li', {}, '앱에서 위치 보내기 버튼을 한 번 누르면 아래 목록에 위치가 나타납니다.'),
+    h('li', {}, '설정 링크에는 이 휴대폰 전용 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.'));
+}
+function draw() {
+  if ($f.contains(document.activeElement) && document.activeElement === prompt_) return familySync();
+  const out = [h('h2', { textContent: '가족 위치' })];
+  if (!cfg) out.push(h('p', { textContent: 'Firebase 연결을 준비하고 있습니다.' }));
+  else if (!ready) out.push(h('p', { textContent: msg || '불러오는 중입니다.' }));
+  else if (!user) {
+    out.push(h('p', { textContent: invite() ? '가족 그룹에 초대받았습니다. 로그인하면 들어갈 수 있습니다.' : '로그인한 가족끼리만 서로의 위치를 봅니다.' }));
+    if (/KAKAOTALK|NAVER|Instagram|FBAN/i.test(navigator.userAgent)) out.push(h('p', { className: 'fwarn', textContent: '앱 안의 브라우저에서는 Google 로그인이 막힙니다. Safari나 Chrome에서 이 주소를 열어 주세요.' }));
+    out.push(h('div', { className: 'ctl' }, btn('Google로 로그인', () => A.signInWithPopup(auth, new A.GoogleAuthProvider()))));
+  } else if (!fid || invite() && invite().f !== fid) {
+    const v = invite(); if (!prompt_.value) prompt_.value = (user.displayName || '').slice(0, 20);
+    out.push(h('p', { textContent: v ? '초대받은 가족 그룹에 들어갑니다. 지도에 보일 이름을 적어 주세요.' : '가족 그룹을 만들고 초대 링크를 보내세요. 이미 그룹이 있으면 받은 링크로 다시 열어 주세요.' }),
+      h('div', { className: 'ctl' }, h('label', { htmlFor: 'famName', textContent: '표시 이름' }), prompt_, v ? btn('가족 그룹 들어가기', () => join(v)) : btn('가족 그룹 만들기', create), btn('로그아웃', () => A.signOut(auth))));
+  } else if (!fam) out.push(h('p', { textContent: '가족 정보를 불러오는 중입니다.' }));
+  else {
+    const me = fam.members[user.uid], own = fam.owner === user.uid;
+    out.push(h('ul', { className: 'flist' }, ...list().map(m => h('li', {},
+      h('i', { style: 'background:' + m.color }),
+      h('div', {}, h('b', { textContent: m.name + (m.u === user.uid ? ' (나)' : '') }),
+        h('small', { textContent: m.loc ? `${ago(m.loc.tst)} 위치${m.loc.batt >= 0 ? ` · 배터리 ${m.loc.batt}%` : ''}${eta(m.loc)}` : m.token ? '첫 위치를 기다리는 중' : '위치 공유 꺼짐' })),
+      m.loc ? btn('지도에서 보기', () => { if (window.kk?.go) { kk.go([m.loc.lat, m.loc.lon]); document.getElementById('mapbox').scrollIntoView(); } else msg = '지도에서 보려면 카카오 키가 필요합니다.'; }) : null,
+      own && m.u !== user.uid ? ask('내보내기', () => leave(m.u)) : null))));
+    out.push(h('div', { className: 'ctl' },
+      me.token ? btn('내 위치 공유 끄기', shareOff) : btn('내 위치 공유 켜기', shareOn),
+      me.token ? btn(setup ? '설정 방법 닫기' : '휴대폰 설정 방법', () => { setup = !setup; }) : null,
+      btn('초대 링크 복사', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; }),
+      ask('그룹 나가기', () => leave(user.uid)), btn('로그아웃', () => A.signOut(auth))));
+    if (me.token && setup) out.push(guide(me.token));
+    out.push(h('small', { textContent: '마지막 위치 하나만 저장하고 이동 기록은 남기지 않습니다. 공유를 끄면 저장된 위치도 지워집니다.' }));
+  }
+  if (msg && ready) out.push(h('p', { className: 'fwarn', role: 'status', textContent: msg }));
+  $f.replaceChildren(...out); familySync();
+}
+draw();
+if (cfg) try {
+  const [app, a, d] = await Promise.all(['app', 'auth', 'database'].map(x => import(`${CDN}firebase-${x}.js`)));
+  A = a; D = d; const inst = app.initializeApp(cfg); auth = A.getAuth(inst); db = D.getDatabase(inst); auth.languageCode = 'ko';
+  A.onAuthStateChanged(auth, async u => {
+    user = u; msg = ''; openFam(null);
+    if (u) try { openFam((await D.get(D.ref(db, 'users/' + u.uid))).val()); } catch (e) { console.error(e); msg = '가족 정보를 읽지 못했습니다.'; }
+    ready = true; draw();
+  });
+  setInterval(() => { if (!$f.contains(document.activeElement)) draw(); }, 30000);
+  addEventListener('hashchange', draw);
+} catch (e) { console.error(e); msg = 'Firebase에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'; draw(); }

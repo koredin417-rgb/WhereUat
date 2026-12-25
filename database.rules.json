@@ -1,0 +1,41 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": { "$u": { ".read": "auth != null && auth.uid === $u", ".write": "auth != null && auth.uid === $u", ".validate": "newData.isString() && newData.val().length <= 64" } },
+    "families": {
+      "$f": {
+        ".read": "auth != null && data.child('members').child(auth.uid).exists()",
+        "owner": { ".write": "auth != null && !data.exists() && newData.val() === auth.uid" },
+        "code": {
+          ".write": "auth != null && root.child('families').child($f).child('owner').val() === auth.uid",
+          ".validate": "newData.isString() && newData.val().length >= 20 && newData.val().length <= 64"
+        },
+        "members": {
+          "$u": {
+            ".write": "auth != null && ((auth.uid === $u && (!newData.exists() || data.exists() || (newData.child('code').isString() && newData.child('code').val() === root.child('families').child($f).child('code').val()))) || (!newData.exists() && root.child('families').child($f).child('owner').val() === auth.uid))",
+            ".validate": "newData.hasChildren(['name'])",
+            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
+            "code": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "token": { ".validate": "newData.isString() && newData.val().length >= 20 && newData.val().length <= 64" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    },
+    "tokens": {
+      "$t": {
+        ".write": "auth != null && ((!data.exists() && newData.child('u').val() === auth.uid && root.child('families').child(newData.child('f').val()).child('members').child(auth.uid).exists()) || (data.exists() && !newData.exists() && (data.child('u').val() === auth.uid || root.child('families').child(data.child('f').val()).child('owner').val() === auth.uid)))",
+        ".validate": "$t.length >= 20 && newData.child('u').isString() && newData.child('f').isString()"
+      }
+    },
+    "dev": {
+      "$t": {
+        ".read": "auth != null && root.child('tokens').child($t).exists() && root.child('families').child(root.child('tokens').child($t).child('f').val()).child('members').child(auth.uid).exists()",
+        ".write": "root.child('tokens').child($t).exists()",
+        "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+        "lon": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" }
+      }
+    }
+  }
+}
