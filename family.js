@@ -146,7 +146,8 @@ function draw() {
   else if (!user) {
     out.push(h('p', { textContent: invite() ? '가족 그룹에 초대받았습니다. 로그인하면 들어갈 수 있습니다.' : '로그인한 가족끼리만 서로의 위치를 봅니다.' }));
     if (/KAKAOTALK|NAVER|Instagram|FBAN/i.test(navigator.userAgent)) out.push(h('p', { className: 'fwarn', textContent: '앱 안의 브라우저에서는 Google 로그인이 막힙니다. Safari나 Chrome에서 이 주소를 열어 주세요.' }));
-    out.push(h('div', { className: 'ctl' }, pri(btn('Google로 로그인', login))), APP ? h('div', { className: 'ctl quiet' }, appBtn()) : null);
+    out.push(h('div', { className: 'ctl' }, pri(btn('Google로 로그인', login))));
+    if (APP) out.push(h('div', { className: 'ctl quiet' }, appBtn()));
   } else if (!fid || invite() && invite().f !== fid) {
     const v = invite(); if (!prompt_.value) prompt_.value = (user.displayName || '').slice(0, 20);
     out.push(h('p', { textContent: v ? '초대받은 가족 그룹에 들어갑니다. 지도에 보일 이름을 적어 주세요.' : '가족 그룹을 만들고 초대 링크를 보내세요. 이미 그룹이 있으면 받은 링크로 다시 열어 주세요.' }),

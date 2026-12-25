@@ -208,7 +208,7 @@ K.event.addListener(map, 'dragstart', () => setFollow(false));
 
 // ---------- 지도에서 고르기
 let picking = null; const [hintText, hintStop] = $('hint').children; hintStop.textContent = '취소';
-function hint(t) { $('hint').hidden = !t; $('app').classList.toggle('picking', !!t); hintText.textContent = t || ''; if (!t) window.sheet?.('half'); }
+function hint(t) { $('hint').hidden = !t; $('app').classList.toggle('picking', !!t); hintText.textContent = t || ''; if (!t) window.tab?.back(); }
 hintStop.onclick = () => { picking = null; hint(''); };
 K.event.addListener(map, 'click', e => {
   if (!picking) return;
@@ -295,9 +295,9 @@ window.kk = {
   results, focusPin, search: K.services ? kakaoSearch : spareSearch,
   sync: update, reset() { drawn = null; }, // reset: 출발지나 도착지가 바뀌어 경로를 새로 그려야 할 때
   fit() { setFollow(false); wide = !S.open; near = false; update(); refit(); },
-  pick(t, cb) { picking = cb; hint(t); window.sheet?.('peek'); },
+  pick(t, cb) { picking = cb; hint(t); window.tab?.('map', true); }, // 고르는 동안만 지도 탭으로 갑니다
   family(list, state) { fam = { list, state }; drawFam(); },
-  person(p, id) { first = false; sel = id; showFam(true); choose(id); window.sheet?.('half'); go(p); }
+  person(p, id) { first = false; sel = id; showFam(true); choose(id); go(p); }
 };
 window.familySync?.(); update(); fitRoute();
 }

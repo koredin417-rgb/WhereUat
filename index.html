@@ -11,9 +11,9 @@
 <link rel="apple-touch-icon" href="icons/home-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head><body>
-<div id="app">
+<div id="app" data-tab="route">
 <section id="top" aria-label="출발지와 도착지">
   <div id="when"><h1><svg viewBox="0 0 40 31" width="34" height="26" aria-hidden="true"><path d="M5.6 14.2 12 27.4 24.95 14.45A7 7 0 1 0 15.05 14.45L28 27.4 34.4 14.2" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="7.4" r="3.2" fill="#74b4ff"/><circle cx="20" cy="9.5" r="3" fill="#4fdca6"/><circle cx="36" cy="7.4" r="3.2" fill="#ffa04d"/></svg>WhereUat</h1><button id="whenb" aria-haspopup="dialog"></button><button id="again" aria-label="다시 찾기" title="다시 찾기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 11a8 8 0 1 0-1.8 6M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
   <div id="od">
@@ -32,7 +32,7 @@
   </div>
 </section>
 
-<div id="sheet" data-s="half"><button id="grip" aria-controls="panel" aria-expanded="true" aria-label="정보 더 펼치기"></button>
+<div id="sheet">
 <main id="panel">
   <p id="geo" role="status"></p>
   <section id="list"></section>
@@ -46,6 +46,11 @@
     <p><a href="https://github.com/koredin417-rgb/WhereUat">소스 코드와 문의</a></p>
   </footer>
 </main></div>
+<nav id="tabs" aria-label="화면 고르기">
+  <button data-tab="map"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6l6-2.5 6 2.5 6-2.5V18l-6 2.5L9 18l-6 2.5zM9 3.5V18M15 6v14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>지도</button>
+  <button data-tab="route"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="6" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="6" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 18H14a3.5 3.5 0 0 0 0-7h-4a3.5 3.5 0 0 1 0-7h5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>경로</button>
+  <button data-tab="fam"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.2 3.2 0 0 1 0 6M18 14.5c2.2.8 3.5 2.8 3.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>가족</button>
+</nav>
 </div>
 
 <dialog id="find" aria-labelledby="findt">
@@ -69,9 +74,9 @@
 <script src="timetable.js?v=4"></script>
 <script src="core.js?v=1"></script>
 <script src="view.js?v=1"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 <script src="pick.js?v=1"></script>
-<script src="sheet.js?v=1"></script>
-<script src="map.js?v=5"></script>
-<script type="module" src="family.js?v=10"></script>
+<script src="tabs.js?v=1"></script>
+<script src="map.js?v=6"></script>
+<script type="module" src="family.js?v=11"></script>
 </body></html>

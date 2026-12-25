@@ -190,25 +190,28 @@ h2{font-size:18px;font-weight:600}
 #pr .pl{display:flex;gap:14px;width:100%;text-align:left;padding:13px 16px;border-bottom:1px solid var(--line)}#pr .pl>i{width:40px;height:40px;border-radius:50%;background:var(--panel2)}#pr .pl>span{flex:1}#pr .pl b{display:block;font-size:17px;line-height:1.4}#pr .pl small{display:block;color:var(--soft);font-size:14px}#pr .pl .ex{color:var(--ink)}
 #pr button:focus-visible,.quick button:focus-visible{outline-offset:-2px}
 
-/* 휴대폰: 지도는 남는 자리를 채우고 정보는 아래 시트에 둡니다. 높이 조절은 sheet.js */
+/* 휴대폰: 화면 아래 탭으로 지도 / 경로 / 가족을 고릅니다 (tabs.js). 지도 탭은 지도만, 나머지 탭은 지도 아래에 그 내용을 둡니다 */
 #app{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
 #top{flex:none}#maps{flex:1 1 0;min-height:110px}
-#sheet{position:relative;z-index:6;flex:0 1 auto;min-height:0;margin-top:-14px;display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--line);border-radius:14px 14px 0 0;height:44vh;height:44dvh;transition:height .22s ease-out}
-#sheet[data-s=peek]{height:112px}#sheet[data-s=full]{height:100vh;height:100dvh}#sheet.drag{transition:none}
-#grip{flex:none;width:100%;min-height:44px;margin-bottom:-26px;touch-action:none;cursor:grab;position:relative;z-index:1}#grip::before{content:"";position:absolute;left:50%;top:9px;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:var(--soft)}#grip:focus-visible{outline-offset:-4px}
-#panel{flex:1;min-height:0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+#sheet{position:relative;z-index:6;flex:none;min-height:0;margin-top:-14px;display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--line);border-radius:14px 14px 0 0;height:50vh;height:50dvh}
+#panel{flex:1;min-height:0;padding-bottom:20px}
 .map{bottom:14px}
-@media(max-width:639px),(max-width:899px) and (min-height:561px){#app:has(#sheet[data-s=full]) :is(.mctl,.mzoom,#people){display:none}
- /* 시트를 다 펼치면 출발·도착을 한 줄로 */
- #app:has(#sheet[data-s=full]) #od{display:flex;padding:0}#app:has(#sheet[data-s=full]) :is(#swap,.lb){display:none}#app:has(#sheet[data-s=full]) .dot{display:block}#app:has(#sheet[data-s=full]) .field{flex:0 1 auto;width:auto;gap:8px}#app:has(#sheet[data-s=full]) .field b{font-size:16px}#app:has(#sheet[data-s=full]) .field+.field::before{position:static;border:solid var(--soft);border-width:2px 2px 0 0;width:7px;height:7px;transform:rotate(45deg);flex:none;margin-left:-10px;margin-right:4px}}
+#tabs{flex:none;position:relative;z-index:7;display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;padding:0;border:0;border-radius:0;background:none;color:var(--soft);font-size:12px;font-weight:600}
+#tabs button[aria-current=page]{color:var(--accent)}#tabs button:focus-visible{outline-offset:-4px}
+@media(max-width:639px),(max-width:899px) and (min-height:561px){
+ #app[data-tab=map] #sheet{display:none}#app[data-tab=map] .map{bottom:0}
+ #app[data-tab=route] #fam{display:none}
+ #app[data-tab=fam] :is(#geo,#list,#detail,#src){display:none}#app[data-tab=fam] #fam{margin-top:0}
+}
 
 @media(min-width:900px),(min-width:640px) and (max-height:560px){
  #app{display:grid;grid-template-columns:clamp(320px,32vw,460px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
  #top{grid-area:1/1;padding:12px 16px 16px}#maps{grid-area:1/2/3/3;border-left:1px solid var(--line)}
- #sheet,#sheet[data-s]{grid-area:2/1;height:auto;margin:0;border:0;border-radius:0}#grip{display:none}:root{--pp:16px}#panel{padding:14px 16px 24px}
+ #sheet{grid-area:2/1;height:auto;margin:0;border:0;border-radius:0}#tabs{display:none}:root{--pp:16px}#panel{padding:14px 16px 24px}
  .map{bottom:0}
  #time{width:clamp(320px,32vw,460px);border-radius:0 18px 0 0}#find{width:clamp(320px,32vw,460px);border-right:1px solid var(--line)}
 }
-@media(max-width:899px) and (max-height:700px){#sheet{height:38vh;height:38dvh}}
+@media(max-width:899px) and (max-height:700px){#sheet{height:42vh;height:42dvh}}
 @media(max-width:360px){.rides li{grid-template-columns:82px minmax(0,1fr)}.rides .nx{grid-column:2}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}#people,#time[open]{animation:none}.msg.busy::before,.strip.load,.kv .car::after{animation:none}.kv .car::after{display:none}}

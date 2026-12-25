@@ -81,7 +81,7 @@ const ACT = {
 };
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.r) { S.route = b.dataset.r; S.open = true; render(); window.kk?.fit(); window.sheet?.('half'); $('panel').scrollTop = 0; poll(); }
+  if (b.dataset.r) { S.route = b.dataset.r; S.open = true; render(); window.kk?.fit(); window.tab?.('route'); $('panel').scrollTop = 0; poll(); }
   else if (b.dataset.n) { S.man = { leg: +b.dataset.n, f: 0 }; render(); }
   else ACT[b.dataset.act]?.();
 });
