@@ -1,5 +1,11 @@
 // 웹에 공개되는 설정입니다. Firebase 웹 설정은 비밀값이 아니며, 접근은 database.rules.json이 막습니다.
 window.APP_CONFIG = {
   kakaoKey: '',      // 카카오 JavaScript 키. 비워 두면 각자 브라우저에서 입력합니다.
-  firebase: null     // { apiKey, authDomain, databaseURL, projectId, appId }
+  firebase: {
+    apiKey: 'AIzaSyBcr0bvyl2x64RtKE0autFY-R3RNy4m3W8',
+    authDomain: 'whereuat-37e0d.firebaseapp.com',
+    databaseURL: 'https://whereuat-37e0d-default-rtdb.asia-southeast1.firebasedatabase.app',
+    projectId: 'whereuat-37e0d',
+    appId: '1:820276017416:web:3f81f0cac128a97f4114bd'
+  }
 };
