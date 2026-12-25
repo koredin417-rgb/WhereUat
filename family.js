@@ -1,4 +1,4 @@
-// 가족 위치 공유. 휴대폰의 OwnTracks 앱이 Firebase로 위치를 보내고, 이 페이지는 로그인한 가족에게만 보여줍니다.
+// 가족 위치 공유. 이 페이지를 열어 둔 동안, 또는 휴대폰 앱이 Firebase로 위치를 보내고 로그인한 가족에게만 보여줍니다.
 const V = '11.0.2', CDN = `https://www.gstatic.com/firebasejs/${V}/`;
 const $f = document.getElementById('fam'), cfg = window.APP_CONFIG?.firebase;
 const COLORS = ['#1a5fc4', '#2a9148', '#e0700f', '#8a3f9c', '#00838f', '#c2185b', '#6d4c41', '#455a64'];
@@ -37,10 +37,34 @@ let etas = ''; window.familyEta = () => { const k = list().map(m => m.loc ? eta(
 window.familySync = () => window.kk?.family?.(list().map(m => ({ id: m.u, batt: m.loc?.batt >= 0 ? Math.min(100, Math.round(m.loc.batt)) : null, eta: m.loc ? eta(m.loc) : '', name: label(m), me: m.u === user?.uid, color: m.color, p: m.loc ? [m.loc.lat, m.loc.lon] : null, ago: m.loc ? ago(m.loc.tst) : '', st: state(m.loc), on: fresh(m.loc), old: m.loc && Date.now() / 1000 - m.loc.tst > 3600 })), famState());
 
 const mine = () => fam?.members?.[user?.uid]?.token;
+
+// ---------- 이 기기에서 위치 보내기. 여러 기기에 로그인해도 마지막으로 고른 한 기기(by)만 보냅니다
+const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+const kept = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const DEV = kept('famDev') || rnd(8); keep('famDev', DEV);
+const here = () => !!mine() && kept('famShare') === mine();
+let last = { at: 0, tst: 0, p: null }, power = null;
+navigator.getBattery?.().then(b => { power = b; }).catch(() => {});
+function push() { // 움직이면 15초, 멈춰 있으면 1분 간격으로 보냅니다
+  const now = Date.now();
+  if (!here() || sharing !== true || !gps || gps.acc > 1000 || now - gps.at > 120000) return;
+  const tst = Math.round(gps.at / 1000), p = [gps.lat, gps.lon], gap = now - last.at;
+  if (tst <= last.tst || gap < 15000 || gap < 60000 && last.p && km(p, last.p) < .03) return;
+  last = { at: now, tst, p };
+  D.update(D.ref(db, 'dev/' + mine()), { lat: p[0], lon: p[1], acc: Math.round(gps.acc), tst, batt: power ? Math.round(power.level * 100) : null, by: DEV })
+    .catch(e => { console.warn(e); last.at = 0; });
+}
+window.familyGps = push;
+async function sendHere() { // 이 기기가 맡습니다. 보내던 다른 기기는 by를 보고 멈춥니다
+  const t = mine(); await D.update(D.ref(db, 'dev/' + t), { by: DEV });
+  keep('famShare', t); last = { at: 0, tst: 0, p: null }; if (!gps) startGps(true); push();
+}
+const shareNote = on => !on ? '가족에게 오프라인으로 보입니다' : locs[mine()]?.by === 'app' ? '휴대폰 앱이 계속 보내고 있습니다'
+  : !here() ? '다른 기기나 앱에서 보냅니다' : gps ? '이 화면을 열어 둔 동안 보냅니다' : '위치를 허용하면 보내기 시작합니다';
 function watchTokens() {
   const want = new Set(list().map(m => m.token).filter(Boolean));
   for (const t in subs) if (!want.has(t)) { subs[t](); delete subs[t]; delete locs[t]; }
-  for (const t of want) if (!subs[t]) subs[t] = D.onValue(D.ref(db, 'dev/' + t), s => { locs[t] = s.val(); if (t === mine()) sharing = true; draw(); }, () => { delete subs[t]; delete locs[t]; if (t === mine()) sharing = false; draw(); }); // 공유를 끈 사람의 위치는 서버가 읽기를 거절합니다
+  for (const t of want) if (!subs[t]) subs[t] = D.onValue(D.ref(db, 'dev/' + t), s => { locs[t] = s.val(); if (t === mine()) { sharing = true; if (here() && locs[t]?.by && locs[t].by !== DEV) keep('famShare', null); push(); } draw(); }, () => { delete subs[t]; delete locs[t]; if (t === mine()) sharing = false; draw(); }); // 공유를 끈 사람의 위치는 서버가 읽기를 거절합니다
 }
 function openFam(f) {
   stopFam?.(); stopFam = null; fam = null; fid = f; watchTokens();
@@ -66,11 +90,11 @@ async function dropToken(t) { if (t) { try { await set('dev/' + t, null); await 
 async function shareOn() {
   let t = mine(), fresh = !t; if (fresh) t = rnd(20);
   await set('tokens/' + t, { u: user.uid, f: fid });
-  if (fresh) { await set(`families/${fid}/members/${user.uid}/token`, t); setup = true; }
-  sharing = true; subs[t]?.(); delete subs[t]; watchTokens();
+  if (fresh) await set(`families/${fid}/members/${user.uid}/token`, t);
+  await sendHere(); sharing = true; subs[t]?.(); delete subs[t]; watchTokens(); push();
 }
 async function shareOff() {
-  const t = mine(); await set('dev/' + t, null); await set('tokens/' + t, null);
+  const t = mine(); keep('famShare', null); await set('dev/' + t, null); await set('tokens/' + t, null);
   subs[t]?.(); delete subs[t]; delete locs[t]; sharing = false; setup = false;
 }
 async function leave(u) {
@@ -85,7 +109,15 @@ function trackLink(t) {
 }
 const ask = (t, fn, n, red) => { let armed = false; const base = red ? 'red' : '', set = (x, c) => { icb(b, n, x); b.className = c; }; const b = h('button', { onclick: () => { if (!armed) { armed = true; set('정말 ' + t + '?', 'arm'); setTimeout(() => { armed = false; set(t, base); }, 6000); return; } go.onclick(); } }); const go = btn('', fn); set(t, base); return b; };
 
+// WhereUat 앱에 열쇠를 넘깁니다. 받을 앱을 정해 두어 다른 앱이 가로채지 못합니다
+const appLink = t => `intent://share?t=${t}#Intent;scheme=whereuat;package=io.github.koredin417.whereuat;end`;
 function guide(t) {
+  const apk = window.APP_CONFIG.androidApp;
+  if (apk) return h('ol', { className: 'fsteps' },
+    h('li', {}, h('a', { href: apk, textContent: 'WhereUat 앱' }), '을 받아 설치합니다.'),
+    h('li', {}, '이 휴대폰에서 ', h('a', { href: appLink(t), textContent: '앱과 연결하기' }), '를 누르고 공유를 시작합니다.'),
+    h('li', {}, '앱 안내대로 위치를 "항상 허용"으로 바꾸고 배터리 제한을 풉니다.'),
+    h('li', { className: 'tip' }, '연결 링크에는 이 휴대폰 전용 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.'));
   return h('ol', { className: 'fsteps' },
     h('li', {}, 'OwnTracks 앱을 설치합니다. ', h('a', { href: 'https://apps.apple.com/app/owntracks/id692424691', textContent: 'iPhone' }), ', ', h('a', { href: 'https://play.google.com/store/apps/details?id=org.owntracks.android', textContent: 'Android' })),
     h('li', {}, '이 휴대폰에서 ', h('a', { href: trackLink(t), textContent: 'OwnTracks에 설정 넣기' }), '를 누르고 가져오기를 확인합니다.'),
@@ -110,7 +142,7 @@ function draw() {
   else {
     const me = fam.members[user.uid], own = fam.owner === user.uid, on = !!me?.token && sharing === true;
     const sw = h('button', { className: 'sw', disabled: busy, onclick: async () => { busy = true; msg = ''; draw(); try { await (on ? shareOff() : shareOn()); } catch (e) { console.error(e); msg = '바꾸지 못했습니다: ' + (e.code || e.message); } busy = false; draw(); } },
-      h('span', {}, h('b', { textContent: '내 위치 공유' }), h('small', { textContent: on ? '가족에게 내 위치가 보입니다' : '가족에게 오프라인으로 보입니다' })), h('span', { className: 'k' }));
+      h('span', {}, h('b', { textContent: '내 위치 공유' }), h('small', { textContent: shareNote(on) })), h('span', { className: 'k' }));
     sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', on); out.push(sw);
     out.push(h('ul', { className: 'flist' }, ...list().map(m => {
       const to = m.loc && eta(m.loc), dot = h('i', { textContent: [...m.name][0] || '' }); dot.style.setProperty('--c', m.color);
@@ -131,7 +163,8 @@ function draw() {
     })));
     out.push(h('div', { className: 'ctl' },
       icb(btn('', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); okMsg = msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; }), 'link', '초대 링크 복사', true),
-      on ? (b => { b.setAttribute('aria-pressed', setup); return b; })(icb(btn('', () => { setup = !setup; }), 'phone', '휴대폰 설정 방법', true)) : null));
+      on && !here() && locs[me.token]?.by !== 'app' ? btn('이 기기에서 보내기', sendHere) : null,
+      on ? (b => { b.setAttribute('aria-expanded', setup); return b; })(icb(btn('', () => { setup = !setup; }), 'phone', '화면이 꺼져도 공유')) : null));
     if (msg) { out.push(note()); }
     if (on && setup) out.push(guide(me.token));
     out.push(h('div', { className: 'ctl quiet' }, ask('그룹 나가기', () => leave(user.uid), 'out', true), icb(btn('', () => A.signOut(auth)), 'out', '로그아웃')));
@@ -149,6 +182,7 @@ if (cfg) try {
     if (u) try { openFam((await D.get(D.ref(db, 'users/' + u.uid))).val()); } catch (e) { console.error(e); msg = '가족 정보를 읽지 못했습니다.'; }
     ready = true; draw();
   });
-  setInterval(() => { watchTokens(); if (!$f.contains(document.activeElement)) draw(); }, 30000);
+  setInterval(() => { watchTokens(); if (here() && gps && !document.hidden && Date.now() - gps.at > 50000) navigator.geolocation.getCurrentPosition(p => onFix(p.coords), () => {}, { maximumAge: 0, timeout: 20000 }); // 멈춰 있으면 새 위치가 오지 않으므로 다시 묻습니다
+    if (!$f.contains(document.activeElement)) draw(); }, 30000);
   addEventListener('hashchange', draw);
 } catch (e) { console.error(e); msg = 'Firebase에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'; draw(); }

@@ -9,7 +9,7 @@ https://koredin417-rgb.github.io/WhereUat/
 - **길찾기:** 출발지와 도착지를 검색하거나 지도에서 고르고, 소요 시간과 다음 차를 비교합니다.
 - **실시간 도착:** 버스, 지하철, GTX-A의 실시간 정보를 먼저 씁니다. 아직 출발하지 않은 차는 시간표, 자료가 없는 노선은 어림값으로 채우고 화면에 구분해 표시합니다.
 - **내 위치:** 타고 있는 차는 언제나 휴대폰 위치에 그립니다. 지하에서 신호가 끊기면 열차 속도로 추정합니다.
-- **가족 위치:** 같은 지도에 사람마다 다른 색으로 표시합니다. 각자 위치 공유를 끌 수 있고, 끄면 다른 가족에게 오프라인으로 보입니다.
+- **가족 위치:** 같은 지도에 사람마다 다른 색으로 표시합니다. 이 페이지를 열어 둔 동안 위치를 보내며, 화면이 꺼져도 보내려면 휴대폰 앱이 필요합니다. 각자 위치 공유를 끌 수 있고, 끄면 다른 가족에게 오프라인으로 보입니다.
 
 ## 파일
 
@@ -27,6 +27,7 @@ https://koredin417-rgb.github.io/WhereUat/
 | `family.js` | 로그인, 가족 그룹, 위치 공유 |
 | `worker/route-proxy.js` | 인증키를 숨기는 중계 서버(Cloudflare Workers) |
 | `icons/`, `manifest.webmanifest` | 브라우저 탭과 휴대폰 홈 화면 아이콘 |
+| `android/` | 화면이 꺼져도 위치를 보내는 Android 앱. 서명 열쇠(`keystore.properties`, `*.jks`)는 커밋하지 않습니다. |
 | `config.js` | Firebase 웹 설정, 카카오 지도 키, 중계 서버 주소 |
 | `database.rules.json` | Firebase Realtime Database 접근 규칙. 고치면 Firebase 콘솔에도 다시 넣어야 합니다. |
 | `artifact.html` | claude.ai 아티팩트로 만든 초기 버전 |

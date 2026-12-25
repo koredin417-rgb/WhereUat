@@ -56,7 +56,7 @@ h2{font-size:18px;font-weight:600}
 /* 스크롤 막대는 숨기고 스크롤은 그대로 됩니다 */
 #people,#panel,#find{scrollbar-width:none}:is(#people,#panel,#find)::-webkit-scrollbar{display:none}
 #people button{display:block;width:100%;min-height:40px;padding:0 13px;text-align:left;font-weight:600}#people>*+*{border-top:1px solid #ffffff14}#people button:not(:disabled):hover{background:#ffffff0d}#people button:focus-visible{outline-offset:-2px}#people .all{color:var(--accent)}
-#people .who,.flist .fm{display:grid;align-items:center;align-content:center;column-gap:10px}#people .who{grid-template-columns:9px minmax(0,1fr) 72px 52px}.who>b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:39px}
+#people .who,.flist .fm{display:grid;align-items:center;align-content:center;column-gap:10px}#people .who{grid-template-columns:9px minmax(0,1fr) 80px 52px}.who>b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:39px}
 #people i{width:9px;height:9px;border-radius:50%;background:var(--c)}#people small{font-weight:400;color:var(--soft);font-size:14px;font-weight:500;white-space:nowrap;text-align:right}.btt{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}#people .onl,#fam .onl{justify-self:end;width:10px;height:10px;margin-right:2px;border:2px solid var(--soft);border-radius:50%}#people .on,#fam .on{border:0;background:color-mix(in srgb,var(--accent) 55%,var(--panel))}
 #people .who .drop{grid-column:2/-1}.one{display:flex;justify-content:space-between;font-size:13px;line-height:1.3;font-weight:400;color:var(--soft)}.one b{color:var(--ink);font-weight:600;padding-bottom:11px}
 /* 고른 구성원은 지도 핀과 같은 색으로 줄 전체를 물들입니다 */
@@ -140,7 +140,7 @@ h2{font-size:18px;font-weight:600}
 #famName{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;width:150px}
 .flist li{border-top:1px solid var(--line)}.flist li:last-child{border-bottom:1px solid var(--line)}
 /* 지도 위 목록과 같은 순서: 얼굴, 이름, 배터리, 상태 */
-.flist .fm{grid-template-columns:32px minmax(0,1fr) 72px minmax(52px,auto) 12px;width:calc(100% + 2*var(--pp));margin:0 calc(-1*var(--pp));padding:9px var(--pp);border:0;border-radius:0;background:none;text-align:left;font-weight:400}.flist .fm:hover{background:var(--panel2)}.fm>b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#fam .fm small{text-align:right;white-space:nowrap}.flist .fm:focus-visible{outline-offset:-2px}
+.flist .fm{grid-template-columns:32px minmax(0,1fr) 80px minmax(52px,auto) 12px;width:calc(100% + 2*var(--pp));margin:0 calc(-1*var(--pp));padding:9px var(--pp);border:0;border-radius:0;background:none;text-align:left;font-weight:400}.flist .fm:hover{background:var(--panel2)}.fm>b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#fam .fm small{text-align:right;white-space:nowrap}.flist .fm:focus-visible{outline-offset:-2px}
 .fm:not([aria-expanded])::after{visibility:hidden}
 .fm::after{content:"";width:8px;height:8px;margin:-4px 0 0;justify-self:center;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .22s}.open>.fm::after{transform:translateY(4px) rotate(225deg)}
 .flist i{width:32px;height:32px;font-size:14px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-weight:700;display:grid;place-items:center;flex:none}.flist small{display:block}

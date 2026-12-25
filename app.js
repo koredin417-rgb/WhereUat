@@ -93,7 +93,7 @@ function onFix(c) {
   if (!Number.isFinite(v)) { // 속도를 주지 않는 기기에서는 앞 위치와 비교해 구합니다
     const dt = gps ? (at - gps.at) / 1000 : 0; v = dt > 4 && dt < 90 && c.accuracy < 60 ? km(p, [gps.lat, gps.lon]) * 1000 / dt : gps?.v || 0;
   }
-  gps = { lat: p[0], lon: p[1], acc: c.accuracy || 50, v, at }; gpsMsg = ''; redraw();
+  gps = { lat: p[0], lon: p[1], acc: c.accuracy || 50, v, at }; gpsMsg = ''; redraw(); window.familyGps?.();
 }
 function startGps(asked) { // asked: 켜기를 눌러 다시 물었는데도 막혀 있으면 어디서 푸는지 알려 줍니다
   if (!navigator.geolocation) { gpsMsg = '이 브라우저는 위치 기능이 없습니다.'; return render(); }
