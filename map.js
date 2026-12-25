@@ -33,71 +33,102 @@ if (up) return; up = true;
 const LL = p => new K.LatLng(p[0], p[1]), el = (c, h) => { const e = document.createElement('div'); e.className = c; e.innerHTML = h || ''; return e; };
 const mk = (id, level) => { const m = new K.Map($(id), { center: LL([37.47, 126.92]), level }); new ResizeObserver(() => m.relayout()).observe($(id)); const far = () => $(id).classList.toggle('far', m.getLevel() > 8); K.event.addListener(m, 'zoom_changed', far); far(); return m; };
 const map = mk('kmap', 10);
-let shapes = [], drawn = null, follow = false, P = null, last = 0, lastU = 0;
+let shapes = [], drawn = null, follow = false, last = 0, lastU = 0;
 
 // ---------- 노선
 function draw() {
-  const rk = P?.rk || LIVE?.rk, r = R[rk]; if (drawn === r) return; drawn = r; shapes.forEach(x => x.setMap(null)); shapes = []; if (!r) return;
+  const r = R[LIVE?.rk]; if (drawn === r) return; drawn = r; shapes.forEach(x => x.setMap(null)); shapes = []; if (!r) return;
   r.legs.forEach((L, i) => { const path = poly(r, i).map(LL), w = L.k === 'walk'; if (!w) shapes.push(new K.Polyline({ map, path, strokeWeight: 11, strokeColor: '#ffffff', strokeOpacity: 1 })); shapes.push(new K.Polyline({ map, path, strokeWeight: w ? 4 : 7, strokeColor: w ? '#2b7fe8' : L.color, strokeOpacity: 1, strokeStyle: w ? 'shortdash' : 'solid' })); });
   const n = r.nodes.length; r.nodes.forEach((q, i) => { const end = i === 0 || i === n - 1, c = end ? el('kn ' + (i ? 'e' : 's'), i ? '도착' : '출발') : el('ks'); if (!end) c.style.setProperty('--c', (r.legs[i].color || r.legs[i - 1].color || '#1a2230')); shapes.push(new K.CustomOverlay({ map, position: LL(q.p), content: c, yAnchor: end ? 1 : .5, zIndex: end ? 5 : 3 })); });
 }
 function fit(m, pts, pad = [92, 64, 60, 24], exact) { if (!pts.length) return; if (pts.length === 1 || pts.every(p => km(p, pts[0]) < .05)) { m.setLevel(4); return m.setCenter(LL(pts[0])); } const b = new K.LatLngBounds(); pts.forEach(p => b.extend(LL(p))); const e = $('kmap'), k = exact ? 1 : Math.min(1, e.clientHeight * .62 / (pad[0] + pad[2]), e.clientWidth * .5 / (pad[1] + pad[3])); m.setBounds(b, ...pad.map(v => Math.round(v * k))); } // 지도가 작으면 여백도 줄입니다
 let auto = true; // 사용자가 지도를 움직이기 전까지는 크기가 바뀔 때 경로를 다시 맞춥니다
 const fitRoute = () => { auto = true; const r = R[LIVE?.rk]; if (r) fit(map, r.legs.flatMap((L, i) => poly(r, i))); else fit(map, [START.p, END.p]); };
+let wide = true, near = false; // 노선을 고르면 곧 탈 차가 보이게 맞추고, 전체 경로를 누르면 넓게 봅니다
+const refit = () => { const a = !wide && area(); near = !!a; if (!a) return fitRoute(); auto = true; fit(map, a); if (map.getLevel() < 4) map.setLevel(4); };
 { let w = 0; const off = () => { auto = false; }; for (const e of ['pointerdown', 'wheel']) $('kmap').addEventListener(e, off, { capture: true, passive: true });
-  new ResizeObserver(() => { clearTimeout(w); w = setTimeout(() => { if (auto && !follow && !P && $('kmap').clientHeight > 160) fitRoute(); }, 260); }).observe($('kmap')); }
+  new ResizeObserver(() => { clearTimeout(w); w = setTimeout(() => { if (auto && !follow && $('kmap').clientHeight > 160) refit(); }, 260); }).observe($('kmap')); }
 function setFollow(v) { follow = v; $('locme').setAttribute('aria-pressed', v); }
 
 // ---------- 나와 차량
-const VO = [], meE = el('kme'), meO = new K.CustomOverlay({ position: LL(START.p), content: meE, zIndex: 9 }); let meOn = false;
-function veh(j, v) {
-  let o = VO[j]; if (!o) { const e = el('kv', '<span class="tag"></span><span class="car"></span>'); o = VO[j] = { e, ov: new K.CustomOverlay({ content: e, yAnchor: .78, zIndex: 6 }), on: false }; }
-  o.e.className = 'kv' + (v.mine ? ' mine' : '') + (v.train ? ' t' : ''); o.e.style.setProperty('--c', v.c); o.e.firstChild.textContent = v.t;
-  const de = (v.q[1] - v.p[1]) * 88.3, dn = (v.q[0] - v.p[0]) * 110.95; if (de || dn) o.e.lastChild.style.transform = `rotate(${(-Math.atan2(dn, de) * 180 / Math.PI).toFixed(0)}deg)`;
-  o.ov.setPosition(LL(v.p)); o.ov.setZIndex(v.mine ? 8 : 6); if (!o.on) { o.ov.setMap(map); o.on = true; }
+const meE = el('kme'), meO = new K.CustomOverlay({ position: LL(START.p), content: meE, zIndex: 9 }); let meOn = false;
+// 고른 노선에서 탈 차와 그다음 두 대. 도착 시각(실시간, 없으면 시간표)과 노선 모양으로 지금 어디쯤인지 계산해 움직입니다
+let cars = [], tail = null, tailK = '';
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+function fleet(x, now) {
+  if (!x || x.done || !S.open || !live()) return []; const r = R[x.rk], out = [];
+  x.exp.segs.forEach(o => {
+    const L = r.legs[o.i]; if (L.k !== 'ride' || o.i >= x.exp.wait) return; let up = (o.up || []).slice(0, 3);
+    if (o.riding) { // 내가 탄 차는 언제나 내 위치에 그리고, 시간표에서 같은 차를 뺀 뒤 뒤따라오는 두 대를 고릅니다
+      const t = now - x.st.f * L.ride, ds = known(L, true), c = ds.length && ds.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a), after = c && Math.abs(c.t - t) < Math.max(12, L.ride * .3) ? Math.max(t, c.t) : t;
+      up = [{ t, n: L.names[0], me: true }, ...ds.filter(d => d.t > after + .5).slice(0, 2)];
+    }
+    up.forEach((d, k) => out.push({ rk: x.rk, i: o.i, L, n: d.n, t: d.t, src: d.src, me: !!d.me, mine: !k, next: !out.some(c => c.i !== o.i) }));
+  });
+  return out;
 }
-function spot(t, x) { // 미리보기 시각 t에 내가 있는 곳
-  const segs = x.exp.segs, o = segs.find(s => t < s.end); if (!o) return { leg: R[x.rk].legs.length, f: 0 };
-  const L = R[x.rk].legs[o.i], f0 = o.i === x.st.leg ? x.st.f : 0;
-  if (L.k === 'walk') return { leg: o.i, f: f0 + (1 - f0) * (t - o.start) / Math.max(.01, o.end - o.start) };
-  return o.riding ? { leg: o.i, f: f0 + (1 - f0) * (t - o.start) / Math.max(.01, o.end - o.start), riding: true } : t < o.dep ? { leg: o.i, f: 0 } : { leg: o.i, f: Math.min(1, (t - o.dep) / L.ride), riding: true };
+function ways(c) { // 번호마다 노선 모양을 한 번만 받습니다
+  const L = c.L, W = L.ways ||= {}, n = c.n; if (n in W) return W[n]; const ref = L.gtx ? {} : (L.tt?.list || []).filter(d => d.n === n && d.id).sort((a, b) => Math.abs(a.t - c.t) - Math.abs(b.t - c.t))[0];
+  if (!ref) return null; W[n] = null; TT.way(ref, L.s.fp, L.gtx && L.s.from, L.s.to).then(v => { if (v?.length) W[n] = v; else setTimeout(() => delete W[n], 6e4); update(); }); return null;
 }
-function update() {
-  draw(); const x = P || LIVE, r = x && R[x.rk], vs = [];
-  let t = 0, me = null, est = false;
-  if (r) {
-    t = P ? P.t : live() ? TT.now() : x.t0; const st = P ? spot(t, x) : x.st, at = (i, f) => posOf(x.rk, { leg: i, f });
-    me = P ? at(st.leg, st.f) : gps && live() && !st.est ? [gps.lat, gps.lon] : at(st.leg, st.f); est = !P && !!st.est;
-    const riding = P ? st.riding : st.f > 0 && r.legs[st.leg]?.k === 'ride';
-    r.legs.forEach((L, i) => {
-      if (L.k !== 'ride') return; const put = (f, n, mine, p) => vs.push({ p: p || at(i, f), q: at(i, Math.min(1, f + .01)), t: n, c: L.color, mine, train: L.sub });
-      const seg = x.exp.segs.find(o => o.i === i), mineNow = riding && st.leg === i, dep = mineNow ? (P ? seg.dep : t - st.f * L.ride) : seg?.dep;
-      if (mineNow) put(st.f, seg?.name || L.names[0], true, me); // 내가 탄 차는 언제나 내 위치에 그립니다
-      const real = !P && live() && L.c === 'gtx' && window.TRAINS?.length ? TRAINS.map(z => TT.onLeg(L.s.from, L.s.to, z)).filter(f => f >= 0 && f <= 1) : null;
-      if (real) { let skip = mineNow ? real.reduce((a, f) => Math.abs(f - st.f) < Math.abs(a - st.f) ? f : a, 9) : null; real.forEach(f => f !== skip && put(f, 'GTX-A', false)); return; }
-      const ds = known(L, true); let twin = null; // 내가 탄 차와 같은 차가 시간표 위치에 또 나오지 않게 하나를 뺍니다
-      if (mineNow && ds.length) { const c = ds.reduce((a, b) => Math.abs(b.t - dep) < Math.abs(a.t - dep) ? b : a); if (Math.abs(c.t - dep) < Math.max(12, L.ride * .3)) twin = c; }
-      for (const d of ds) { const f = (t - d.t) / L.ride; if (d !== twin && f >= 0 && f <= 1) put(f, L.c === 'gtx' ? 'GTX-A ' + fmt(d.t) : d.n, !mineNow && seg && !(i >= x.exp.wait) && Math.abs(d.t - seg.dep) < .3); }
-    });
+function spot(c, s) { // 타는 시각에서 s분 지났을 때(음수는 그 전) 차가 있는 곳
+  if (s >= 0) return posOf(c.rk, { leg: c.i, f: Math.min(1, s / c.L.ride) }); const w = c.way; if (!w) return c.L.s.fp; if (s <= w[0][2]) return w[0];
+  let a = 0, b = w.length - 1; while (b - a > 1) { const m = a + b >> 1; if (w[m][2] <= s) a = m; else b = m; } const u = (s - w[a][2]) / (w[b][2] - w[a][2] || 1); return [0, 1].map(k => w[a][k] + u * (w[b][k] - w[a][k]));
+}
+function roster(now) { // 자료가 바뀌어도 같은 차는 이어서 움직이도록 앞서 그린 차와 짝을 맞춥니다
+  const old = cars, seen = new Map(); cars = [];
+  for (const c of fleet(LIVE, now)) {
+    c.way = c.me ? null : ways(c); const s = now - c.t; c.idle = s < 0 && (!c.way || s <= c.way[0][2]); // 아직 첫 정류장을 떠나지 않은 차
+    if (c.idle && !c.next && (!c.way || km(c.way[0], c.L.s.fp) > .5)) continue; // 나중에 탈 차가 먼 차고지에 있거나 어디 있는지 모르면 뺍니다
+    const g = c.i + (c.idle ? c.n : ''), k = c.idle ? seen.get(g) || 0 : 0; if (k && !c.next) continue; if (c.idle) seen.set(g, k + 1); // 같은 곳에서 기다리는 차는 이름표만 위로 쌓습니다
+    const j = old.reduce((b, o, k) => o.rk === c.rk && o.i === c.i && o.n === c.n && o.me === c.me && Math.abs(o.t - c.t) < Math.min(5, b < 0 ? 5 : Math.abs(old[b].t - c.t)) ? k : b, -1), o = j < 0 ? null : old.splice(j, 1)[0];
+    c.e = o?.e || el('kv', `<span class="tag"></span><span class="car"><i></i><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">${c.L.sub ? RAIL : BUS}</svg></span>`); c.ov = o?.ov || new K.CustomOverlay({ content: c.e, yAnchor: .5, zIndex: 6 }); c.s = o && !!o.way === !!c.way ? o.s : s;
+    c.e.className = 'kv' + (c.mine ? ' mine' : '') + (c.idle ? ' idle' : '') + (k ? ' more' : ''); c.e.style.setProperty('--c', c.L.color); c.e.style.setProperty('--t', c.L.ink); c.e.style.setProperty('--k', k);
+    const lab = c.n + (c.me ? ' 타는 중' : s >= 0 ? '' : ' ' + when(c.t, now).replace(' 뒤', '')), h = `${esc(lab)}${c.src === 'live' ? ic('wave', 13) : c.src ? ic('cal', 13) : ''}`;
+    c.lab = h; if (o?.lab !== h) c.e.firstChild.innerHTML = h;
+    c.ov.setPosition(LL(c.at = c.me ? myPos(LIVE) : spot(c, c.s))); c.ov.setZIndex(c.mine ? 8 : 6); if (!o) c.ov.setMap(map); cars.push(c);
   }
-  const N = Math.min(vs.length, 50); for (let j = 0; j < N; j++) veh(j, vs[j]); for (let j = N; j < VO.length; j++) if (VO[j].on) { VO[j].ov.setMap(null); VO[j].on = false; }
-  if (!r && gps) me = [gps.lat, gps.lon];
-  if (me) { meE.classList.toggle('est', est); meO.setPosition(LL(me)); if (!meOn) { meO.setMap(map); meOn = true; } if (follow && !map.getBounds().contain(LL(me))) map.setCenter(LL(me)); else if (follow && !P) map.panTo(LL(me)); } // 배율은 건드리지 않습니다
-  if (P) { $('pvc').textContent = fmt(t); $('pvt').value = 1000 * (t - P.a) / (P.b - P.a); }
+  old.forEach(o => o.ov.setMap(null));
+  const n = cars.filter(c => c.next && c.way && !c.idle && c.s < 0).sort((a, b) => a.s - b.s)[0], key = n ? [n.rk, n.i, n.n, Math.floor(n.t)].join() : ''; // 곧 올 차들이 지나올 길
+  if (key !== tailK) { tailK = key; tail?.setMap(null); tail = n ? new K.Polyline({ map, path: [spot(n, n.s), ...n.way.filter(p => p[2] > n.s)].map(LL), strokeWeight: 5, strokeColor: n.L.color, strokeOpacity: .45, strokeStyle: 'solid' }) : null; }
+}
+function tidy() { // 이름표가 서로, 또는 버튼과 겹치면 차의 아래나 옆으로 옮기고, 자리가 없으면 다음 차 이름표부터 숨깁니다
+  const far = $('kmap').classList.contains('far'), box = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, hit = (a, b) => a[0] < b[2] + 2 && b[0] < a[2] + 2 && a[1] < b[3] + 2 && b[1] < a[3] + 2;
+  const l = cars.filter(c => c.mine || !far).map(c => { const t = c.e.firstChild; return { c, r: box(c.e), w: t.offsetWidth, h: t.offsetHeight }; }), used = [...document.querySelectorAll('.mctl button,.mzoom button')].map(box);
+  for (const o of l.sort((a, b) => b.c.next - a.c.next || b.c.mine - a.c.mine || a.c.t - b.c.t)) {
+    const [x1, y1, x2, y2] = o.r, x = (x1 + x2) / 2, y = (y1 + y2) / 2, k = +o.c.e.style.getPropertyValue('--k'), at = { t: [x - o.w / 2, y1 - 8 - k * 24 - o.h], b: [x - o.w / 2, y2 + 8], r: [x2 + 8, y - o.h / 2], l: [x1 - 8 - o.w, y - o.h / 2] }, rc = p => [at[p][0], at[p][1], at[p][0] + o.w, at[p][1] + o.h];
+    const free = p => !used.some(u => hit(u, rc(p))) && !l.some(q => q !== o && !(q.c.idle && o.c.idle) && hit(q.r, rc(p))), p = (k ? ['t'] : ['t', 'b', 'r', 'l']).find(free) || (o.c.mine ? 't' : 'x');
+    o.c.e.dataset.p = p; if (p !== 'x') used.push(rc(p));
+  }
+}
+function move(dt) { // 새 도착 시각을 받으면 건너뛰지 않고 미끄러지듯 따라갑니다
+  const now = TT.now();
+  for (const c of cars) {
+    if (c.me || !R[c.rk]?.legs[c.i]) continue; c.s += (now - c.t - c.s) * (calm.matches ? 1 : Math.min(1, dt * 1.5));
+    const p = spot(c, c.s), q = spot(c, c.s + .15), de = (q[1] - p[1]) * 88.3, dn = (q[0] - p[0]) * 110.95; if (Math.hypot(de, dn) > .001) c.e.lastChild.firstChild.style.transform = `rotate(${(Math.atan2(de, dn) * 180 / Math.PI).toFixed(0)}deg)`;
+    if (km(p, c.at) > .0005) c.ov.setPosition(LL(c.at = p));
+  }
+}
+function area() { // 곧 탈 차가 오고 있으면 정류장과 그 차들이 들어오는 범위
+  const now = TT.now(), l = cars.filter(c => c.next && !c.me && c.way && !c.idle && c.t - now < 75); if (!l.some(c => c.mine && c.t - now < 40)) return null;
+  const stop = l[0].L.s.fp, me = myPos(LIVE); return [stop, ...l.map(c => c.at), ...(km(me, stop) < 5 ? [me] : [])];
+}
+const myPos = x => gps && live() && !x.st.est ? [gps.lat, gps.lon] : posOf(x.rk, x.st);
+function update() {
+  draw(); const x = LIVE && R[LIVE.rk] ? LIVE : null, me = x ? myPos(x) : gps && [gps.lat, gps.lon]; roster(TT.now());
+  if (me) { meE.classList.toggle('est', !!x?.st.est); meO.setPosition(LL(me)); if (!meOn) { meO.setMap(map); meOn = true; } if (follow) map.panTo(LL(me)); } // 배율은 건드리지 않습니다
+  if (auto && !wide && !near && !follow && area()) refit(); tidy();
 }
 
 // ---------- 조작
 $('zin').onclick = () => { auto = false; map.setLevel(map.getLevel() - 1); }; $('zout').onclick = () => { auto = false; map.setLevel(map.getLevel() + 1); };
-$('fitall').onclick = () => { setFollow(false); fitRoute(); };
-$('locme').onclick = () => { if (follow) return setFollow(false); if (!gps && !P) startGps(true); setFollow(true); if (gps && !P) { if (map.getLevel() > 6) map.setLevel(5); map.setCenter(LL([gps.lat, gps.lon])); } update(); };
+$('fitall').onclick = () => { setFollow(false); wide = true; refit(); };
+$('locme').onclick = () => { if (follow) return setFollow(false); if (!gps) startGps(true); setFollow(true); if (gps) { if (map.getLevel() > 6) map.setLevel(5); map.setCenter(LL([gps.lat, gps.lon])); } update(); };
 K.event.addListener(map, 'dragstart', () => setFollow(false));
-function stopPv() { P = null; setFollow(false); $('pvbar').hidden = true; $('play').hidden = false; update(); }
-const pp = on => { $('pvpause').innerHTML = ic(on ? 'pause' : 'play', 20); $('pvpause').setAttribute('aria-label', on ? '멈춤' : '재생'); };
-$('play').onclick = () => { if (!LIVE || LIVE.done || LIVE.exp.wait < Infinity) return; const a = LIVE.t0, b = LIVE.exp.arr; P = { ...LIVE, a, b, t: a, on: true, v: Math.max(1, (b - a) / 45) }; $('play').hidden = true; $('pvbar').hidden = false; pp(true); setFollow(true); update(); };
-$('pvpause').onclick = () => { P.on = !P.on; if (P.on && P.t >= P.b) P.t = P.a; pp(P.on); };
-$('pvt').oninput = e => { P.on = false; pp(false); P.t = P.a + e.target.value / 1000 * (P.b - P.a); update(); };
-$('pvx').onclick = stopPv;
-function frame(now) { requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000); last = now; if (P?.on) { P.t = Math.min(P.b, P.t + dt * P.v); if (P.t >= P.b) { P.on = false; pp(false); } update(); } else if (now - lastU > 1000) { lastU = now; if (!P) update(); } }
+function frame(now) { // 차는 초마다 여러 번, 이름표와 내 위치는 1초마다 고칩니다
+  requestAnimationFrame(frame); if (now - lastU > 1000) { lastU = now; update(); }
+  if (now - last > (calm.matches ? 1000 : 60)) { move(Math.min(.2, (now - last) / 1000)); last = now; }
+}
 
 // ---------- 지도에서 고르기, 장소 검색
 let pickCb = null; const hint = t => { $('hint').hidden = !t; $('app').classList.toggle('picking', !!t); if (!t) window.sheet?.('half'); $('hint').firstElementChild.textContent = t || ''; }; const hb = $('hint').lastElementChild; hb.textContent = '취소'; hb.onclick = () => { pickCb = null; hint(''); };
@@ -150,7 +181,7 @@ function focusPin(i) { sp.forEach((x, k) => { x.b.classList.toggle('on', k === i
 
 window.kk = {
   results, focusPin,
-  sync: update, search, reset() { P && stopPv(); drawn = null; }, fit() { if (!P) { setFollow(false); update(); fitRoute(); } },
+  sync: update, search, reset() { drawn = null; }, fit() { setFollow(false); wide = !S.open; near = false; update(); refit(); },
   pick(t, cb) { pickCb = cb; hint(t); window.sheet?.('peek'); },
   family(list, state) { fam = { list, state }; drawFam(); }, person(p, id) { first = false; sel = id; showFam(true); pick1(id); window.sheet?.('half'); go(p, true); }
 };

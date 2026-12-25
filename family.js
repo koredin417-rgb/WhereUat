@@ -23,7 +23,7 @@ function eta(l) { // 경로를 골랐고, 그 경로 위에 있을 때만 도착
     if (!LIVE || !S.open || S.mode !== 'go' || Date.now() / 1000 - l.tst > 1200) return '';
     const s = locate(LIVE.rk, l.lat, l.lon);
     if (s.d > .4) return '';
-    const legs = R[LIVE.rk].legs, keep = legs.map(L => L.tt), e = plan(LIVE.rk, s, kst().t); legs.forEach((L, i) => { L.tt = keep[i]; }); // 내 경로 계산에 쓰던 시간표는 그대로 둡니다
+    const legs = R[LIVE.rk].legs, keep = legs.map(L => L.tt), e = plan(LIVE.rk, s, TT.now()); legs.forEach((L, i) => { L.tt = keep[i]; }); // 내 경로 계산에 쓰던 시간표는 그대로 둡니다
     return e.wait < Infinity ? '' : fmt(e.arr);
   } catch (e) { return ''; }
 }

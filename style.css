@@ -31,23 +31,23 @@ h2{font-size:18px;font-weight:600}
 /* 지도: 타일은 밝게 두고 조작 버튼만 어둡게 */
 .mapbox{user-select:none;-webkit-user-select:none;container-type:size;position:relative;height:100%;background:#e6eaed;overflow:hidden}
 .map{position:absolute;inset:0;z-index:0;isolation:isolate;color-scheme:light}.map .leaflet-control-attribution{font-size:10px}
-.mctl,.mzoom,#pv,#hint{position:absolute;z-index:5}
+.mctl,.mzoom,#hint{position:absolute;z-index:5}
 .mctl{left:12px;top:12px;display:flex;gap:8px}.mzoom{right:12px;top:12px;display:grid}#locme{margin-bottom:8px}#zin{border-radius:var(--r) var(--r) 0 0!important}#zout{border-radius:0 0 var(--r) var(--r)!important;border-top:0!important}
-.mctl button,.mzoom button,#play,#pvbar,#hint{background:var(--float);border:1px solid #ffffff33;border-radius:var(--r);box-shadow:0 2px 8px #080a0d47;color:var(--ink);font-weight:600}
-.mctl button:hover,.mzoom button:hover,#play:hover{background:var(--panel2)}#play{width:44px}.mctl svg{margin-left:-3px}
-.mctl button,#play{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;font-size:15px}#maps #play{padding:0}.mzoom button{width:44px;padding:0;font-size:22px;line-height:1}.mzoom svg{display:block;margin:auto}
+.mctl button,.mzoom button,#hint{background:var(--float);border:1px solid #ffffff33;border-radius:var(--r);box-shadow:0 2px 8px #080a0d47;color:var(--ink);font-weight:600}
+.mctl button:hover,.mzoom button:hover{background:var(--panel2)}.mctl svg{margin-left:-3px}
+.mctl button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;font-size:15px}.mzoom button{width:44px;padding:0;font-size:22px;line-height:1}.mzoom svg{display:block;margin:auto}
 .mctl button[aria-pressed=true]{background:var(--accent);color:var(--onaccent)}#locme[aria-pressed=true]{background:var(--me);color:#0b1826}
-#pv{left:12px;right:12px;bottom:28px}
-#pvbar{display:flex;align-items:center;gap:6px;padding:0 6px}#pvbar button{display:grid;place-items:center;width:40px;padding:0;flex:none}#pvt{flex:1;height:44px;accent-color:var(--accent)}#pvc{font-weight:700}
 #hint{z-index:6;left:12px;right:68px;top:64px;border-color:var(--accent);padding:4px 6px 4px 14px;display:flex;align-items:center;justify-content:space-between;font-size:15px}
 #hint button{font-weight:700;padding:0 10px;flex:none;color:var(--accent)}
 .kn{position:relative;margin-bottom:9px;font:700 15px/1.4 var(--font);background:var(--from);color:#fff;border:2px solid #fff;border-radius:17px;padding:3px 12px;white-space:nowrap;box-shadow:0 1px 5px #0006}.kn.s{margin-bottom:17px}.kn.e{background:var(--to)}.kn::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-6px;border:6px solid transparent;border-top:8px solid #fff;border-bottom:0}
 .ks{width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--c)}
-.kv{display:grid;justify-items:center;gap:2px;pointer-events:none}
-.kv .tag{font:700 12px/1.4 var(--font);color:#fff;background:var(--c);border-radius:5px;padding:1px 6px;white-space:nowrap}
-.kv .car{width:22px;height:11px;border-radius:3px;background:var(--c);border:2px solid #fff;box-shadow:0 1px 3px #0008}.kv.t .car{width:34px}
-.kv.mine .tag{background:#ffd166;color:#0b0e12;font-size:13px;border:1.5px solid #0b0e12}.kv.mine .tag::before{content:"▼ "}
-.far .kv:not(.mine) .tag{display:none}.far .kv:not(.mine) .car{width:12px;height:8px;border-width:1.5px}.far .ks{display:none}
+.kv{position:relative;isolation:isolate;width:28px;height:28px;pointer-events:none}.kv.mine{width:34px;height:34px}
+.kv .car{position:absolute;inset:0;display:grid;place-items:center;border-radius:50%;background:var(--c);color:var(--t);border:2px solid #fff;box-shadow:0 1px 4px #0006}.kv .car i{position:absolute;inset:-9px}.kv .car i::before{content:"";position:absolute;left:50%;top:0;margin-left:-5px;border:5px solid transparent;border-top:0;border-bottom:7px solid var(--c)}
+.kv .car::after{content:"";position:absolute;inset:-2px;border-radius:50%;background:var(--c);z-index:-1;animation:ping 2s ease-out infinite}@keyframes ping{from{opacity:.55;transform:scale(1)}to{opacity:0;transform:scale(2.1)}}
+.kv .tag{position:absolute;left:50%;bottom:calc(100% + 8px + var(--k,0)*24px);transform:translateX(-50%);display:flex;align-items:center;gap:4px;font:600 13px/1.5 var(--font);color:var(--next);background:var(--float);border-radius:6px;padding:1px 7px;white-space:nowrap;box-shadow:0 1px 4px #0006}.kv.mine .tag{color:var(--ink);font-weight:700;font-size:14px}.kv .tag svg{opacity:.75}
+.kv[data-p=b] .tag{bottom:auto;top:calc(100% + 8px)}.kv[data-p=r] .tag{left:calc(100% + 8px);bottom:50%;transform:translateY(50%)}.kv[data-p=l] .tag{left:auto;right:calc(100% + 8px);bottom:50%;transform:translateY(50%)}.kv[data-p=x] .tag{visibility:hidden}
+.kv.idle .car i,.kv.idle .car::after,.kv.more .car{display:none}
+.far .kv:not(.mine) .tag{display:none}.far .kv:not(.mine){width:18px;height:18px}.far .kv:not(.mine) .car svg{width:10px;height:10px}.far .ks{display:none}
 .kme{width:20px;height:20px;border-radius:50%;background:#2b7fe8;border:3px solid #fff;box-shadow:0 0 0 7px #74b4ff59,0 1px 4px #0006}
 .kme.est{background:#7f8a99;box-shadow:0 0 0 7px #7f8a9940}
 .kf{display:grid;justify-items:center;background:var(--c);color:#fff;border:2px solid #fff;border-radius:10px;padding:2px 10px;margin-bottom:9px;font:13px/1.3 var(--font);box-shadow:0 1px 5px #0007;position:relative}
@@ -64,9 +64,9 @@ h2{font-size:18px;font-weight:600}
 .bat{display:block;flex:none;width:32px;height:15px;color:var(--accent)}.bat.mid{color:var(--take)}.bat.low{color:var(--warn)}.bat svg{display:block}
 #people button:disabled{color:var(--soft);cursor:default}#people button:disabled i{background:none;border:2px solid var(--soft)}
 #people p{padding:9px 13px;font-size:14px;font-weight:500}
-/* 지도가 낮으면 모두 보기 줄을 빼고(가족 버튼을 다시 누르면 모두 보입니다) 미리보기 버튼을 오른쪽으로 비킵니다 */
-@container (max-height:400px){#people{max-height:calc(100% - 92px)}#people .all{display:none}#people .all+*{border-top:0}#people:not([hidden])~#pv:has(#pvbar[hidden]){left:auto;width:auto}#people:has(~#pv #pvbar:not([hidden])){max-height:calc(100% - 164px)}}
-.picking :is(#people,#pv,.mctl){display:none!important}.picking #hint{top:12px}
+/* 지도가 낮으면 모두 보기 줄을 빼고(가족 버튼을 다시 누르면 모두 보입니다) */
+@container (max-height:400px){#people{max-height:calc(100% - 92px)}#people .all{display:none}#people .all+*{border-top:0}}
+.picking :is(#people,.mctl){display:none!important}.picking #hint{top:12px}
 
 /* 정보 패널 */
 #panel{padding:12px 14px 28px;overflow:auto;overscroll-behavior:contain}
@@ -106,7 +106,6 @@ h2{font-size:18px;font-weight:600}
 
 /* 시간표를 받는 동안 */
 .calc{color:var(--soft);font-weight:600}.strip.load{height:6px;border-radius:3px;margin:32px 0;background:linear-gradient(90deg,var(--panel2) 30%,var(--walk) 50%,var(--panel2) 70%) 0/300% 100%;animation:load 1.4s linear infinite}@keyframes load{from{background-position:100% 0}to{background-position:0 0}}
-#play:disabled{color:var(--soft);cursor:default}
 
 /* 고른 경로 */
 #detail{background:none;border:0;padding:0 0 10px}
@@ -198,8 +197,8 @@ h2{font-size:18px;font-weight:600}
 #sheet[data-s=peek]{height:112px}#sheet[data-s=full]{height:100vh;height:100dvh}#sheet.drag{transition:none}
 #grip{flex:none;width:100%;min-height:44px;margin-bottom:-26px;touch-action:none;cursor:grab;position:relative;z-index:1}#grip::before{content:"";position:absolute;left:50%;top:9px;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:var(--soft)}#grip:focus-visible{outline-offset:-4px}
 #panel{flex:1;min-height:0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
-.map{bottom:14px}#pv{bottom:40px}
-@media(max-width:639px),(max-width:899px) and (min-height:561px){#app:has(#sheet[data-s=full]) :is(.mctl,.mzoom,#pv,#people){display:none}
+.map{bottom:14px}
+@media(max-width:639px),(max-width:899px) and (min-height:561px){#app:has(#sheet[data-s=full]) :is(.mctl,.mzoom,#people){display:none}
  /* 시트를 다 펼치면 출발·도착을 한 줄로 */
  #app:has(#sheet[data-s=full]) #od{display:flex;padding:0}#app:has(#sheet[data-s=full]) :is(#swap,.lb){display:none}#app:has(#sheet[data-s=full]) .dot{display:block}#app:has(#sheet[data-s=full]) .field{flex:0 1 auto;width:auto;gap:8px}#app:has(#sheet[data-s=full]) .field b{font-size:16px}#app:has(#sheet[data-s=full]) .field+.field::before{position:static;border:solid var(--soft);border-width:2px 2px 0 0;width:7px;height:7px;transform:rotate(45deg);flex:none;margin-left:-10px;margin-right:4px}}
 
@@ -207,9 +206,9 @@ h2{font-size:18px;font-weight:600}
  #app{display:grid;grid-template-columns:clamp(320px,32vw,460px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
  #top{grid-area:1/1;padding:12px 16px 16px}#maps{grid-area:1/2/3/3;border-left:1px solid var(--line)}
  #sheet,#sheet[data-s]{grid-area:2/1;height:auto;margin:0;border:0;border-radius:0}#grip{display:none}:root{--pp:16px}#panel{padding:14px 16px 24px}
- .map{bottom:0}#pv{right:auto;bottom:28px;width:min(480px,calc(100% - 24px))}
+ .map{bottom:0}
  #time{width:clamp(320px,32vw,460px);border-radius:0 18px 0 0}#find{width:clamp(320px,32vw,460px);border-right:1px solid var(--line)}
 }
 @media(max-width:899px) and (max-height:700px){#sheet{height:38vh;height:38dvh}}
 @media(max-width:360px){.rides li{grid-template-columns:82px minmax(0,1fr)}.rides .nx{grid-column:2}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}#people,#time[open]{animation:none}.msg.busy::before,.strip.load{animation:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}#people,#time[open]{animation:none}.msg.busy::before,.strip.load,.kv .car::after{animation:none}.kv .car::after{display:none}}

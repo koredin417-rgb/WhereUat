@@ -6,7 +6,6 @@ const DEST = { n: '코너원스마트타워', a: '화성시 동탄영천로 131'
 const fmt = t => { const m = Math.round(t), h = ((Math.floor(m / 60) % 24) + 24) % 24; return String(h).padStart(2, '0') + ':' + String(((m % 60) + 60) % 60).padStart(2, '0'); };
 const dur = m => { m = Math.max(0, Math.round(m)); return m < 60 ? m + '분' : Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + m % 60 + '분' : ''); };
 const km = (a, b) => Math.hypot((a[1] - b[1]) * 88.3, (a[0] - b[0]) * 110.95);
-const kst = () => ({ t: TT.now() });
 
 // ---------- 노선 색 (실제 노선도와 버스 도색을 따름)
 const LINE = { '1호선': '#0052a4', '2호선': '#00a84d', '3호선': '#ef7c1c', '4호선': '#00a5de', '5호선': '#996cac', '6호선': '#cd7c2f', '7호선': '#747f00', '8호선': '#e6186c', '9호선': '#bdb092', '경의중앙선': '#77c4a3', '공항철도': '#0090d2', '신분당선': '#d4003b', '수인분당선': '#fabe00', '경춘선': '#178c72', '경강선': '#0054a6', '서해선': '#8fc31f', 'GTX-A': '#9a4f93' };
@@ -161,7 +160,7 @@ function remember(rk, st, exp) {
 
 // ---------- 그리기
 let LIVE = null;
-const ICO = { clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', wave: 'M5 9a10 10 0 0 1 14 0M8 13a5.5 5.5 0 0 1 8 0M12 17.5v.01', next: 'M9 5l7 7-7 7', off: 'M12 6a6 6 0 0 1 6 6M8 7.5a6 6 0 0 0 8.5 8.5M12 2v4M12 18v4M2 12h4M18 12h4M4 4l16 16', pause: 'M8 5v14M16 5v14', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', phone: 'M7 2.5h10v19H7zM11 18.5h2', pin: 'M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', out: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4', kick: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16.5 10h5' }, ICOF = { play: 'M7 4.5v15l12-7.5z', bolt: 'M13 2L5 14h6l-1 8 8-12h-6z' };
+const ICO = { clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', wave: 'M5 9a10 10 0 0 1 14 0M8 13a5.5 5.5 0 0 1 8 0M12 17.5v.01', next: 'M9 5l7 7-7 7', off: 'M12 6a6 6 0 0 1 6 6M8 7.5a6 6 0 0 0 8.5 8.5M12 2v4M12 18v4M2 12h4M18 12h4M4 4l16 16', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', phone: 'M7 2.5h10v19H7zM11 18.5h2', pin: 'M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', out: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4', kick: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16.5 10h5' }, ICOF = { bolt: 'M13 2L5 14h6l-1 8 8-12h-6z' };
 const ic = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path d="${ICO[n] || ICOF[n]}" ${ICO[n] ? 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' : 'fill="currentColor"'}/></svg>`;
 const how = s => s === 'live' ? `<span class="how live">${ic('wave', 14)}실시간</span>` : s === 'plan' ? `<span class="how ico" role="img" aria-label="시간표" title="시간표">${ic('cal', 15)}</span>` : s === 'near' ? '<span class="how est">시간표로 추정</span>' : '<span class="how est">어림</span>';
 const svg = d => `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">${d}</svg>`;
@@ -233,7 +232,7 @@ function render() {
   const fast = ks.slice().sort(order(res))[0], rk = R[S.route] ? S.route : fast, { st, exp, t } = res[rk];
   if (S.route) remember(rk, st, exp); else mem = null;
   LIVE = { rk, st, exp, t0: t, done: st.leg >= R[rk].legs.length };
-  $('play').disabled = exp.wait < Infinity; const open = S.open && !!R[S.route]; $('list').hidden = open; $('detail').hidden = !open;
+  const open = S.open && !!R[S.route]; $('list').hidden = open; $('detail').hidden = !open;
   const f = document.activeElement?.closest?.('#list,#detail') && document.activeElement, key = f && ['r', 'n', 'act'].find(x => f.dataset[x]), sel = key ? `[data-${key}="${f.dataset[key]}"]` : f?.tagName === 'SUMMARY' ? `details[data-i="${f.parentNode.dataset.i}"] summary` : '';
   if (open) drawDetail(rk, st, exp, t); else drawList(res, rk, fast);
   if (sel) (document.querySelector(`#panel section:not([hidden]) ${sel}`) || (open && document.querySelector('.back')) || $('list').querySelector('.rt'))?.focus({ preventScroll: true }); // 다시 그려도 키보드 위치를 지킵니다
@@ -246,7 +245,7 @@ async function poll() {
   const c = await TT.ready(), got = new Map(), all = S.open ? [LIVE.rk] : Object.keys(R); let gtx = null;
   for (const k of all) for (const o of plan(k, stateOf(k), t0()).segs) {
     const L = R[k]?.legs[o.i]; if (!L || L.k !== 'ride' || o.riding || o.start - TT.now() > 40) continue;
-    if (L.c === 'gtx') { if (c.subway) { gtx ||= TT.trains(); window.TRAINS = await gtx; L.live = TT.gtxLive(L.s.from, L.s.to, TRAINS); } continue; }
+    if (L.c === 'gtx') { if (c.subway) { gtx ||= TT.trains(); L.live = TT.gtxLive(L.s.from, L.s.to, await gtx); } continue; }
     const id = L.names + '|' + L.s.fp; if (!got.has(id)) got.set(id, await TT.live({ ...L.s, ids: L.tt?.ids })); // 여러 경로가 같은 차를 타면 한 번만 묻습니다
     if (got.get(id)) L.live = got.get(id);
   }
@@ -283,7 +282,7 @@ function dotOr(st) { // 온라인은 채운 점, 오프라인은 빈 점, 나머
   const e = document.createElement('small'); if (st !== '온라인' && st !== '오프라인') { e.textContent = st; return e; }
   e.className = 'onl' + (st === '온라인' ? ' on' : ''); e.setAttribute('role', 'img'); e.setAttribute('aria-label', st); e.title = st; return e;
 }
-function setAt(v, tom, mode = 'go') { S.mode = mode; S.at = v; S.tom = (!!v || mode === 'last') && !!tom; if (mode !== 'go') S.man = { leg: 0, f: 0 }; $('panel').scrollTop = 0; if (!$('pvbar').hidden) $('pvx').click(); render(); }
+function setAt(v, tom, mode = 'go') { S.mode = mode; S.at = v; S.tom = (!!v || mode === 'last') && !!tom; if (mode !== 'go') S.man = { leg: 0, f: 0 }; $('panel').scrollTop = 0; render(); }
 const ROW = 44, wheel = (id, items, change) => {
   const w = $(id), pos = () => Math.max(0, Math.min(items.length - 1, Math.round(w.scrollTop / ROW))); let at = -1;
   w.tabIndex = 0; w.setAttribute('role', 'spinbutton'); w.setAttribute('aria-valuemin', 0); w.setAttribute('aria-valuemax', items.length - 1);
@@ -308,7 +307,7 @@ $('panel').addEventListener('click', e => {
   if (b.dataset.r) { S.route = b.dataset.r; S.open = true; render(); window.kk?.fit(); window.sheet?.('half'); $('panel').scrollTop = 0; }
   else if (b.dataset.n) { S.man = { leg: +b.dataset.n, f: 0 }; render(); }
   else if (a === 'tom') setAt(S.at, true, S.mode);
-  else if (a === 'back') { S.open = false; render(); }
+  else if (a === 'back') { S.open = false; render(); window.kk?.fit(); }
   else if (a === 'find') find(true);
   else if (a === 'gps') startGps(true);
   else if (a === 'fromhere') setTrip({ n: '현재 위치', a: '', p: [gps.lat, gps.lon] }, trip.end);
