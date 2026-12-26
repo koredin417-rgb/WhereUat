@@ -101,9 +101,9 @@ function search() {
 function useHere() { // 현재 위치를 출발지나 도착지로
   const w = which, my = ++seq, use = p => { if (my !== seq || !find.open) return; find.close(); setPlace(w, { n: '현재 위치', a: '', p }); }; // 기다리는 동안 창을 닫거나 다른 곳을 찾으면 그만둡니다
   if (gps && Date.now() - gps.at < 6e4) return use([gps.lat, gps.lon]);
-  if (!navigator.geolocation) return say('이 브라우저는 위치 기능이 없습니다.');
+  if (!navigator.geolocation) return say('이 기기는 위치 기능이 없습니다.');
   say('위치를 확인하는 중입니다.');
-  navigator.geolocation.getCurrentPosition(g => use([g.coords.latitude, g.coords.longitude]), () => { if (my === seq) say('위치를 잡지 못했습니다. 브라우저의 위치 권한을 켜 주세요.'); }, { enableHighAccuracy: true, timeout: 20000 });
+  whereAmI(c => use([c.latitude, c.longitude]), e => { if (my === seq) say(noGps(e)); }); // 실내에서는 대략 위치로, 안 되면 까닭에 맞는 말을 (app.js)
 }
 window.askPlace = (w, cb) => { // 출발지(start)나 도착지(end)를 고르는 창, 지도 위에서 장소(place)를 찾는 검색창, 또는 고른 곳을 cb로 돌려주는 창(pin)을 엽니다
   if (find.open) find.close();

@@ -159,7 +159,8 @@ $('panel').addEventListener('click', e => {
 });
 
 // ---------- 휴대폰 위치
-let watch = null;
+// 정확한 위치(GPS)는 실내에서 잡히지 않을 때가 많습니다. 그래서 대략 위치(와이파이·기지국)도 함께 받아, 정확한 것이 없을 때 씁니다
+let watch = null, watch2 = null, fineAt = 0; // fineAt: 정확한 위치를 마지막으로 받은 때
 function onFix(c) {
   const at = Date.now(), p = [c.latitude, c.longitude]; let v = c.speed;
   if (!Number.isFinite(v)) { // 속도를 주지 않는 기기에서는 앞 위치와 비교해 구합니다
@@ -169,15 +170,30 @@ function onFix(c) {
 }
 function startGps(asked) { // asked: 켜기를 눌러 다시 물었는데도 막혀 있으면 어디서 푸는지 알려 줍니다
   if (!navigator.geolocation) { gpsMsg = '이 브라우저는 위치 기능이 없습니다.'; return render(); }
-  if (watch != null) navigator.geolocation.clearWatch(watch);
+  for (const w of [watch, watch2]) if (w != null) navigator.geolocation.clearWatch(w);
   gpsMsg = ''; gpsOff = false;
   const fail = e => {
     if (e.code === 1) { gps = null; gpsOff = !asked; gpsMsg = asked ? '사이트 설정에서 위치를 허용해 주세요' : '위치가 꺼져 출발지에서 계산했어요'; }
     else if (!gps) gpsMsg = '위치를 잡지 못해 출발지에서 계산했어요';
     redraw();
   };
-  watch = navigator.geolocation.watchPosition(p => onFix(p.coords), fail, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  watch = navigator.geolocation.watchPosition(p => { fineAt = Date.now(); onFix(p.coords); }, fail, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  watch2 = navigator.geolocation.watchPosition(p => { // 정확한 위치가 30초 넘게 없을 때만. 방금 잡은 것보다 훨씬 부정확하면 2분은 앞의 것을 둡니다
+    const c = p.coords, now = Date.now();
+    if (now - fineAt > 30000 && (!gps || now - gps.at > 120000 || c.accuracy <= gps.acc * 1.5)) onFix(c);
+  }, () => {}, { enableHighAccuracy: false, maximumAge: 30000, timeout: 60000 });
 }
+function whereAmI(ok, no) { // 한 번 묻기. 정확한 위치를 4초까지 기다리고, 그때까지 없으면 먼저 온 대략 위치를 씁니다. no(e): e.code가 1이면 권한이 꺼진 것
+  const g = navigator.geolocation; let done = false, rough = null, hiDead = false, loDead = false, late = false, timer = 0;
+  const end = (c, e) => { if (done) return; done = true; clearTimeout(timer); if (!c) return no(e); if (gpsOff) startGps(); ok(c); }; // 꺼져 있던 권한이 켜졌으면 지도의 내 위치도 다시 잡습니다
+  const settle = e => { if (rough && (hiDead || late || rough.accuracy <= 50)) end(rough); else if (hiDead && loDead) end(null, e); };
+  const dead = hi => e => { if (e.code === 1) return end(null, e); if (hi) hiDead = true; else loDead = true; settle(e); };
+  timer = setTimeout(() => { late = true; settle(); }, 4000);
+  g.getCurrentPosition(p => end(p.coords), dead(true), { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  g.getCurrentPosition(p => { rough = p.coords; settle(); }, dead(false), { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 });
+}
+const noGps = e => e?.code !== 1 ? '위치를 잡지 못했습니다. 휴대폰의 위치(GPS)가 켜져 있는지 보고 다시 누르거나, "지도에서 선택"을 써 주세요.' // 까닭에 맞게: 못 잡은 것과 권한이 꺼진 것은 고치는 곳이 다릅니다
+  : window.WhereUatApp ? '위치 권한이 꺼져 있습니다. 휴대폰 설정 → 앱 → WhereUat → 권한에서 위치를 허용해 주세요.' : '위치 권한이 꺼져 있습니다. 브라우저의 사이트 설정에서 위치를 허용해 주세요.';
 navigator.permissions?.query({ name: 'geolocation' }).then(p => { p.onchange = () => { if (p.state === 'granted') startGps(); }; }).catch(() => {}); // 설정에서 허용하면 바로 다시 잡습니다
 
 // ---------- 시작
