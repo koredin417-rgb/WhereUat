@@ -95,7 +95,7 @@ function search() {
   kk.search(q, (r, bad) => {
     if (my !== seq || !find.open) return;
     out.replaceChildren(); say(r.length ? '' : bad ? '검색하지 못했습니다. 잠시 뒤 다시 시도해 주세요.' : '결과가 없습니다. 다른 이름이나 도로명 주소로 찾아보세요.');
-    words(q, r); group('검색 결과', r, { q }); find.scrollTop = 0; kk.results(r, i => point(i, true), which === 'place'); if (r.length) point(0);
+    words(q, r); group('검색 결과', r, { q }); find.scrollTop = 0; kk.results(r, i => point(i, true), onMap); if (r.length) point(0);
   });
 }
 function useHere() { // 현재 위치를 출발지나 도착지로
@@ -105,14 +105,17 @@ function useHere() { // 현재 위치를 출발지나 도착지로
   say('위치를 확인하는 중입니다.');
   whereAmI(c => use([c.latitude, c.longitude]), e => { if (my === seq) say(noGps(e)); }); // 실내에서는 대략 위치로, 안 되면 까닭에 맞는 말을 (app.js)
 }
+const narrow = matchMedia('(max-width:639px),(max-width:899px) and (min-height:561px)'); let onMap = false; // onMap: 지도를 가리지 않고 위쪽에만 뜨는 검색창. 장소 검색, 그리고 휴대폰에서 출발·도착을 고를 때
 window.askPlace = (w, cb) => { // 출발지(start)나 도착지(end)를 고르는 창, 지도 위에서 장소(place)를 찾는 검색창, 또는 고른 곳을 cb로 돌려주는 창(pin)을 엽니다
   if (find.open) find.close();
   which = w; done = w === 'pin' ? cb : null; seq++; find.dataset.w = which; $('findt').textContent = { start: '출발', end: '도착', place: '장소', pin: '장소' }[which];
+  onMap = w === 'place' || w !== 'pin' && narrow.matches; find.dataset.sheet = onMap ? 'on' : 'off';
   box.value = ''; suggest();
-  if (which === 'place') { find.show(); $('app').dataset.seek = 'on'; } else find.showModal(); // 장소 검색은 지도를 가리지 않고, 지도도 그대로 움직일 수 있습니다
+  if (onMap) { find.show(); $('app').dataset.seek = 'on'; } else find.showModal(); // 지도를 가리지 않고, 지도도 그대로 움직일 수 있습니다. 결과는 큰 지도에 번호로 찍힙니다
   box.focus();
 };
-window.seekClose = () => { if (find.open && which === 'place') find.close(); };
+window.seekClose = () => { if (find.open && onMap) find.close(); };
+find.addEventListener('keydown', e => { if (e.key === 'Escape' && onMap) find.close(); });
 for (const b of document.querySelectorAll('.field')) b.onclick = () => askPlace(b.dataset.w);
 find.addEventListener('close', () => { clearTimeout(typing); seq++; $('app').dataset.seek = 'off'; window.kk?.results([]); });
 box.oninput = () => { clearTimeout(typing); typing = setTimeout(search, 250); };
