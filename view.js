@@ -136,7 +136,7 @@ function headline(rk, exp, t, done) { // 맨 위 큰 시각과 그 설명
 function detail(rk, st, exp, t) {
   const r = R[rk], D = $('detail'), done = st.leg >= r.legs.length, w = exp.wait < Infinity, cur = r.legs[st.leg], opened = [...D.querySelectorAll('details[open]')].map(d => d.dataset.i), [title, sub] = headline(rk, exp, t, done);
   const now = exp.segs[0]?.riding ? `<div class="nextcar"><div class="h">${badge(cur, cur.names[0])}<h2>타고 가는 중</h2></div><div class="b"><p class="go">${esc(r.nodes[st.leg + 1].n)}에서 내리세요. ${dur(exp.segs[0].end - t)} 남았습니다.</p>${st.est ? '<p>위치 신호가 없어 열차 속도로 추정하고 있습니다.</p>' : ''}</div></div>` : '';
-  const acts = (!gps && S.man.leg ? only(0, 'undo', '처음부터 다시') : '') + (V?.url ? `<a class="btn" href="${esc(V.url)}" target="_blank" rel="noopener">${ic('ext')}<span>카카오맵에서 보기</span></a>` : '');
+  const acts = (!gps && S.man.leg ? only(0, 'undo', '처음부터 다시') : '') + (V?.url ? `<a class="btn" href="${esc(V.url)}" target="_blank" rel="noopener">${ic('ext')}<span>카카오맵에서 보기</span></a>` : '') + (window.rideSheet && r.legs.some(isRide) ? `<button class="btn" data-act="ride">${ic('bell')}<span>탑승 알림</span></button>` : '');
   return put(D, `<button class="back" data-act="back">${BACK}경로 목록</button><div class="sum"><div><strong${w ? ' class="calc"' : ''}>${title}</strong><p>${sub}</p></div></div>${w ? LOADING : strip(rk, exp)}${now}<ol id="tl">${timeline(rk, st, exp, t, opened)}</ol><div class="acts">${acts}</div>`);
 }
 

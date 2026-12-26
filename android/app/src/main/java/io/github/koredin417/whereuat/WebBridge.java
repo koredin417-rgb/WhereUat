@@ -13,7 +13,7 @@ final class WebBridge {
         void shareOff();
         void settings();
         void alerts(String json); // 가족 알림 설정. 빈 글이면 모두 지웁니다
-        void quiet(String hours); // 초절전 시간 "HH:MM-HH:MM". 빈 글이면 끕니다
+        void quiet(String hours); void rides(String json); // 초절전 시간 "HH:MM-HH:MM". 빈 글이면 끕니다
         void theme(boolean light);
         void appInfo(); // 설치된 버전과 업데이트 상태를 웹 화면에 알려 달라는 것
         void update();  // 지금 새 버전을 확인해 설치
@@ -40,6 +40,8 @@ final class WebBridge {
     /** 설정 탭의 앱 카드가 부릅니다. 답은 window.whereuatApp(글)로 돌아갑니다. */
     @JavascriptInterface public void appInfo() { run(host::appInfo); }
     @JavascriptInterface public void quiet(String hours) { String h = Hours.parse(hours) == null ? "" : hours; run(() -> host.quiet(h)); }
+    /** 탑승 알림을 켠 경로들. 내용은 Rides.set이 확인합니다. */
+    @JavascriptInterface public void rides(String json) { String j = json == null ? "" : json; if (j.length() <= AlertConfig.MAX) run(() -> host.rides(j)); }
     @JavascriptInterface public void update() { run(host::update); }
     @JavascriptInterface public void theme(String mode) { if ("light".equals(mode) || "dark".equals(mode)) run(() -> host.theme("light".equals(mode))); }
 }

@@ -12,7 +12,7 @@ import java.util.Set;
 
 /** 가족 알림을 낼지 정하는 규칙. Android와 무관한 계산만 두어 PC에서 시험할 수 있습니다. */
 final class AlertRules {
-    static final int ARRIVE = 0, LEAVE = 1, BATT = 2, STALE = 3, NEAR = 4, OFF = 5;
+    static final int ARRIVE = 0, LEAVE = 1, BATT = 2, STALE = 3, NEAR = 4, OFF = 5, RIDE = 6;
     static final long LEAD = 10 * 60_000L, LATE = 30 * 60_000L; // 스케줄: 시간대 10분 전부터 안에 있는지 밖에 있는지 보고, 30분 넘게 지난 일은 알리지 않습니다
     static final long STALE_MS = 3 * 60 * 60_000L; // 3시간 넘게 위치가 오지 않으면 알립니다
     static final int LOW = 20, CHARGED = 25;       // 20% 아래에서 알리고, 25%를 넘어야 다시 알립니다
@@ -27,17 +27,12 @@ final class AlertRules {
         Place(String id, String name, double lat, double lon, double r) { this.id = id; this.name = name; this.lat = lat; this.lon = lon; this.r = r; }
     }
 
-    /** 스케줄 하나: 그 사람이 정한 구역, 시간대, 요일. leave면 나갈 때, 아니면 들어올 때 알립니다. */
-    static final class Zone {
-        final String id, name;
-        final boolean leave;
-        final double lat, lon, r;
+    /** 알리는 시간대와 요일. */
+    static class Window {
+        final String id;
         final Hours hours;
         final boolean weekdays, noHolidays;
-        Zone(String id, String name, boolean leave, double lat, double lon, double r, Hours hours, boolean weekdays, boolean noHolidays) {
-            this.id = id; this.name = name; this.leave = leave;
-            this.lat = lat; this.lon = lon; this.r = r; this.hours = hours; this.weekdays = weekdays; this.noHolidays = noHolidays;
-        }
+        Window(String id, Hours hours, boolean weekdays, boolean noHolidays) { this.id = id; this.hours = hours; this.weekdays = weekdays; this.noHolidays = noHolidays; }
 
         /** 알릴 수 있는 때면 그날(20270301 같은 수), 아니면 0. */
         int day(long ms, Set<Integer> holidays) {
@@ -51,6 +46,28 @@ final class AlertRules {
         int soon(long ms, Set<Integer> holidays) { int d = day(ms, holidays); return d != 0 ? d : day(ms + LEAD, holidays); }
     }
 
+    /** 스케줄 하나: 그 사람이 정한 구역, 시간대, 요일. leave면 나갈 때, 아니면 들어올 때 알립니다. */
+    static final class Zone extends Window {
+        final String name;
+        final boolean leave;
+        final double lat, lon, r;
+        Zone(String id, String name, boolean leave, double lat, double lon, double r, Hours hours, boolean weekdays, boolean noHolidays) {
+            super(id, hours, weekdays, noHolidays); this.name = name; this.leave = leave; this.lat = lat; this.lon = lon; this.r = r;
+        }
+    }
+
+    /** 그 사람의 휴대폰이 알아낸 마지막 탑승. 시각은 초입니다. */
+    static final class Ride {
+        final long at, eta;
+        final String name;
+        final boolean sure;
+        Ride(long at, String name, boolean sure, long eta) { this.at = at; this.name = name; this.sure = sure; this.eta = eta; }
+        String text() {
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US);
+            return name + (sure ? " 탔어요 · " : " 탄 것 같아요 · ") + f.format(new java.util.Date(Math.round(eta / 300.0) * 300_000L)) + "쯤 도착 예상"; // 5분 단위
+        }
+    }
+
     /** 지켜볼 사람과 켜 둔 알림. arrive와 leave는 장소 id입니다. */
     static final class Person {
         final String id, name, token;
@@ -58,6 +75,7 @@ final class AlertRules {
         final boolean batt, stale;
         boolean home; // 이 사람의 스케줄 알림을 받을지
         final List<Zone> zones = new ArrayList<>(); // 이 사람이 켜 둔 스케줄
+        final List<Window> rides = new ArrayList<>(); // 탑승을 알리는 시간대
         Person(String id, String name, String token, Set<String> arrive, Set<String> leave, boolean batt, boolean stale) {
             this.id = id; this.name = name; this.token = token; this.arrive = arrive; this.leave = leave; this.batt = batt; this.stale = stale;
         }
@@ -68,12 +86,14 @@ final class AlertRules {
         final double lat, lon, acc;
         final long tst;
         final int batt;
+        Ride ride; // 없으면 null
         Reading(double lat, double lon, double acc, long tst, int batt) { this.lat = lat; this.lon = lon; this.acc = acc; this.tst = tst; this.batt = batt; }
     }
 
     /** 한 사람에 대해 기억해 두는 것. 이것이 없으면(null) 아직 한 번도 보지 못한 사람입니다. */
     static final class State {
         long tst;           // 도착·출발을 마지막으로 따져 본 위치의 시각(초)
+        long ride, eta;     // 마지막으로 본 탑승과 그 도착 예상(초)
         final Map<String, int[]> plans = new LinkedHashMap<>(); // 스케줄 id → { 반대쪽(들어오면: 밖, 나가면: 안)에서 마지막으로 본 날, 이미 알린 날 }
         boolean low, stale; // 배터리 부족과 끊김을 이미 알렸는지
         final Map<String, Boolean> in = new LinkedHashMap<>(); // 장소 id → 안에 있는지. 없으면 아직 모릅니다
@@ -83,6 +103,8 @@ final class AlertRules {
         final int kind, batt;
         final Person who;
         final Place place; // 배터리와 끊김 알림에는 없습니다
+        Ride ride;         // 탑승 알림에만 있습니다
+        boolean update;    // 떠 있는 알림의 글만 조용히 고칩니다
         Event(int kind, Person who, Place place, int batt) { this.kind = kind; this.who = who; this.place = place; this.batt = batt; }
 
         /** 같은 사람의 같은 알림은 새것이 옛것을 덮습니다. */
@@ -94,6 +116,7 @@ final class AlertRules {
                 case LEAVE: return place.name + "에서 출발했어요";
                 case NEAR: return place.name + "에 거의 다 왔어요";
                 case OFF: return place.name + "에서 퇴근합니다";
+                case RIDE: return ride.text();
                 case BATT: return "배터리가 " + batt + "%예요";
                 default: return "3시간 넘게 위치가 오지 않아요";
             }
@@ -116,7 +139,7 @@ final class AlertRules {
         if (r == null) return new Result(prev);
         boolean first = prev == null;
         State s = new State();
-        if (!first) { s.tst = prev.tst; s.low = prev.low; s.stale = prev.stale; }
+        if (!first) { s.tst = prev.tst; s.low = prev.low; s.stale = prev.stale; s.ride = prev.ride; s.eta = prev.eta; }
         for (Zone z : who.zones) { int[] was = first ? null : prev.plans.get(z.id); s.plans.put(z.id, was == null ? new int[2] : was.clone()); }
         Result out = new Result(s);
 
@@ -138,6 +161,11 @@ final class AlertRules {
         }
         if (usable && who.home) for (Zone z : who.zones) plan(s.plans.get(z.id), z, r, who, now, holidays, out);
         if (usable && newer) s.tst = r.tst;
+        if (r.ride != null && (r.ride.at > s.ride || r.ride.at == s.ride && r.ride.eta != s.eta)) {
+            boolean update = r.ride.at == s.ride;
+            s.ride = r.ride.at; s.eta = r.ride.eta;
+            if (!first && who.home && (update ? now < r.ride.eta * 1000 + LATE : now - r.ride.at * 1000 <= LATE)) { Event e = new Event(RIDE, who, null, -1); e.ride = r.ride; e.update = update; out.events.add(e); }
+        }
 
         if (r.batt >= 0) { // 배터리 값이 없으면 그대로 둡니다
             if (r.batt < LOW) {

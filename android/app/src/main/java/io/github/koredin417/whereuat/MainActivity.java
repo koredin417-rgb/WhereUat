@@ -143,6 +143,8 @@ public class MainActivity extends Activity implements WebBridge.Host {
         ShareService.start(this);
     }
 
+    @Override public void rides(String json) { if (Rides.set(this, json)) ShareService.start(this); }
+
     // ---------- 설정 탭의 앱 카드: 버전과 업데이트를 웹 화면에서 바로
     @Override public void appInfo() { tellApp(); }
 

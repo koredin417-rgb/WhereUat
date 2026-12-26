@@ -172,6 +172,29 @@ public class AlertsTest {
         assertEquals("회사에서 퇴근합니다", notes().get(0).extras.getString(Notification.EXTRA_TEXT));
     }
 
+    @Test public void rideAlert_comesFromTheServer_andItsHoursKeepTheAppWatching() throws Exception {
+        assertTrue(Alerts.set(c, settings(person("u1", "엄마", MOM, "\"home\":true,\"rides\":[{\"on\":true,\"id\":\"r1\",\"hours\":\"" + around() + "\"}]"), ""))); login();
+        assertTrue("탑승 시간대에는 1분마다 본다", Alerts.on(c));
+        String first = location(10, nowSec() - 60, "80"), rides = ",\"rides\":[{\"on\":true,\"id\":\"r1\",\"hours\":\"" + around() + "\"}]}";
+        net.put("/dev/" + MOM + ".json", 200, first.substring(0, first.length() - 1) + rides); look();
+        String ride = ",\"ride\":{\"at\":" + (nowSec() - 30) + ",\"n\":\"3100번 버스\",\"ok\":true,\"eta\":" + (nowSec() + 1800) + "}" + rides;
+        net.put("/dev/" + MOM + ".json", 200, first.substring(0, first.length() - 1) + ride); look(); look();
+        assertEquals(1, notes().size());
+        assertTrue(notes().get(0).extras.getString(Notification.EXTRA_TEXT).startsWith("3100번 버스 탔어요 · "));
+        assertEquals(1, stored().people.get(0).rides.size());
+        assertTrue(Alerts.set(c, settings(person("u1", "엄마", MOM, "\"home\":true"), "")));
+        assertFalse(Alerts.on(c));
+    }
+
+    @Test public void rides_fromThePageAreStored_andNonsenseClearsThem() {
+        MainActivity a = open();
+        String j = "{\"api\":\"https://example.com/\",\"hol\":[],\"rides\":[{\"on\":true,\"id\":\"r1\",\"hours\":\"06:00-10:00\",\"legs\":[{\"n\":\"80번 버스\",\"k\":0,\"line\":[[37.5,127],[37.5,127.1]],\"min\":10,\"rest\":5}]}]}";
+        bridge(a).rides(j); settle();
+        assertEquals(1, Rides.load(c).routes.size());
+        bridge(a).rides("{}"); settle();
+        assertNull(Rides.load(c));
+    }
+
     @Test public void homeZone_andHolidays_areKeptFromThePage() {
         String j = settings(person("u1", "엄마", MOM, "\"home\":true,\"plans\":[" + zone("17:00-22:00") + "," + leaving("18:00-20:00") + "]"), "").replace("\"people\"", "\"hol\":[\"2027-03-01\",\"x\"],\"people\"");
         assertTrue(Alerts.set(c, j));

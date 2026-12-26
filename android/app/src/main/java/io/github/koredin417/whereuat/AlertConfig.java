@@ -46,11 +46,7 @@ final class AlertConfig {
                 c.places.add(new AlertRules.Place(id, name(p, "장소"), lat, lon, Double.isNaN(r) ? 150 : Math.max(50, Math.min(2000, r)))); // 반경은 50~2000m
             }
 
-            list = o.optJSONArray("hol");
-            for (int i = 0; list != null && i < list.length() && i < 400; i++) {
-                String d = list.optString(i);
-                if (d.matches("\\d{4}-\\d{2}-\\d{2}")) c.holidays.add(Integer.parseInt(d.replace("-", "")));
-            }
+            c.holidays.addAll(holidays(o));
 
             Set<String> seen = new HashSet<>();
             list = o.optJSONArray("people");
@@ -62,7 +58,7 @@ final class AlertConfig {
                 boolean batt = p.optBoolean("batt"), stale = p.optBoolean("stale"), home = p.optBoolean("home");
                 if (!id(id) || !token.matches("[0-9a-f]{40}") || arrive.isEmpty() && leave.isEmpty() && !batt && !stale && !home || !seen.add(id)) continue;
                 AlertRules.Person who = new AlertRules.Person(id, name(p, "가족"), token, arrive, leave, batt, stale);
-                who.home = home; who.zones.addAll(zones(p));
+                who.home = home; who.zones.addAll(zones(p)); who.rides.addAll(rides(p));
                 c.people.add(who);
             }
             return c.people.isEmpty() ? null : c;
@@ -95,6 +91,38 @@ final class AlertConfig {
         return out;
     }
 
+    static Set<Integer> holidays(JSONObject o) {
+        Set<Integer> out = new LinkedHashSet<>();
+        JSONArray a = o.optJSONArray("hol");
+        for (int i = 0; a != null && i < a.length() && i < 400; i++) {
+            String d = a.optString(i);
+            if (d.matches("\\d{4}-\\d{2}-\\d{2}")) out.add(Integer.parseInt(d.replace("-", "")));
+        }
+        return out;
+    }
+
+    /** 시간대 하나 {on, id, hours, wk, hol}. 꺼 두었거나 올바르지 않으면 null. */
+    static AlertRules.Window window(JSONObject o) {
+        Hours h = Hours.parse(str(o, "hours"));
+        return !o.optBoolean("on") || h == null || !id(str(o, "id")) ? null : new AlertRules.Window(str(o, "id"), h, o.optBoolean("wk"), o.optBoolean("hol"));
+    }
+
+    /** 그 사람이 탑승을 알리는 시간대들. 경로 자체는 서버에 없습니다. */
+    private static List<AlertRules.Window> rides(JSONObject from) {
+        List<AlertRules.Window> out = new ArrayList<>();
+        JSONArray a = from.optJSONArray("rides");
+        for (int i = 0; a != null && i < a.length() && out.size() < MANY; i++) {
+            JSONObject o = a.optJSONObject(i);
+            AlertRules.Window w = o == null ? null : window(o);
+            if (w != null) out.add(w);
+        }
+        return out;
+    }
+
+    static List<AlertRules.Window> rides(String body) {
+        try { return rides(new JSONObject(body)); } catch (JSONException | RuntimeException e) { return new ArrayList<>(); }
+    }
+
     /** 서버의 위치에 함께 적힌 스케줄. 본인이 바꾸면 앱을 열지 않아도 따라갑니다. */
     static List<AlertRules.Zone> zones(String body) {
         try { return zones(new JSONObject(body)); } catch (JSONException | RuntimeException e) { return new ArrayList<>(); }
@@ -105,6 +133,7 @@ final class AlertConfig {
         for (AlertRules.Person p : people) {
             if (!p.arrive.isEmpty() || !p.leave.isEmpty() || p.batt || p.stale) return true;
             if (p.home) for (AlertRules.Zone z : p.zones) if (z.soon(now, holidays) != 0) return true;
+            if (p.home) for (AlertRules.Window w : p.rides) if (w.soon(now, holidays) != 0) return true;
         }
         return false;
     }
@@ -133,6 +162,12 @@ final class AlertConfig {
         return a;
     }
 
+    private static JSONArray rides(AlertRules.Person p) throws JSONException {
+        JSONArray a = new JSONArray();
+        for (AlertRules.Window w : p.rides) a.put(new JSONObject().put("on", true).put("id", w.id).put("hours", w.hours.toString()).put("wk", w.weekdays).put("hol", w.noHolidays));
+        return a;
+    }
+
     /** 저장해 두는 글. 받은 모양 그대로이고, 로그인 정보가 바뀌었으면 새것(rt)을 넣습니다. */
     String json(String rt) throws JSONException {
         JSONArray ps = new JSONArray(), ws = new JSONArray(), hs = new JSONArray();
@@ -140,7 +175,7 @@ final class AlertConfig {
         for (int d : holidays) hs.put(String.format(java.util.Locale.US, "%04d-%02d-%02d", d / 10000, d / 100 % 100, d % 100));
         for (AlertRules.Person p : people) ws.put(new JSONObject().put("id", p.id).put("name", p.name).put("token", p.token)
                 .put("arrive", new JSONArray(p.arrive)).put("leave", new JSONArray(p.leave)).put("batt", p.batt).put("stale", p.stale).put("home", p.home)
-                .put("plans", plans(p)));
+                .put("plans", plans(p)).put("rides", rides(p)));
         return new JSONObject().put("key", key).put("rt", rt).put("hol", hs).put("people", ws).put("places", ps).toString();
     }
 
@@ -153,7 +188,11 @@ final class AlertConfig {
             double lat = o.optDouble("lat"), lon = o.optDouble("lon"), acc = o.optDouble("acc", 0), batt = o.optDouble("batt", -1);
             long tst = o.optLong("tst", 0);
             if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180) || tst <= 0) return null;
-            return new AlertRules.Reading(lat, lon, acc > 0 ? acc : 0, tst, batt >= 0 && batt <= 100 ? (int) Math.round(batt) : -1);
+            AlertRules.Reading r = new AlertRules.Reading(lat, lon, acc > 0 ? acc : 0, tst, batt >= 0 && batt <= 100 ? (int) Math.round(batt) : -1);
+            JSONObject ride = o.optJSONObject("ride");
+            if (ride != null && ride.optLong("at") > 0 && ride.optLong("eta") > 0 && !str(ride, "n").isEmpty())
+                r.ride = new AlertRules.Ride(ride.optLong("at"), name(new JSONObject().put("name", str(ride, "n")), "차"), ride.optBoolean("ok"), ride.optLong("eta"));
+            return r;
         } catch (JSONException | RuntimeException e) { return null; }
     }
 
@@ -168,7 +207,7 @@ final class AlertConfig {
                 JSONObject j = o.optJSONObject(who), in = j == null ? null : j.optJSONObject("in");
                 if (j == null) continue;
                 AlertRules.State s = new AlertRules.State();
-                s.tst = j.optLong("t"); s.low = j.optBoolean("low"); s.stale = j.optBoolean("stale");
+                s.tst = j.optLong("t"); s.low = j.optBoolean("low"); s.stale = j.optBoolean("stale"); s.ride = j.optLong("ride"); s.eta = j.optLong("eta");
                 JSONObject plans = j.optJSONObject("plans");
                 if (plans != null) for (Iterator<String> k = plans.keys(); k.hasNext(); ) { String id = k.next(); JSONArray d = plans.optJSONArray(id); if (d != null) s.plans.put(id, new int[]{d.optInt(0), d.optInt(1)}); }
                 if (in != null) for (Iterator<String> k = in.keys(); k.hasNext(); ) { String place = k.next(); s.in.put(place, in.optBoolean(place)); }
@@ -185,7 +224,7 @@ final class AlertConfig {
             JSONObject in = new JSONObject(), plans = new JSONObject();
             for (Map.Entry<String, int[]> p : s.plans.entrySet()) plans.put(p.getKey(), new JSONArray().put(p.getValue()[0]).put(p.getValue()[1]));
             for (Map.Entry<String, Boolean> p : s.in.entrySet()) in.put(p.getKey(), p.getValue().booleanValue());
-            o.put(e.getKey(), new JSONObject().put("t", s.tst).put("low", s.low).put("stale", s.stale).put("plans", plans).put("in", in));
+            o.put(e.getKey(), new JSONObject().put("t", s.tst).put("low", s.low).put("stale", s.stale).put("ride", s.ride).put("eta", s.eta).put("plans", plans).put("in", in));
         }
         return o.toString();
     }

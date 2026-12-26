@@ -149,6 +149,7 @@ const ACT = {
   back: () => { S.open = false; render(); window.kk?.fit(); },
   find: () => find(true),
   gps: () => startGps(true),
+  ride: () => LIVE && window.rideSheet?.(R[LIVE.rk]), // family.js. 탑승 알림을 받을 수 있는 앱에서만 있습니다
   fromhere: () => { if (gps) setTrip({ n: '현재 위치', a: '', p: [gps.lat, gps.lon] }, trip.end); }
 };
 $('panel').addEventListener('click', e => {

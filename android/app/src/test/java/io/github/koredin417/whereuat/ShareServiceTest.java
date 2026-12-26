@@ -106,6 +106,7 @@ public class ShareServiceTest {
         stop();
         ShareService.db = ShareService.DB;
         ServerClock.offset = ServerClock.NONE;
+        Rides.api = null;
         alertsBusy().set(false);
         net.close();
     }
@@ -545,5 +546,49 @@ public class ShareServiceTest {
         fix(MIN, 4000, 15);
         assertEquals(2, net.seen.size());
         assertEquals(json(4000, 15, t / 1000), sent(2));
+    }
+
+    // ---------- 탑승 알림
+    /** 지금부터 네 시간 동안의 경로 하나: 여기(0m)에서 북쪽으로 6km. k는 0 버스, 2 GTX입니다. */
+    private void route(int k) {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("HH:mm", Locale.US);
+        String line = "[[" + LAT + "," + LON + "],[" + (LAT + 6000 * M) + "," + LON + "]]";
+        assertTrue(Rides.set(c, "{\"api\":\"https://example.com/\",\"rides\":[{\"on\":true,\"id\":\"r1\",\"hours\":\"" + f.format(new java.util.Date(T0 - 60 * MIN)) + "-" + f.format(new java.util.Date(T0 + 180 * MIN))
+                + "\",\"legs\":[{\"n\":\"탈것\",\"k\":" + k + ",\"from\":\"운정중앙\",\"to\":\"서울역\",\"line\":" + line + ",\"min\":12,\"rest\":10}]}]}"));
+        Rides.api = net.base() + "trains";
+    }
+
+    private List<JSONObject> told() throws Exception {
+        List<JSONObject> out = new ArrayList<>();
+        for (String r : new ArrayList<>(net.seen)) { String b = r.substring(r.indexOf("\r\n\r\n") + 4); if (b.contains("\"ride\"")) out.add(new JSONObject(b).getJSONObject("ride")); }
+        return out;
+    }
+    private void heard() throws Exception { for (int i = 0; i < 300 && ((boolean) ReflectionHelpers.getField(s, "telling") || (boolean) ReflectionHelpers.getField(s, "asking")); i++) { Thread.sleep(10); idle(); } }
+
+    @Test public void boardingABus_isToldAtOnce_andOnlyOnce() throws Exception {
+        fused(); route(0); share();
+        fix(0, 0, 15); fix(MIN, 10, 15); fix(MIN, 5, 15); heard(); assertEquals(0, told().size());
+        fix(MIN, 700, 15); heard(); fix(MIN, 1400, 15); heard();
+        s.onStartCommand(null, 0, 2); idle(); // 앱을 열어도
+        fix(MIN, 2100, 15); fix(MIN, 2800, 15); heard();
+        assertEquals(1, told().size());
+        assertEquals("탈것", told().get(0).getString("n")); assertTrue(told().get(0).getBoolean("ok"));
+    }
+
+    @Test public void boarding_failedToSend_isSentLater() throws Exception {
+        fused(); route(0); share();
+        fix(0, 0, 15); fix(MIN, 10, 15); net.put("/dev/" + TOKEN + ".json", 503, ""); fix(MIN, 700, 15); heard();
+        net.put("/dev/" + TOKEN + ".json", 200, ""); fix(MIN, 1400, 15); heard(); fix(MIN, 2000, 15); heard();
+        assertEquals(2, told().size());
+    }
+
+    @Test public void waitingAtTheStation_wakesEveryMinute_andTellsWhenTheTrainLeaves() throws Exception {
+        fused(); motion(); route(2); share();
+        net.put("/trains", 200, "{\"list\":[{\"at\":\"운정중앙\",\"to\":\"서울역\",\"st\":\"2\",\"age\":30}]}");
+        stayHome(); // 3분 머물러 쉬기 시작
+        assertTrue("쉬는 중에도 1분마다", asking().contains(" 60s"));
+        for (int i = 0; i < 4; i++) { ShadowSystemClock.advanceBy(Duration.ofMillis(MIN)); t += MIN; s.onStartCommand(new Intent(c, ShareService.class).setAction(ShareService.BEAT), 0, 9); idle(); heard(); }
+        assertEquals(1, told().size());
+        assertFalse(told().get(0).getBoolean("ok"));
     }
 }

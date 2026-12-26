@@ -129,7 +129,7 @@ final class Alerts {
             if (a.code == 0) break;      // 인터넷이 끊겼습니다. 다음에 다시 봅니다
             if (a.code != 200) continue; // 이 사람의 위치는 볼 수 없습니다 (공유를 껐거나 가족에서 나감)
             AlertRules.Reading at = AlertConfig.reading(a.body);
-            if (at != null) { who.zones.clear(); who.zones.addAll(AlertConfig.zones(a.body)); } // 공유를 잠깐 껐을 때는 알던 것을 둡니다
+            if (at != null) { who.zones.clear(); who.zones.addAll(AlertConfig.zones(a.body)); who.rides.clear(); who.rides.addAll(AlertConfig.rides(a.body)); } // 공유를 잠깐 껐을 때는 알던 것을 둡니다
             AlertRules.Result r = AlertRules.step(all.get(who.id), at, who, cfg.places, System.currentTimeMillis(), cfg.holidays);
             if (r.state != null) all.put(who.id, r.state);
             events.addAll(r.events);
@@ -209,9 +209,14 @@ final class Alerts {
     /** 제목은 사람 이름. 같은 사람의 같은 알림(종류, 장소)은 새것이 옛것을 덮고, 누르면 지도를 엽니다. */
     private static void note(Context c, AlertRules.Event e) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (e.update) { // 도착 예상이 바뀐 것은 떠 있는 알림에서만 고칩니다
+            boolean up = false;
+            for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) up |= e.key().equals(n.getTag());
+            if (!up) return;
+        }
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "가족 알림", NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent open = PendingIntent.getActivity(c, NOTE, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        nm.notify(e.key(), NOTE, new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.notif).setColor(0xFF4FDCA6).setAutoCancel(true).setShowWhen(true)
+        nm.notify(e.key(), NOTE, new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.notif).setColor(0xFF4FDCA6).setAutoCancel(true).setOnlyAlertOnce(e.update).setShowWhen(true)
                 .setContentTitle(e.who.name).setContentText(e.text()).setContentIntent(open).build());
     }
 }

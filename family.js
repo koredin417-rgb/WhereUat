@@ -117,6 +117,7 @@ async function shareOn() {
   await set('tokens/' + t, { u: user.uid, f: fid });
   if (fresh) await set(`families/${fid}/members/${user.uid}/token`, t);
   if (!APP) await sendHere(); // 앱 안에서는 앱이 보냅니다
+  if (APP?.rides && rides.length) await set(`dev/${t}/rides`, rides.map(when_));
   if (keptPlans().length) await set(`dev/${t}/plans`, keptPlans()); // 공유를 끌 때 지워진 스케줄을 다시 넣습니다
   sharing = true; subs[t]?.(); delete subs[t]; watchTokens(); push();
 }
@@ -202,7 +203,7 @@ function alertSheet(m) {
   const mineOn = !!fam?.members?.[user.uid]?.token && sharing === true; // 앱은 내 위치 공유가 도는 동안에만 가족을 봅니다
   sheet(`${m.name} 알림`, !mineOn ? '알림은 이 휴대폰으로 옵니다. 내 위치 공유를 켜 두어야 받을 수 있습니다.' : m.token ? '알림은 이 휴대폰으로 옵니다' : '알림은 이 휴대폰으로 옵니다. 이 사람이 위치 공유를 켜야 받을 수 있습니다.',
     card(...alerts.places.flatMap(p => [sw(p.name + '에 도착하면', a.arrive.includes(p.id), flipIn(a.arrive, p.id)), sw(p.name + '에서 출발하면', a.leave.includes(p.id), flipIn(a.leave, p.id))]),
-      sw('배터리가 20% 아래로', a.batt, () => { a.batt = !a.batt; }), sw('3시간 넘게 위치가 안 오면', a.stale, () => { a.stale = !a.stale; }), sw('도착·퇴근 스케줄', a.home !== false, () => { a.home = a.home === false; })),
+      sw('배터리가 20% 아래로', a.batt, () => { a.batt = !a.batt; }), sw('3시간 넘게 위치가 안 오면', a.stale, () => { a.stale = !a.stale; }), sw('도착·퇴근·탑승 알림', a.home !== false, () => { a.home = a.home === false; })),
     h('div', { className: 'chips' }, h('small', { textContent: '장소' }), ...alerts.places.map(chip), alerts.places.length < 8 ? add : null),
     alerts.places.length ? null : h('p', { className: 'q', textContent: '장소를 추가하면 그곳에 도착하거나 출발할 때 알려 드립니다.' }));
 }
@@ -235,6 +236,37 @@ function planSheet(p, d = p ? { ...p } : { id: rnd(4), on: true, leave: false, n
       const t = time.read(); if (!t) return say('시작과 끝 시각을 다르게 골라 주세요.'); if (d.lat == null) return say('지도에서 구역을 먼저 정해 주세요.');
       const next = { ...d, hours: t, name: box.value.trim() || (d.leave ? '회사' : '집') }, l = myPlans(); put(l.some(x => x.id === d.id) ? l.map(x => x.id === d.id ? next : x) : [...l, next]); }))));
 }
+// ---------- 탑승 알림: 저장한 경로를 앱이 이 휴대폰에서만 보고, 버스나 열차에 타면 가족에게 알립니다. 서버에는 언제 지켜볼지만 둡니다
+let rides = (v => Array.isArray(v) ? v.filter(r => r?.id && HRS.test(r.hours) && Array.isArray(r.legs)) : [])(jget('famRides')), toldR = null;
+const when_ = ({ id, on, hours, wk, hol }) => ({ id, on, hours, wk, hol }), holidays = () => Object.entries(window.APP_CONFIG.holidays || {}).flatMap(([y, d]) => d.split(' ').map(x => y + '-' + x));
+function tellRides() { const l = rides.filter(r => r.on), q = l.length ? JSON.stringify({ api: window.APP_CONFIG.routeApi || '', hol: holidays(), rides: l }) : ''; if (!APP?.rides || q === toldR) return; toldR = q; try { APP.rides(q); } catch (e) { console.warn(e); } }
+async function saveRides(l) { await D.update(D.ref(db, 'dev/' + mine()), { rides: l.length ? l.map(when_) : null }); rides = l; keep('famRides', JSON.stringify(l)); draw(); }
+function thin(pts, tol = .03) { // 선에서 30m 안쪽으로 벗어나는 점은 뺍니다
+  const q = pts.map(XY), on = new Set([0, pts.length - 1]), todo = [[0, pts.length - 1]];
+  while (todo.length) { const [a, b] = todo.pop(), dx = q[b][0] - q[a][0], dy = q[b][1] - q[a][1], l = dx * dx + dy * dy; let far = tol, at = -1;
+    for (let i = a + 1; i < b; i++) { const u = l ? Math.max(0, Math.min(1, ((q[i][0] - q[a][0]) * dx + (q[i][1] - q[a][1]) * dy) / l)) : 0, d = Math.hypot(q[i][0] - q[a][0] - u * dx, q[i][1] - q[a][1] - u * dy); if (d > far) { far = d; at = i; } }
+    if (at > 0) { on.add(at); todo.push([a, at], [at, b]); } }
+  return pts.filter((_, i) => on.has(i)).map(p => [+(+p[0]).toFixed(5), +(+p[1]).toFixed(5)]);
+}
+function rideLegs(r) { // 타는 것마다: 이름, 종류(0 버스, 1 지하철, 2 GTX), 길, 타는 시간, 내린 뒤 도착까지 어림한 시간
+  const st = s => { const n = String(s).replace(/\(.*\)/, '').replace(/역$/, ''); return n === '서울' ? '서울역' : n; };
+  return r.legs.flatMap((L, i) => !isRide(L) ? [] : [{ n: L.sub ? L.names[0] : L.names[0] === '버스' ? '버스' : L.names.slice(0, 2).join('·') + '번 버스', k: L.c === 'gtx' ? 2 : L.sub ? 1 : 0, from: st(L.s.from), to: st(L.s.to),
+    line: thin([r.nodes[i].p, ...(L.via || []), r.nodes[i + 1].p]), min: Math.max(1, L.ride), rest: r.legs.slice(i + 1).reduce((m, x) => m + (isRide(x) ? x.ride + headway(x) / 2 : x.min), 0) }]);
+}
+function rideSheet(r, p) { // r: 경로 화면에서 고른 경로. p: 고칠 것
+  const d = p ? { ...p } : { id: rnd(4), on: true, name: `${START.n === '현재 위치' ? r.nodes[r.legs.findIndex(isRide)].n : START.n} → ${END.n}`, hours: new Date(srv()).getHours() < 13 ? '06:00-10:00' : '17:00-22:00', wk: true, hol: true, legs: rideLegs(r) }, same = !p && rides.find(x => x.name === d.name); if (same) Object.assign(d, { id: same.id, hours: same.hours, wk: same.wk, hol: same.hol });
+  const time = hrs(d.hours), warn = h('p', { className: 'fwarn', role: 'status', hidden: true }), say = t => { warn.textContent = t; warn.hidden = false; };
+  const put = async l => { try { if (!mine() || !sharing) throw Error('공유 꺼짐'); await saveRides(l); pop.close(); } catch (e) { console.error(e); say('저장하지 못했습니다. 설정에서 내 위치 공유를 켜고 인터넷 연결을 확인해 주세요.'); } };
+  let armed = false; const del = p && icb(plain('', () => { if (armed) return put(rides.filter(x => x.id !== d.id)); armed = true; del.removeAttribute('aria-label'); del.className = 'arm'; del.textContent = '정말 지우기?'; }), 'trash', '지우기', true);
+  sheet('탑승 알림', d.name, p ? card(flip('켜기', d.on, v => { d.on = v; })) : null,
+    h('p', { className: 'q', textContent: '이 시간에 아래 차를 타면 앱이 알아채 가족에게 알립니다. 버스는 1~3분, 지하에서 타는 GTX는 더 늦을 수 있습니다.' }),
+    h('p', { className: 'q say', textContent: d.legs.map(l => `"${l.n} 탔어요"`).join(', ') }), time,
+    card(flip('주중만 (월–금)', d.wk, v => { d.wk = v; }), flip('공휴일은 빼기', d.hol, v => { d.hol = v; })), warn,
+    h('div', { className: 'tf2' }, del, plain('취소', () => pop.close()), pri(plain('저장', () => {
+      const t = time.read(); if (!t) return say('시작과 끝 시각을 다르게 골라 주세요.'); if (!rides.some(x => x.id === d.id) && rides.length >= MANY) return say(`${MANY}개까지 저장할 수 있습니다.`);
+      const next = { ...d, hours: t }; put(rides.some(x => x.id === d.id) ? rides.map(x => x.id === d.id ? next : x) : [...rides, next]); }))));
+}
+if (APP?.rides) window.rideSheet = r => rideSheet(r);
 function quietSheet() {
   let on = quiet.on; const time = hrs(quiet.hours), warn = h('p', { className: 'fwarn', role: 'status', hidden: true });
   sheet('초절전 시간', '이 시간에 가만히 있으면 30분마다만 위치를 보내고, 가족 알림도 받지 않습니다. 그동안의 일은 앱을 열어 확인하세요. 움직이기 시작하면 바로 보통 때로 돌아갑니다.', card(flip('켜기', on, v => { on = v; })), time, warn,
@@ -260,10 +292,10 @@ function tellAlerts() { // 앱에 넘기는 것: 볼 사람의 위치 열쇠와 
   if (user && fam) {
     const ids = new Set(alerts.places.map(p => p.id)), people = list().filter(m => m.u !== user.uid && m.token).map(m => {
       const a = alerts.who[m.u] || {}, plans = plansOf(locs[m.token]).filter(p => p.on), pick = k => (Array.isArray(a[k]) ? a[k] : []).filter(x => ids.has(x));
-      return { id: m.u, name: m.name, token: m.token, arrive: pick('arrive'), leave: pick('leave'), batt: !!a.batt, stale: !!a.stale, home: a.home !== false, ...(plans.length ? { plans } : {}) };
+      return { id: m.u, name: m.name, token: m.token, arrive: pick('arrive'), leave: pick('leave'), batt: !!a.batt, stale: !!a.stale, home: a.home !== false, ...(plans.length ? { plans } : {}), ...(Array.isArray(locs[m.token]?.rides) ? { rides: locs[m.token].rides.filter(x => x?.on) } : {}) };
     }).filter(x => x.arrive.length || x.leave.length || x.batt || x.stale || x.home);
     const used = new Set(people.flatMap(x => [...x.arrive, ...x.leave]));
-    if (people.length && user.refreshToken) out = JSON.stringify({ key: cfg.apiKey, rt: user.refreshToken, hol: Object.entries(window.APP_CONFIG.holidays || {}).flatMap(([y, d]) => d.split(' ').map(x => y + '-' + x)), people, places: alerts.places.filter(p => used.has(p.id)).map(p => ({ id: p.id, name: p.name, lat: p.lat, lon: p.lon, r: p.r || 150 })) });
+    if (people.length && user.refreshToken) out = JSON.stringify({ key: cfg.apiKey, rt: user.refreshToken, hol: holidays(), people, places: alerts.places.filter(p => used.has(p.id)).map(p => ({ id: p.id, name: p.name, lat: p.lat, lon: p.lon, r: p.r || 150 })) });
   }
   if (out === toldA) return; toldA = out; try { APP.alerts(out); } catch (e) { console.warn(e); }
 }
@@ -296,7 +328,7 @@ function about() { // 앱 안에서는 설치된 버전과 업데이트를 여�
   return apk ? [sec('앱'), card(line('Android 앱', v || '화면이 꺼져도 위치를 보냅니다', icb(h('a', { className: 'btn', href: apk }), 'down', '앱 받기', true)))] : [];
 }
 function draw() {
-  tellApp(); tellAlerts(); tellQuiet();
+  tellApp(); tellAlerts(); tellQuiet(); tellRides();
   if ($f.contains(document.activeElement) && [prompt_, linkBox, nameBox].includes(document.activeElement)) return familySync(); // 글을 적는 중에는 다시 그리지 않습니다
   const out = [h('h2', { textContent: '설정' })];
   if (!cfg) out.push(h('p', { textContent: 'Firebase 연결을 준비하고 있습니다.' }));
@@ -346,6 +378,8 @@ function draw() {
       (b => { b.setAttribute('aria-expanded', setup); return b; })(icb(btn('', () => { setup = !setup; }), 'phone', '화면이 꺼져도 공유')))));
     if (on) out.push(sec('도착·퇴근 스케줄'), card(...myPlans().map(p => line(`${p.name} ${p.leave ? '퇴근' : '도착'}`, planNote(p), icb(btn('', () => planSheet(p)), 'pen', `${p.name} ${p.leave ? '퇴근' : '도착'} 바꾸기`, true))),
       myPlans().length < MANY ? line('스케줄 추가', '구역에 들어오거나 나가면 가족에게 알립니다', icb(btn('', () => planSheet()), 'plus', '스케줄 추가', true)) : null));
+    if (on && APP?.rides) out.push(sec('탑승 알림'), card(...rides.map(p => line(p.name, planNote(p), icb(btn('', () => rideSheet(null, p)), 'pen', p.name + ' 바꾸기', true))),
+      line('경로 고르기', '경로 탭에서 경로를 열고 "탑승 알림"을 누르세요', icb(btn('', () => window.tab?.('route')), 'route', '경로 고르기', true))));
     if (APP) out.push(sec('절전'), card(line('초절전 시간', !APP.quiet ? '앱을 새 버전으로 올리면 쓸 수 있습니다' : quiet.on ? span(quiet.hours) + ' · 알림 안 받음' : '꺼짐', APP.quiet ? icb(btn('', quietSheet), 'pen', '초절전 시간 설정', true) : null)));
     if (msg) { out.push(note()); }
     if (on && setup && !APP) out.push(guide(me.token));

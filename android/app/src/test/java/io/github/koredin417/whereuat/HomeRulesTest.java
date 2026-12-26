@@ -139,4 +139,32 @@ public class HomeRulesTest {
         assertEquals(6 * 3600_000L, h.left(at(3, 0, 0)));
         assertEquals("23:30-06:00", h.toString());
     }
+
+    // ---------- 탑승 알림: 타는 사람의 휴대폰이 적어 둔 것을 가족의 앱이 띄웁니다
+    private AlertRules.Result ride(AlertRules.Person p, long when, long at, String name, boolean sure, long eta) {
+        AlertRules.Reading r = new AlertRules.Reading(37.5, 127.0, 20, when / 1000, 80);
+        if (at != 0) r.ride = new AlertRules.Ride(at / 1000, name, sure, eta / 1000);
+        AlertRules.Result x = AlertRules.step(s, r, p, new ArrayList<>(), when, HOL);
+        s = x.state;
+        return x;
+    }
+
+    @Test public void aNewRide_isToldOnce_andACorrectionReplacesIt() {
+        AlertRules.Person p = mom("17:00-22:00", false, false);
+        assertEquals(0, ride(p, at(2, 18, 0), at(2, 17, 0), "80번 버스", true, at(2, 18, 0)).events.size()); // 처음 본 것은 기준
+        AlertRules.Result x = ride(p, at(2, 18, 5), at(2, 18, 4), "GTX-A", false, at(2, 18, 42));
+        assertEquals("GTX-A 탄 것 같아요 · 18:40쯤 도착 예상", x.events.get(0).text()); assertFalse(x.events.get(0).update);
+        assertEquals(0, ride(p, at(2, 18, 6), at(2, 18, 4), "GTX-A", false, at(2, 18, 42)).events.size());
+        x = ride(p, at(2, 18, 30), at(2, 18, 4), "GTX-A", true, at(2, 18, 48));
+        assertEquals("GTX-A 탔어요 · 18:50쯤 도착 예상", x.events.get(0).text()); assertTrue(x.events.get(0).update);
+        x = ride(p, at(2, 18, 35), at(2, 18, 34), "80번 버스", true, at(2, 18, 50));
+        assertEquals("80번 버스 탔어요 · 18:50쯤 도착 예상", x.events.get(0).text()); assertFalse(x.events.get(0).update);
+    }
+
+    @Test public void anOldRide_orATurnedOffReceiver_isSilent() {
+        AlertRules.Person p = mom("17:00-22:00", false, false); ride(p, at(2, 17, 0), 0, null, false, 0);
+        assertEquals(0, ride(p, at(2, 18, 0), at(2, 17, 20), "GTX-A", true, at(2, 18, 0)).events.size());
+        p.home = false;
+        assertEquals(0, ride(p, at(2, 18, 5), at(2, 18, 4), "GTX-A", true, at(2, 18, 30)).events.size());
+    }
 }

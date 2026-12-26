@@ -34,6 +34,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -71,6 +72,9 @@ public class ShareService extends Service implements LocationListener {
     private long coarse;         // 쉬는 동안 받은 마지막 위치가 잡힌 때 (Location.getElapsedRealtimeNanos)
     private long every;          // 지금 위치를 묻고 있는 간격
     private Sensor motion;       // 걸어 둔 큰 움직임 센서. 걸지 않았으면 null
+    private Rides rides;         // 탑승 알림을 켠 경로들. 없으면 null
+    private RideRules.Boarding news; // 아직 가족에게 닿지 않은 탑승
+    private boolean telling, asking; // 탑승을 보내는 중, 열차가 떠났는지 묻는 중
     private final TriggerEventListener moved = new TriggerEventListener() {
         @Override public void onTrigger(TriggerEvent e) { motion = null; if (resting) wake(); } // 한 번 울리면 저절로 풀립니다
     };
@@ -98,6 +102,8 @@ public class ShareService extends Service implements LocationListener {
         if (!on(this) || !canLocate(this)) { stopSelf(); return START_NOT_STICKY; }
         if (i != null && BEAT.equals(i.getAction()) && lm != null) { beat(); return START_STICKY; }
         sent = null; sentAt = 0;
+        String was = rides == null ? null : rides.json, now = Rides.prefs(this).getString("cfg", null);
+        if (!java.util.Objects.equals(was, now)) rides = Rides.load(this); // 앱을 여는 것만으로는 어디까지 탔는지 잊지 않습니다
         wake(); // 시작할 때는 늘 보통 때(1분마다)부터입니다
         tick.removeCallbacks(watch); tick.post(watch);
         Updater.check(this, Updater.DAY, null);
@@ -120,7 +126,7 @@ public class ShareService extends Service implements LocationListener {
     }
 
     /** 위치를 묻는 간격. 가족 알림을 켜 두었으면 쉬는 동안에도 1분마다 묻습니다: 화면이 꺼져 있으면 위치가 올 때에야 가족 알림을 봅니다. */
-    private long pace() { return resting && quiet(this) ? ServerClock.LULL : !resting || Alerts.on(this) ? CHECK : RestRules.every(motion != null); }
+    private long pace() { return !resting || boarding() ? CHECK : quiet(this) ? ServerClock.LULL : Alerts.on(this) ? CHECK : RestRules.every(motion != null); }
 
     private boolean fused() { return Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER); }
 
@@ -138,7 +144,7 @@ public class ShareService extends Service implements LocationListener {
     /** 다음 차례까지. 초절전 시간에 쉬는 동안은 30분 경계마다, 그리고 시간대가 끝날 때입니다. */
     private long next() {
         long now = ServerClock.now();
-        if (!resting) return ServerClock.until(now, ServerClock.MOVING);
+        if (!resting || boarding()) return ServerClock.until(now, ServerClock.MOVING);
         return quiet(this) ? Math.min(ServerClock.until(now, ServerClock.LULL), hours(this).left(now) + ServerClock.LATE) : ServerClock.until(now, ServerClock.ALL);
     }
 
@@ -152,12 +158,46 @@ public class ShareService extends Service implements LocationListener {
         am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, beatIntent());
     }
 
+    /** 정류장이나 역에서 곧 탈 것을 기다리는 중인지. */
+    private boolean boarding() { return rides != null && rides.waiting(ServerClock.now()); }
+
+    private void hold() {
+        if (awake == null) { awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "whereuat:beat"); awake.setReferenceCounted(false); }
+        awake.acquire(WAIT + 20_000); // 잡고 보내는 동안만. 끝나면 바로 놓습니다
+    }
+
+    /** 새 위치로 탔는지 봅니다. */
+    private void ride(Location l) {
+        if (rides == null) return;
+        long nanos = l.getElapsedRealtimeNanos(), at = nanos == 0 ? l.getTime() : ServerClock.now() - (SystemClock.elapsedRealtime() - nanos / 1_000_000);
+        tell(rides.fix(this, l.getLatitude(), l.getLongitude(), l.getAccuracy(), at));
+    }
+
+    /** GTX 역에서 위치가 끊겼으면 그 역을 떠난 열차가 있는지 묻습니다. */
+    private void askTrains() {
+        if (rides == null || asking || !rides.lost(ServerClock.now())) return;
+        asking = true; hold();
+        Rides r = rides;
+        net.execute(() -> { List<RideRules.Train> l = r.trains(); onMain(() -> { asking = false; if (r == rides) tell(r.train(this, l, ServerClock.now())); if (!waiting) rested(); }); });
+    }
+
+    /** 탄 것을 가족에게 적어 둡니다. 인터넷이 끊겼으면 다음에 다시 보냅니다. */
+    private void tell(RideRules.Boarding b) {
+        if (b != null) news = b;
+        if (news == null || telling) return;
+        RideRules.Boarding n = news;
+        if (ServerClock.now() - n.at > AlertRules.LATE && !n.update) { news = null; return; }
+        telling = true; hold();
+        String t = token(this);
+        net.execute(() -> { int code = post(t, Rides.body(n)); onMain(() -> { telling = false; if (news == n && code != 0 && code / 100 != 5) news = null; if (!waiting) rested(); }); });
+    }
+
     /** 모두 함께 보낼 때. 쉬는 중이면 머문 자리를 바로, 아니면 위치를 새로 잡아 보냅니다. */
     private void beat() {
         alarm();
-        if (awake == null) { awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "whereuat:beat"); awake.setReferenceCounted(false); }
-        awake.acquire(WAIT + 20_000); // 잡고 보내는 동안만. 끝나면 바로 놓습니다
+        hold();
         watchFamily();
+        askTrains(); tell(null);
         if (resting) { // 한참 확인하지 못한 자리를 지금 것처럼 보내지는 않습니다
             if (SystemClock.elapsedRealtime() - heard <= 2 * (eco || quiet(this) ? ServerClock.LULL : ServerClock.ALL) + CHECK) deliver(pin());
             if (pace() != every) listen(); // 초절전 시간이나 가족의 귀가 시간대가 시작되거나 끝났습니다
@@ -173,7 +213,7 @@ public class ShareService extends Service implements LocationListener {
     }
 
     /** 이번 차례가 끝났습니다. 보내는 중이면 다 보낸 뒤에 휴대폰을 재웁니다. */
-    private void rested() { waiting = false; tick.removeCallbacks(late); if (!sending && awake != null && awake.isHeld()) awake.release(); }
+    private void rested() { waiting = false; tick.removeCallbacks(late); if (!sending && !telling && !asking && awake != null && awake.isHeld()) awake.release(); }
 
     /** 큰 움직임 센서는 한 번 울리고 풀리며 권한이 필요 없습니다. 없는 휴대폰도 있고, 그러면 쉬는 동안 위치를 더 자주 묻습니다. */
     private void arm() {
@@ -197,6 +237,9 @@ public class ShareService extends Service implements LocationListener {
     @Override public void onLocationChanged(Location l) {
         Updater.check(this, Updater.DAY, null); // 앱 화면을 열지 않아도 하루에 한 번 새 버전을 봅니다
         watchFamily();
+        boolean before = boarding();
+        ride(l);
+        if (resting && !before && boarding()) alarm(); // 역에서 위치가 끊겨도 1분마다 깨어 열차를 봅니다
         long now = SystemClock.elapsedRealtime(); // 휴대폰 시계를 고쳐도 흔들리지 않는 시계로 간격을 잽니다
         if (resting) { // 쉬는 동안의 위치는 거칠어서(수백 m) 그대로 보내지 않습니다. 머문 자리와 맞으면 그 자리를 보내고, 아니면 움직인 것이니 깹니다
             coarse = l.getElapsedRealtimeNanos();
@@ -284,7 +327,7 @@ public class ShareService extends Service implements LocationListener {
                 .setContentText(refused ? "WhereUat 가족 화면에서 내 위치 공유를 켜 주세요" : "누르면 공유를 끌 수 있습니다").build();
     }
 
-    @Override public void onDestroy() { tick.removeCallbacks(watch); getSystemService(AlarmManager.class).cancel(beatIntent()); sending = false; rested(); disarm(); if (lm != null) lm.removeUpdates(this); net.shutdown(); super.onDestroy(); }
+    @Override public void onDestroy() { tick.removeCallbacks(watch); getSystemService(AlarmManager.class).cancel(beatIntent()); sending = telling = asking = false; rested(); disarm(); if (lm != null) lm.removeUpdates(this); net.shutdown(); super.onDestroy(); }
     @Override public IBinder onBind(Intent i) { return null; }
     // 예전 Android는 아래 세 가지가 없으면 멈춥니다
     @Override public void onProviderEnabled(String p) { }
