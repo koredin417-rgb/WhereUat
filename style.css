@@ -39,6 +39,8 @@ h2{font-size:18px;font-weight:600}
 /* 지도 위 버튼: 지도를 덜 가리게 글자 없는 반투명 동그라미 */
 .mctl,#hint{position:absolute;z-index:5}
 .mctl{right:12px;top:12px;display:grid;gap:10px}
+#beat{display:none;position:absolute;z-index:5;left:12px;top:12px;padding:0 13px;line-height:34px;border-radius:18px;background:var(--glass2);border:1px solid var(--edge);color:var(--ink);box-shadow:0 2px 8px #080a0d33;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none}
+#app[data-tab=map]:not([data-seek=on]) #beat:not([hidden]){display:block}.picking #beat{display:none!important}
 .mctl button{display:grid;place-items:center;width:46px;height:46px;min-height:0;padding:0;border-radius:50%;background:var(--glass2);border:1px solid var(--edge);color:var(--ink);box-shadow:0 2px 8px #080a0d33;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-size:22px;font-weight:600;line-height:1}
 .mctl button:hover{background:var(--glass)}.mctl svg{display:block}
 .mctl button[aria-pressed=true]{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 60%,transparent)}#locme[aria-pressed=true]{color:var(--me);border-color:color-mix(in srgb,var(--me) 60%,transparent)}

@@ -8,7 +8,9 @@ import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
+import android.app.AlarmManager;
 import android.app.Application;
+import android.content.Intent;
 import android.hardware.Sensor;
 import android.hardware.SensorManager;
 import android.hardware.TriggerEventListener;
@@ -32,6 +34,7 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.Implementation;
 import org.robolectric.annotation.Implements;
 import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowAlarmManager;
 import org.robolectric.shadows.ShadowSensor;
 import org.robolectric.shadows.ShadowSensorManager;
 import org.robolectric.shadows.ShadowSystemClock;
@@ -61,7 +64,8 @@ public class ShareServiceTest {
     private AlertsTest.Net net;
     private ServiceController<ShareService> ctl;
     private ShareService s;
-    private long t = System.currentTimeMillis() - 1000; // 위치에 적히는 시각. 시험 속 시계와 함께 흐릅니다
+    private static final long T0 = 5_700_000L * 5 * MIN; // 서버 시각 5분 경계에서 시작합니다
+    private long t = T0; // 위치에 적히는 시각. 시험 속 시계와 함께 흐릅니다
     private Location last;
 
     /** Robolectric은 한 번 울리고 풀리는 센서(trigger)를 흉내 내지 않아서, 서비스가 걸고 푸는 것을 여기서 받아 둡니다. */
@@ -89,6 +93,7 @@ public class ShareServiceTest {
     }
 
     @Before public void setUp() throws Exception {
+        ServerClock.offset = T0 - SystemClock.elapsedRealtime();
         net = new AlertsTest.Net();
         net.put("/dev/" + TOKEN + ".json", 200, "");
         ShareService.db = net.base() + "dev/"; // 진짜 서버로는 보내지 않습니다
@@ -100,6 +105,7 @@ public class ShareServiceTest {
     @After public void tearDown() throws Exception {
         stop();
         ShareService.db = ShareService.DB;
+        ServerClock.offset = ServerClock.NONE;
         alertsBusy().set(false);
         net.close();
     }
@@ -171,7 +177,7 @@ public class ShareServiceTest {
     @Test public void start_asksFusedEveryMinute() {
         fused();
         share();
-        assertEquals("[fused 60s balanced]", asking());
+        assertEquals("[fused 60s high]", asking());
     }
 
     @Test public void oldAndroid_start_asksNetworkAndGpsEveryMinute() {
@@ -193,12 +199,12 @@ public class ShareServiceTest {
         assertEquals(0, net.seen.size());
     }
 
-    @Test public void movedPhone_sendsNoMoreOftenThanEveryFifteenSeconds() throws Exception {
+    @Test public void movedPhone_sendsOncePerServerMinute() throws Exception {
         share();
-        fix(0, 0, 20);
-        fix(14_000, 500, 20);
+        fix(50_000, 0, 20);
+        fix(9_999, 500, 20);
         assertEquals(1, net.seen.size());
-        fix(1_000, 600, 20);
+        fix(1, 600, 20); // 서버 시각으로 다음 분
         assertEquals(2, net.seen.size());
         assertEquals(json(600, 20, t / 1000), sent(2));
     }
@@ -211,7 +217,7 @@ public class ShareServiceTest {
         assertEquals(1, net.seen.size());
         fix(1, 30, 80); // 50m와 오차 가운데 큰 쪽 안이면 제자리입니다
         assertEquals(2, net.seen.size());
-        assertEquals(json(30, 80, t / 1000), sent(2));
+        assertEquals(json(0, 20, t / 1000), sent(2)); // 더 부정확한 위치로 핀을 흔들지 않습니다
     }
 
     // ---------- 쉬기: 한 자리에 3분을 내리 머물면 위치를 싸게, 드물게 묻는다
@@ -219,7 +225,7 @@ public class ShareServiceTest {
         fused();
         share();
         fix(0, 0, 20); fix(MIN, 10, 20); fix(MIN, 5, 20); fix(MIN - 1, 10, 20);
-        assertEquals("[fused 60s balanced]", asking());
+        assertEquals("[fused 60s high]", asking());
         fix(1, 10, 20);
         assertEquals("[fused 120s low]", asking()); // 이 휴대폰에는 움직임 센서가 없습니다
     }
@@ -229,7 +235,7 @@ public class ShareServiceTest {
         share();
         fix(0, 0, 20); fix(MIN, 10, 20); fix(MIN, 60, 20); fix(MIN, 60, 20); // 2분째에 60m 옮겨 감
         fix(MIN, 65, 20);
-        assertEquals("[fused 60s balanced]", asking());
+        assertEquals("[fused 60s high]", asking());
         fix(MIN, 60, 20); // 옮겨 간 자리에서 3분
         assertEquals("[fused 120s low]", asking());
     }
@@ -321,34 +327,94 @@ public class ShareServiceTest {
         share();
         stayHome();
         assertEquals(1, net.seen.size());
-        long before = System.currentTimeMillis() / 1000;
         fix(2 * MIN, 800, 1500); // 마지막으로 보낸 지 5분. 기지국만으로 잡은 위치
         assertEquals(2, net.seen.size());
         JSONObject o = new JSONObject(sent(2));
         assertEquals(json(0, 20, o.getLong("tst")), sent(2)); // 머문 자리(0m, 오차 20m) 그대로
-        assertTrue(sent(2), before <= o.getLong("tst") && o.getLong("tst") <= System.currentTimeMillis() / 1000); // 시각은 지금
+        assertTrue(sent(2), o.getLong("tst") == T0 / 1000 + 300); // 시각은 지금
     }
 
-    @Test public void resting_sendsNoMoreOftenThanEveryFourAndAHalfMinutes() throws Exception {
+    @Test public void resting_sendsOnTheSharedFiveMinuteMark() throws Exception {
         fused();
         share();
-        stayHome();
-        fix(MIN + 29_999, 80, 30); // 마지막으로 보낸 지 4분 29.999초. 보통 때라면 움직인 것으로 보고 바로 보냈을 위치
+        fix(70_000, 0, 20); fix(MIN, 10, 20); fix(MIN, 5, 20); fix(MIN, 5, 30); // 서버 시각 4분 10초까지
         assertEquals(1, net.seen.size());
-        fix(1, 80, 30);
+        fix(49_999, 80, 30); // 4분 59.999초. 쉬는 동안의 거친 위치는 움직인 것으로 보지 않습니다
+        assertEquals(1, net.seen.size());
+        fix(1, 5, 30);
         assertEquals(2, net.seen.size());
-        fix(2 * MIN, 80, 30); // 보낸 지 2분
+        fix(2 * MIN, 5, 30);
         assertEquals(2, net.seen.size());
     }
 
-    @Test public void resting_fixTenSecondsEarly_stillSendsTheSpot() throws Exception { // 쉬는 동안 위치는 5분마다 옵니다. 몇 초 일찍 왔다고 건너뛰면 10분에 한 번만 새로워집니다
-        fused();
-        motion();
-        share();
+    // ---------- 모두 같은 서버 시각에: 알람이 깨우면 보낸다
+    private long alarmIn() { ShadowAlarmManager.ScheduledAlarm a = shadowOf(c.getSystemService(AlarmManager.class)).peekNextScheduledAlarm(); return a.getTriggerAtMs() - SystemClock.elapsedRealtime(); }
+    private void beat() throws Exception {
+        long in = alarmIn(); ShadowSystemClock.advanceBy(Duration.ofMillis(in)); t += in;
+        s.onStartCommand(new Intent(c, ShareService.class).setAction(ShareService.BEAT), 0, 2);
+        settle();
+    }
+    private void settle() throws Exception { idle(); for (int i = 0; i < 500 && sending(); i++) { Thread.sleep(10); idle(); } }
+
+    @Test public void alarm_isSetForTheNextServerMinute_andFiveMinutesWhileResting() throws Exception {
+        fused(); motion(); share();
+        fix(20_000, 0, 20);
+        beat(); // 다음 분
+        assertEquals(MIN, alarmIn(), 0);
+        fix(0, 5, 20); fix(MIN, 5, 20); fix(MIN, 5, 20); // 20초부터 3분을 채우지 못함
+        assertEquals("[fused 60s high]", asking());
+        fix(MIN, 5, 20);
+        assertEquals("[fused 300s low]", asking());
+        assertEquals(T0 + 5 * MIN + ServerClock.LATE, ServerClock.now() + alarmIn());
+    }
+
+    @Test public void restingBeat_sendsTheSpotWithoutWaitingForAFix() throws Exception {
+        fused(); motion(); share();
         rest("[fused 300s low]");
-        fix(MIN + 50_000, 80, 30); // 마지막으로 보낸 지 4분 50초
+        beat();
         assertEquals(2, net.seen.size());
-        assertEquals(json(0, 20, new JSONObject(sent(2)).getLong("tst")), sent(2));
+        assertEquals(json(0, 20, t / 1000), sent(2));
+    }
+
+    @Test public void restingBeat_isSilentWhenThePlaceWasNotConfirmedForLong() throws Exception { // 위치를 못 잡는 휴대폰을 "방금"으로 꾸미지 않습니다
+        fused(); motion(); share();
+        rest("[fused 300s low]");
+        beat(); beat(); beat(); beat();
+        assertEquals(3, net.seen.size());
+    }
+
+    @Test public void movingBeat_asksForAFreshFix_andSendsTheLastOneIfNoneComes() throws Exception {
+        fused(); share();
+        fix(0, 0, 20); fix(40_000, 700, 20);
+        assertEquals(1, net.seen.size());
+        beat();
+        assertEquals(1, net.seen.size());
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11)); settle();
+        assertEquals(2, net.seen.size());
+        assertEquals(json(700, 20, T0 / 1000 + 40), sent(2)); // 잡힌 때를 그대로 적습니다
+    }
+
+    @Test public void movingBeat_waitsForABetterFixThanACoarseOne() throws Exception {
+        fused(); share();
+        fix(0, 0, 20);
+        beat();
+        fix(1_000, 900, 300);
+        assertEquals(1, net.seen.size());
+        fix(2_000, 700, 12);
+        assertEquals(2, net.seen.size());
+        assertEquals(json(700, 12, t / 1000), sent(2));
+    }
+
+    @Test public void restingSpot_isTheMostAccurateFixOfTheStay() throws Exception {
+        fused(); motion(); share();
+        fix(0, 0, 90); fix(MIN, 20, 8); fix(MIN, 30, 40); fix(MIN, 10, 60);
+        beat();
+        assertEquals(json(20, 8, t / 1000), sent(2));
+    }
+
+    @Test public void stopping_cancelsTheAlarm() throws Exception {
+        fused(); share(); fix(0, 0, 20); stop();
+        assertEquals(0, shadowOf(c.getSystemService(AlarmManager.class)).getScheduledAlarms().size());
     }
 
     // ---------- 깨기: 원래대로 1분마다 묻고, 다시 3분을 머물러야 쉰다
@@ -357,7 +423,7 @@ public class ShareServiceTest {
         share();
         rest("[fused 120s low]");
         fix(2 * MIN, 5000, 300);
-        assertEquals("[fused 60s balanced]", asking());
+        assertEquals("[fused 60s high]", asking());
         assertEquals(1, net.seen.size()); // 거친 위치는 보내지 않습니다
     }
 
@@ -385,7 +451,7 @@ public class ShareServiceTest {
         share();
         rest("[fused 300s low]");
         sensor.fire();
-        assertEquals("[fused 60s balanced]", asking());
+        assertEquals("[fused 60s high]", asking());
     }
 
     @Test public void motionTrigger_isCancelledWhenSharingStops() throws Exception {
@@ -405,7 +471,7 @@ public class ShareServiceTest {
         share();
         rest("[fused 300s low]");
         s.onStartCommand(null, 0, 2);
-        assertEquals("[fused 60s balanced]", asking());
+        assertEquals("[fused 60s high]", asking());
         assertNull(sensor.armed);
     }
 
@@ -416,7 +482,7 @@ public class ShareServiceTest {
         rest("[fused 300s low]");
         sensor.fire();
         fix(MIN, 5, 20); fix(MIN, 5, 20); fix(MIN, 5, 20); fix(MIN - 1, 5, 20); // 깬 뒤 첫 위치부터 2분 59.999초
-        assertEquals("[fused 60s balanced]", asking());
+        assertEquals("[fused 60s high]", asking());
         assertNull(sensor.armed);
         fix(1, 5, 20);
         assertEquals("[fused 300s low]", asking());

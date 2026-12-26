@@ -1,6 +1,7 @@
 package io.github.koredin417.whereuat;
 
 import android.Manifest;
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -25,6 +26,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -41,9 +43,11 @@ public class ShareService extends Service implements LocationListener {
     static final String DB = "https://whereuat-37e0d-default-rtdb.asia-southeast1.firebasedatabase.app/dev/"; // 가족 알림(Alerts)도 여기서 읽습니다
     static String db = DB; // 위치를 보내는 곳. 시험할 때만 바꿉니다
     private static final String CHANNEL = "share";
-    private static final long CHECK = 60_000, IDLE = 5 * 60_000; // 1분마다 확인하고, 멈춰 있으면 5분마다 보냅니다
+    static final String BEAT = "beat"; // 알람이 서비스를 깨울 때
+    private static final long CHECK = 60_000; // 보통 때 위치를 묻는 간격. 언제 보내는지는 ServerClock이 정합니다
+    private static final long WAIT = 10_000;  // 보낼 때가 되어 새 위치를 청하고 기다리는 시간. 그때까지 안 오면 마지막 위치를 보냅니다
+    private static final float GOOD = 50;     // m. 기다리는 동안 이보다 부정확한 위치가 오면 더 나은 것을 기다립니다
     private static final long WATCH = 2 * 60_000; // 휴대폰이 가만히 있어 위치가 오지 않는 동안에도 2분마다 가족 알림을 봅니다
-    private static final long EARLY = 30_000; // 쉬는 동안에는 위치가 5분마다 와서, 몇 초 일찍 온 것을 건너뛰면 10분 만에야 보내게 됩니다. 그래서 30초 일찍부터 보냅니다
 
     private final ExecutorService net = Executors.newSingleThreadExecutor();
     private final Handler tick = new Handler(Looper.getMainLooper());
@@ -56,6 +60,12 @@ public class ShareService extends Service implements LocationListener {
     private volatile boolean refused, sending;
     // 쉬기: 한 자리에 3분을 내리 머물면 위치를 싸게, 드물게 묻습니다 (언제 쉬고 깨는지는 RestRules)
     private RestRules.Spot spot; // 머물고 있는 자리. 깨면 잊습니다
+    private Location best;       // 그 자리에서 받은 가장 정확한 위치. 핀은 여기에 둡니다
+    private Location latest;     // 보통 때 받은 마지막 위치
+    private long heard;          // 쉬는 동안 머문 자리를 마지막으로 확인한 때
+    private boolean waiting;     // 보낼 때가 되어 새 위치를 기다리는 중
+    private PowerManager.WakeLock awake;
+    private final Runnable late = () -> { if (waiting && latest != null) deliver(latest); rested(); };
     private boolean resting;
     private long coarse;         // 쉬는 동안 받은 마지막 위치가 잡힌 때 (Location.getElapsedRealtimeNanos)
     private long every;          // 지금 위치를 묻고 있는 간격
@@ -82,6 +92,7 @@ public class ShareService extends Service implements LocationListener {
             else startForeground(1, note());
         } catch (RuntimeException e) { Log.w("WhereUat", "백그라운드 위치 권한 없음", e); stopSelf(); return START_NOT_STICKY; }
         if (!on(this) || !canLocate(this)) { stopSelf(); return START_NOT_STICKY; }
+        if (i != null && BEAT.equals(i.getAction()) && lm != null) { beat(); return START_STICKY; }
         sent = null; sentAt = 0;
         wake(); // 시작할 때는 늘 보통 때(1분마다)부터입니다
         tick.removeCallbacks(watch); tick.post(watch);
@@ -96,7 +107,7 @@ public class ShareService extends Service implements LocationListener {
         every = pace();
         try {
             if (fused()) {
-                lm.requestLocationUpdates(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(every).setQuality(resting ? LocationRequest.QUALITY_LOW_POWER : LocationRequest.QUALITY_BALANCED_POWER_ACCURACY).build(), getMainExecutor(), this);
+                lm.requestLocationUpdates(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(every).setQuality(resting ? LocationRequest.QUALITY_LOW_POWER : LocationRequest.QUALITY_HIGH_ACCURACY).build(), getMainExecutor(), this);
             } else for (String p : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER}) {
                 boolean gps = !resting && has(this, Manifest.permission.ACCESS_FINE_LOCATION);
                 if (lm.getAllProviders().contains(p) && (gps || p.equals(LocationManager.NETWORK_PROVIDER))) lm.requestLocationUpdates(p, every, 0, this, Looper.getMainLooper());
@@ -113,10 +124,44 @@ public class ShareService extends Service implements LocationListener {
     private boolean cheap() { return fused() || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER); }
 
     /** 쉬기 시작: 걷거나 차를 타면 바로 깨도록 큰 움직임 센서를 걸고, 위치는 싸게 묻습니다. */
-    private void rest() { resting = true; arm(); listen(); }
+    private void rest() { resting = true; heard = SystemClock.elapsedRealtime(); arm(); listen(); alarm(); }
 
     /** 원래대로 1분마다 묻습니다. 머문 자리를 잊으므로 다시 3분을 내리 머물러야 쉽니다. */
-    private void wake() { disarm(); resting = false; spot = null; listen(); }
+    private void wake() { disarm(); resting = false; spot = null; best = null; latest = null; listen(); alarm(); }
+
+    private PendingIntent beatIntent() { return PendingIntent.getForegroundService(this, 2, new Intent(this, ShareService.class).setAction(BEAT), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT); }
+
+    /** 다음에 모두 함께 보낼 서버 시각에 깨웁니다. 정확한 알람은 배터리 제한을 푼 휴대폰에서 됩니다. 안 되면 조금 늦고, 그때는 위치가 올 때 보냅니다. */
+    private void alarm() {
+        AlarmManager am = getSystemService(AlarmManager.class);
+        long at = SystemClock.elapsedRealtime() + ServerClock.until(ServerClock.now(), resting ? ServerClock.ALL : ServerClock.MOVING);
+        try {
+            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) { am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, beatIntent()); return; }
+        } catch (SecurityException e) { Log.w("WhereUat", "정확한 알람을 쓸 수 없음", e); }
+        am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, beatIntent());
+    }
+
+    /** 모두 함께 보낼 때. 쉬는 중이면 머문 자리를 바로, 아니면 위치를 새로 잡아 보냅니다. */
+    private void beat() {
+        alarm();
+        if (awake == null) { awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "whereuat:beat"); awake.setReferenceCounted(false); }
+        awake.acquire(WAIT + 20_000); // 잡고 보내는 동안만. 끝나면 바로 놓습니다
+        watchFamily();
+        if (resting) { // 한참 확인하지 못한 자리를 지금 것처럼 보내지는 않습니다
+            if (SystemClock.elapsedRealtime() - heard <= 2 * ServerClock.ALL + CHECK) deliver(pin());
+            rested();
+            return;
+        }
+        waiting = true;
+        tick.removeCallbacks(late); tick.postDelayed(late, WAIT);
+        try {
+            if (fused()) lm.getCurrentLocation(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(CHECK).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).setDurationMillis(WAIT).build(), null, getMainExecutor(), l -> { if (l != null && !resting && waiting) onLocationChanged(l); });
+            else listen(); // 예전 Android는 다시 청하면 곧 새로 잡습니다
+        } catch (SecurityException e) { stopSelf(); }
+    }
+
+    /** 이번 차례가 끝났습니다. 보내는 중이면 다 보낸 뒤에 휴대폰을 재웁니다. */
+    private void rested() { waiting = false; tick.removeCallbacks(late); if (!sending && awake != null && awake.isHeld()) awake.release(); }
 
     /** 큰 움직임 센서는 한 번 울리고 풀리며 권한이 필요 없습니다. 없는 휴대폰도 있고, 그러면 쉬는 동안 위치를 더 자주 묻습니다. */
     private void arm() {
@@ -133,7 +178,7 @@ public class ShareService extends Service implements LocationListener {
     /** 머문 자리를 지금 시각으로. 쉬는 동안에는 이것을 보내서, 가족이 보는 핀은 그대로 두고 시각만 새로 합니다. */
     private Location pin() {
         Location p = new Location(LocationManager.PASSIVE_PROVIDER);
-        p.setLatitude(spot.lat); p.setLongitude(spot.lon); p.setAccuracy((float) spot.acc); p.setTime(System.currentTimeMillis());
+        p.setLatitude(best.getLatitude()); p.setLongitude(best.getLongitude()); p.setAccuracy(best.getAccuracy()); p.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
         return p;
     }
 
@@ -144,28 +189,45 @@ public class ShareService extends Service implements LocationListener {
         if (resting) { // 쉬는 동안의 위치는 거칠어서(수백 m) 그대로 보내지 않습니다. 머문 자리와 맞으면 그 자리를 보내고, 아니면 움직인 것이니 깹니다
             coarse = l.getElapsedRealtimeNanos();
             if (!RestRules.here(spot, l.getLatitude(), l.getLongitude(), l.getAccuracy())) { wake(); return; }
+            heard = now;
             if (pace() != every) listen(); // 그 사이 가족 알림을 켜거나 껐으면 묻는 간격을 맞춥니다
-            send(pin(), now, IDLE - EARLY);
+            deliver(pin());
             return;
         }
         if (l.getAccuracy() > 1000) return;
         long at = l.getElapsedRealtimeNanos();
         if (at != 0 && at <= coarse) return; // 깨서 위치를 새로 청하면 Android 12부터는 방금 받은 거친 위치를 한 번 더 줍니다. 그것은 버립니다
+        if (latest != null && at != 0 && at <= latest.getElapsedRealtimeNanos()) return; // 이미 본 위치
+        RestRules.Spot was = spot;
         spot = RestRules.stay(spot, l.getLatitude(), l.getLongitude(), l.getAccuracy(), now);
+        if (spot != was || l.getAccuracy() < best.getAccuracy()) best = l;
+        latest = l;
         if (RestRules.settled(spot, now) && cheap()) rest();
-        send(l, now, IDLE);
+        if (waiting && !resting && l.getAccuracy() > GOOD) return; // 더 정확한 것을 잠깐 기다립니다. 안 오면 late가 보냅니다
+        deliver(l);
+        rested();
     }
 
-    /** 가족에게 보냅니다. 15초 안에는 다시 보내지 않고, 제자리면 마지막으로 보낸 지 idle이 지나야 보냅니다. */
-    private void send(Location l, long now, long idle) {
+    /** 더 정확히 잡아 둔 위치와 어긋나지 않는 부정확한 위치로는 핀을 옮기지 않고, 정확한 쪽을 이 위치의 시각으로 보냅니다. */
+    private Location steady(Location l) {
+        if (best == null || best == l || l.getAccuracy() <= best.getAccuracy() || l.distanceTo(best) > l.getAccuracy()) return l;
+        Location p = new Location(best);
+        p.setTime(l.getTime()); p.setElapsedRealtimeNanos(l.getElapsedRealtimeNanos());
+        return p;
+    }
+
+    /** 가족에게 보냅니다. 서버 시각으로 움직였으면 1분에 한 번, 제자리면 5분에 한 번이고, 그 경계는 모두에게 같습니다. */
+    private void deliver(Location raw) {
         if (sending) return;
-        if (sent != null && (l.getTime() <= sent.getTime() || now - sentAt < 15_000)) return;
-        if (sent != null && now - sentAt < idle && l.distanceTo(sent) < Math.max(RestRules.MOVED, l.getAccuracy())) return;
+        Location l = steady(raw);
+        long now = SystemClock.elapsedRealtime(), server = ServerClock.now();
+        if (sent != null && !ServerClock.due(server - (now - sentAt), server, l.distanceTo(sent) >= Math.max(RestRules.MOVED, l.getAccuracy()))) return;
+        long nanos = l.getElapsedRealtimeNanos(), tst = nanos == 0 ? l.getTime() : server - (now - nanos / 1_000_000); // 잡힌 때를 서버 시각으로
         sending = true;
         BatteryManager bm = getSystemService(BatteryManager.class);
         int batt = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
         String json = String.format(Locale.US, "{\"lat\":%.6f,\"lon\":%.6f,\"acc\":%d,\"tst\":%d,\"batt\":%s,\"by\":\"app\"}",
-                l.getLatitude(), l.getLongitude(), Math.round(l.getAccuracy()), l.getTime() / 1000, batt >= 0 && batt <= 100 ? "" + batt : "null");
+                l.getLatitude(), l.getLongitude(), Math.round(l.getAccuracy()), tst / 1000, batt >= 0 && batt <= 100 ? "" + batt : "null");
         String t = token(this);
         net.execute(() -> {
             int code = post(t, json);
@@ -173,6 +235,7 @@ public class ShareService extends Service implements LocationListener {
                 sending = false;
                 if (code / 100 == 2) { sent = l; sentAt = now; }
                 boolean no = code == 401 || code == 403; // 웹에서 공유를 끄면 서버가 거절합니다. 다시 켜면 그대로 이어집니다
+                if (!waiting) rested();
                 if (code > 0 && no != refused) { refused = no; getSystemService(NotificationManager.class).notify(1, note()); }
             });
         });
@@ -186,13 +249,16 @@ public class ShareService extends Service implements LocationListener {
     /** 응답 코드를 돌려줍니다. 인터넷이 끊겼으면 0이고 다음 위치 때 다시 보냅니다. */
     private static int post(String token, String json) {
         HttpURLConnection h = null;
+        long before = SystemClock.elapsedRealtime();
         try {
             h = (HttpURLConnection) new URL(db + token + ".json?x-http-method-override=PATCH&print=silent").openConnection();
             h.setConnectTimeout(15_000); h.setReadTimeout(15_000);
             h.setRequestMethod("POST"); h.setDoOutput(true);
             h.setRequestProperty("Content-Type", "application/json");
             try (OutputStream o = h.getOutputStream()) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
-            return h.getResponseCode();
+            int code = h.getResponseCode();
+            ServerClock.learn(h.getDate(), before, SystemClock.elapsedRealtime());
+            return code;
         } catch (Exception e) { return 0; } finally { if (h != null) h.disconnect(); }
     }
 
@@ -205,7 +271,7 @@ public class ShareService extends Service implements LocationListener {
                 .setContentText(refused ? "WhereUat 가족 화면에서 내 위치 공유를 켜 주세요" : "누르면 공유를 끌 수 있습니다").build();
     }
 
-    @Override public void onDestroy() { tick.removeCallbacks(watch); disarm(); if (lm != null) lm.removeUpdates(this); net.shutdown(); super.onDestroy(); }
+    @Override public void onDestroy() { tick.removeCallbacks(watch); getSystemService(AlarmManager.class).cancel(beatIntent()); sending = false; rested(); disarm(); if (lm != null) lm.removeUpdates(this); net.shutdown(); super.onDestroy(); }
     @Override public IBinder onBind(Intent i) { return null; }
     // 예전 Android는 아래 세 가지가 없으면 멈춥니다
     @Override public void onProviderEnabled(String p) { }

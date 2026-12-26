@@ -15,14 +15,15 @@ const locs = {}, subs = {}; let sel = null, okMsg = ''; // sel: 목록에서 펼
 const note = () => h('p', { className: msg === okMsg ? 'fok' : 'fwarn', role: 'status', textContent: msg });
 const invite = () => { const m = location.hash.match(/^#join-([0-9a-f]{32})-([0-9a-f]{32})$/); return m && { f: m[1], code: m[2] }; };
 
+let skew = 0; const srv = () => Date.now() + skew; // 서버 시각. 휴대폰 시계가 어긋나도 모두 같은 시각으로 셉니다
 function ago(tst) {
-  const m = Math.max(0, Math.round(Date.now() / 60000 - tst / 60));
+  const m = Math.max(0, Math.round(srv() / 60000 - tst / 60));
   return m < 1 ? '방금' : m < 60 ? m + '분 전' : m < 1440 ? Math.floor(m / 60) + '시간 전' : Math.floor(m / 1440) + '일 전';
 }
-const fresh = l => !!l && Date.now() / 1000 - l.tst < 900, state = l => !l ? '오프라인' : fresh(l) ? '온라인' : ago(l.tst); // 15분 안에 위치가 왔으면 온라인
+const fresh = l => !!l && srv() / 1000 - l.tst < 900, state = l => !l ? '오프라인' : fresh(l) ? '온라인' : ago(l.tst); // 15분 안에 위치가 왔으면 온라인
 function eta(l) { // 경로를 골랐고, 그 경로 위에 있을 때만 도착 예상 시각을 냅니다. 아니면 비워 둡니다.
   try {
-    if (!LIVE || !S.open || S.mode !== 'go' || Date.now() / 1000 - l.tst > 1200) return '';
+    if (!LIVE || !S.open || S.mode !== 'go' || srv() / 1000 - l.tst > 1200) return '';
     const s = locate(LIVE.rk, l.lat, l.lon);
     if (s.d > .4) return '';
     const legs = R[LIVE.rk].legs, keep = legs.map(L => L.tt), e = plan(LIVE.rk, s, TT.now()); legs.forEach((L, i) => { L.tt = keep[i]; }); // 내 경로 계산에 쓰던 시간표는 그대로 둡니다
@@ -36,7 +37,7 @@ const list = () => Object.entries(fam?.members || {}).sort().map(([u, m], i) => 
 const famState = () => !ready ? '불러오는 중입니다.' : !user ? '로그인하면 가족이 보입니다.' : !fid ? '가족 그룹을 만들거나 초대 링크로 들어오세요.' : '가족을 불러오는 중입니다.';
 const label = m => m.name + (m.u === user?.uid && m.name !== '나' ? ' (나)' : '');
 let etas = ''; window.familyEta = () => { const k = list().map(m => m.loc ? eta(m.loc) : '').join(); if (k !== etas) { etas = k; draw(); } }; // 경로를 고르거나 나가면 도착 예상을 바로 고칩니다
-window.familySync = () => window.kk?.family?.(list().map(m => ({ id: m.u, batt: m.loc?.batt >= 0 ? Math.min(100, Math.round(m.loc.batt)) : null, eta: m.loc ? eta(m.loc) : '', name: label(m), me: m.u === user?.uid, color: m.color, p: m.loc ? [m.loc.lat, m.loc.lon] : null, ago: m.loc ? ago(m.loc.tst) : '', st: state(m.loc), on: fresh(m.loc), old: m.loc && Date.now() / 1000 - m.loc.tst > 3600 })), famState());
+window.familySync = () => window.kk?.family?.(list().map(m => ({ id: m.u, batt: m.loc?.batt >= 0 ? Math.min(100, Math.round(m.loc.batt)) : null, eta: m.loc ? eta(m.loc) : '', name: label(m), me: m.u === user?.uid, color: m.color, p: m.loc ? [m.loc.lat, m.loc.lon] : null, ago: m.loc ? ago(m.loc.tst) : '', st: state(m.loc), on: fresh(m.loc), old: m.loc && srv() / 1000 - m.loc.tst > 3600 })), famState());
 
 const mine = () => fam?.members?.[user?.uid]?.token;
 
@@ -65,11 +66,11 @@ const saveLook = () => keep('famLook', JSON.stringify(look)), saveAlerts = () =>
 const here = () => !!mine() && kept('famShare') === mine();
 let last = { at: 0, tst: 0, p: null }, power = null;
 navigator.getBattery?.().then(b => { power = b; }).catch(() => {});
-function push() { // 움직이면 15초, 멈춰 있으면 1분 간격으로 보냅니다
+function push() { // 서버 시각으로 1분에 한 번. 앱과 같은 경계에 보내 가족의 위치가 함께 새로워집니다
   const now = Date.now();
   if (!here() || sharing !== true || !gps || gps.acc > 1000 || now - gps.at > 120000) return;
-  const tst = Math.round(gps.at / 1000), p = [gps.lat, gps.lon], gap = now - last.at;
-  if (tst <= last.tst || gap < 15000 || gap < 60000 && last.p && km(p, last.p) < .03) return;
+  const tst = Math.round((gps.at + skew) / 1000), p = [gps.lat, gps.lon], min = t => Math.floor((t + skew) / 60000);
+  if (tst <= last.tst || min(now) <= min(last.at)) return;
   last = { at: now, tst, p };
   D.update(D.ref(db, 'dev/' + mine()), { lat: p[0], lon: p[1], acc: Math.round(gps.acc), tst, batt: power ? Math.round(power.level * 100) : null, by: DEV })
     .catch(e => { console.warn(e); last.at = 0; });
@@ -314,6 +315,7 @@ draw();
 if (cfg) try {
   const [app, a, d] = await Promise.all(['app', 'auth', 'database'].map(x => import(`${CDN}firebase-${x}.js`)));
   A = a; D = d; const inst = app.initializeApp(cfg); auth = A.getAuth(inst); db = D.getDatabase(inst); auth.languageCode = 'ko';
+  D.onValue(D.ref(db, '.info/serverTimeOffset'), s => { skew = s.val() || 0; push(); draw(); });
   A.onAuthStateChanged(auth, async u => {
     user = u; msg = ''; sharing = null; known = false; openFam(null);
     if (u) try { openFam((await D.get(D.ref(db, 'users/' + u.uid))).val()); known = true; } catch (e) { console.error(e); msg = '가족 정보를 읽지 못했습니다.'; }
@@ -329,5 +331,11 @@ if (cfg) try {
   });
   setInterval(() => { if (APP && document.hidden) return; watchTokens(); if (here() && gps && !document.hidden && Date.now() - gps.at > 50000) navigator.geolocation.getCurrentPosition(p => onFix(p.coords), () => {}, { maximumAge: 0, timeout: 20000 }); // 멈춰 있으면 새 위치가 오지 않으므로 다시 묻습니다
     if (!$f.contains(document.activeElement)) draw(); }, 30000);
+  const beat = () => { setTimeout(beat, 60000 - srv() % 60000 + 1000); // 서버 시각의 매분: 이 화면이 보내는 중이면 위치를 새로 잡아 보냅니다
+    if (here() && gps) navigator.geolocation.getCurrentPosition(p => onFix(p.coords), push, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }); };
+  setTimeout(beat, 60000 - srv() % 60000 + 1000);
+  const $beat = document.getElementById('beat'), count = () => { // 지도 왼쪽 위: 모두 함께 갱신되는 다음 5분 경계까지 남은 분:초
+    if (document.hidden) return; $beat.hidden = !fam; const s = Math.ceil((300000 - srv() % 300000) / 1000); $beat.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  count(); setInterval(count, 1000);
   addEventListener('hashchange', draw);
 } catch (e) { console.error(e); msg = 'Firebase에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'; draw(); }
