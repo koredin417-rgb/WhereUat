@@ -26,7 +26,7 @@ function render() {
   if (x && S.route) remember(rk, x.st, x.exp); else mem = null;
   LIVE = x ? { rk, st: x.st, exp: x.exp, t0: x.t, done: x.st.leg >= R[rk].legs.length } : null;
   $('list').hidden = open; $('detail').hidden = !open; $('app').dataset.open = open ? 'on' : 'off'; $('grab').setAttribute('aria-label', open ? '경로 접기' : '경로 자세히 보기');
-  keepFocus(() => { if (open) VIEW.detail(rk, x.st, x.exp, x.t); else VIEW.list(res, fast, by, { busy, err }); });
+  keepFocus(() => { if (open) VIEW.detail(rk, x.st, x.exp, x.t); else VIEW.list(res, fast, by, { busy, err }); }); $('again').classList.toggle('busy', busy); if (!open && !busy) MO.rise($('list'));
   VIEW.geo(x?.st, gpsMsg, gpsOff); drawAsk(); if (!open) keepCard(rk); window.kk?.sync(); window.familyEta?.();
 }
 
@@ -59,7 +59,7 @@ async function find(force) {
   const asked = trip; busy = true; render();
   try { await ROUTES.find(START.p, END.p); } catch (e) { console.warn(e); err = e.message; }
   busy = false; if (asked !== trip) return find();
-  build(); render(); window.kk?.fit(); setTimeout(poll, 1500);
+  build(); render(); if (Object.keys(R).length) MO.rise($('list'), true); window.kk?.fit(); setTimeout(poll, 1500);
 }
 const here = () => ({ n: '현재 위치', a: '', p: [gps.lat, gps.lon] });
 function setTrip(a, b) {
@@ -72,8 +72,8 @@ function setTrip(a, b) {
 
 // ---------- 가족 위치가 먼저, 경로는 경로 탭에서 갈 곳을 골랐을 때만
 function routeMode(on) {
-  S.on = on; $('app').dataset.route = on ? 'on' : 'off';
-  if (on) { showSpot(null); window.tab?.('route'); } else { Object.assign(S, { route: null, open: false }); window.tab?.('map'); }
+  const begin = on && !S.on; S.on = on; $('app').dataset.route = on ? 'on' : 'off';
+  if (on) { showSpot(null); window.tab?.('route'); if (begin && PHONE.matches) MO.drop($('top'), -60, 280); } else { Object.assign(S, { route: null, open: false }); window.tab?.('map'); }
 }
 function goTo(x) { setTrip(gps ? here() : trip.start, x); } // 지금 있는 곳에서 그곳까지. 위치를 모르면 지난번 출발지에서
 function routeClose() { routeMode(false); build(); mem = null; render(); window.kk?.home(); }
@@ -105,7 +105,9 @@ function keepCard(rk) { // 다시 그려도(순서가 바뀌어도) 보고 있�
 }
 
 // 휴대폰에서는 카드 위 손잡이를 끌어올리면 고른 경로가 단계별로 펼쳐지고, 끌어내리면 다시 접힙니다. 누르기만 해도 됩니다
-function sheetOpen(on) {
+const resize = (change, from) => PHONE.matches ? MO.size($('sheet'), change, from) : change(); // 카드가 새 크기로 부드럽게 붙습니다
+const sheetOpen = on => resize(() => sheetTo(on));
+function sheetTo(on) {
   if (!LIVE || on === S.open) return;
   if (on) { S.route = LIVE.rk; S.open = true; } else S.open = false;
   render(); window.kk?.fit(); $('panel').scrollTop = 0; if (on) poll();
@@ -113,8 +115,8 @@ function sheetOpen(on) {
 {
   const g = $('grab'), sh = $('sheet'); let from = null, moved = false, tall = 0;
   const end = e => {
-    if (!from) return; const d = from.y - e.clientY; from = null; cancelAnimationFrame(tall); tall = 0; sh.removeAttribute('style');
-    if (moved && Math.abs(d) >= 40) sheetOpen(d > 0);
+    if (!from) return; const d = from.y - e.clientY; from = null; cancelAnimationFrame(tall); tall = 0;
+    resize(() => { sh.removeAttribute('style'); if (moved && Math.abs(d) >= 40) sheetTo(d > 0); }, sh.offsetHeight);
   };
   g.onpointerdown = e => { const h = sh.offsetHeight; from = { y: e.clientY, at: e.clientY, h, min: Math.min(h, 150), max: $('stage').clientHeight * .6 }; moved = false; g.setPointerCapture?.(e.pointerId); };
   g.onpointermove = e => {
@@ -141,11 +143,11 @@ function setAt(v, tom, mode = 'go') { // 출발·도착 시각이나 막차를 �
 }
 
 // ---------- 누르기
-$('swap').onclick = () => { const b = $('swap'); b.classList.remove('turn'); void b.offsetWidth; b.classList.add('turn'); setTrip(trip.end, trip.start); };
+$('swap').onclick = () => { setTrip(trip.end, trip.start); for (const i of ['tS', 'tE']) MO.fade($(i), 260); };
 $('again').onclick = () => find(true);
 const ACT = {
   tom: () => setAt(S.at, true, S.mode),
-  back: () => { S.open = false; render(); window.kk?.fit(); },
+  back: () => resize(() => { S.open = false; render(); window.kk?.fit(); }),
   find: () => find(true),
   gps: () => startGps(true),
   ride: () => LIVE && window.rideSheet?.(R[LIVE.rk]), // family.js. 탑승 알림을 받을 수 있는 앱에서만 있습니다
@@ -153,7 +155,7 @@ const ACT = {
 };
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.r) { S.route = b.dataset.r; S.open = true; render(); window.kk?.fit(); window.tab?.('route'); $('panel').scrollTop = 0; poll(); }
+  if (b.dataset.r) resize(() => { S.route = b.dataset.r; S.open = true; render(); window.kk?.fit(); window.tab?.('route'); $('panel').scrollTop = 0; poll(); });
   else if (b.dataset.n) { S.man = { leg: +b.dataset.n, f: 0 }; render(); }
   else ACT[b.dataset.act]?.();
 });

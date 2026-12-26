@@ -37,7 +37,7 @@ $('now').onclick = () => { time.close(); setAt(''); };
 $('tclose').onclick = () => time.close(); closeOutside(time);
 
 // ---------- 장소 검색
-const RK = 'recent-v1', find = $('find'), box = $('pq'), out = $('pr'), say = t => { $('pm').textContent = t; };
+const RK = 'recent-v1', find = $('find'), box = $('pq'), out = $('pr'), say = t => { $('pm').textContent = t; }, oops = t => { say(t); MO.shake($('pm')); }; // oops: 안 된 까닭은 한 번 흔들어 알립니다
 const recent = () => { const l = load(RK, []); return Array.isArray(l) ? l.map(okP).filter(Boolean) : []; }; window.recentPlaces = recent;
 let which = 'start', typing = 0, seq = 0, done = null; // which: 고르는 쪽(start, end), 지도에서 볼 장소(place), 고른 곳을 돌려받기만 할 때(pin). done: pin일 때 고른 곳을 받을 함수. seq: 늦게 온 옛 검색 결과를 버리는 번호
 const icon = d => { const i = make('i'); i.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${d}</svg>`; return i; };
@@ -64,9 +64,9 @@ function row(x, i, sign, q) { // 장소 한 줄. q가 있으면 번호, 거리, 
 }
 function group(title, places, { clear, sign = PIN, q = '' } = {}) {
   if (!places.length) return;
-  const h = make('h3', q && 'sr', title);
-  if (clear) { const b = make('button'); b.innerHTML = ic('trash'); b.setAttribute('aria-label', '최근 검색 모두 지우기'); b.title = '최근 검색 모두 지우기'; b.onclick = () => { store(RK, []); suggest(); }; h.append(b); }
-  out.append(h, ...places.map((x, i) => row(x, i, sign, q)));
+  const h = make('h3', q && 'sr', title), l = places.map((x, i) => row(x, i, sign, q));
+  if (clear) { const b = make('button'); b.innerHTML = ic('trash'); b.setAttribute('aria-label', '최근 검색 모두 지우기'); b.title = '최근 검색 모두 지우기'; b.onclick = () => { store(RK, []); b.disabled = true; let left = l.length; for (const x of l) MO.fold(x, () => { if (!--left && l[0].isConnected) suggest(); }); }; h.append(b); }
+  out.append(h, ...l);
 }
 function point(i, scroll) { // 목록과 작은 지도에서 같은 장소를 짚습니다
   for (const b of out.querySelectorAll('[data-i]')) { const on = +b.dataset.i === i; b.classList.toggle('on', on); if (on && scroll) b.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
@@ -88,19 +88,19 @@ function suggest() { // 검색어가 없을 때: 저장된 장소와 최근 검�
 function search() {
   const q = box.value.trim(), my = ++seq; if (!q) return suggest();
   $('pclear').hidden = false;
-  if (!window.kk?.search) { out.replaceChildren(); return say('지금은 장소 검색을 쓸 수 없습니다. 지도에서 선택해 주세요.'); }
+  if (!window.kk?.search) { out.replaceChildren(); return oops('지금은 장소 검색을 쓸 수 없습니다. 지도에서 선택해 주세요.'); }
   kk.search(q, (r, bad) => {
     if (my !== seq || !find.open) return;
-    out.replaceChildren(); say(r.length ? '' : bad ? '검색하지 못했습니다. 잠시 뒤 다시 시도해 주세요.' : '결과가 없습니다. 다른 이름이나 도로명 주소로 찾아보세요.');
+    out.replaceChildren(); (r.length ? say : oops)(r.length ? '' : bad ? '검색하지 못했습니다. 잠시 뒤 다시 시도해 주세요.' : '결과가 없습니다. 다른 이름이나 도로명 주소로 찾아보세요.');
     words(q, r); group('검색 결과', r, { q }); find.scrollTop = 0; kk.results(r, i => point(i, true), onMap); if (r.length) point(0);
   });
 }
 function useHere() { // 현재 위치를 출발지나 도착지로
   const w = which, my = ++seq, use = p => { if (my !== seq || !find.open) return; find.close(); setPlace(w, { n: '현재 위치', a: '', p }); }; // 기다리는 동안 창을 닫거나 다른 곳을 찾으면 그만둡니다
   if (gps && Date.now() - gps.at < 6e4) return use([gps.lat, gps.lon]);
-  if (!navigator.geolocation) return say('이 기기는 위치 기능이 없습니다.');
+  if (!navigator.geolocation) return oops('이 기기는 위치 기능이 없습니다.');
   say('위치를 확인하는 중입니다.');
-  whereAmI(c => use([c.latitude, c.longitude]), e => { if (my === seq) say(noGps(e)); }); // 실내에서는 대략 위치로, 안 되면 까닭에 맞는 말을 (app.js)
+  whereAmI(c => use([c.latitude, c.longitude]), e => { if (my === seq) oops(noGps(e)); }); // 실내에서는 대략 위치로, 안 되면 까닭에 맞는 말을 (app.js)
 }
 const narrow = matchMedia('(max-width:639px),(max-width:899px) and (min-height:561px)'); let onMap = false; // onMap: 지도를 가리지 않고 위쪽에만 뜨는 검색창. 장소 검색, 그리고 휴대폰에서 출발·도착을 고를 때
 window.askPlace = (w, cb) => { // 출발지(start)나 도착지(end)를 고르는 창, 지도 위에서 장소(place)를 찾는 검색창, 또는 고른 곳을 cb로 돌려주는 창(pin)을 엽니다
@@ -121,7 +121,7 @@ $('pclear').onclick = () => { clearTimeout(typing); seq++; box.value = ''; sugge
 $('pclose').onclick = () => find.close(); closeOutside(find);
 $('pgps').onclick = useHere;
 $('pmap').onclick = () => {
-  if (!window.kk) return say('지도를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.');
+  if (!window.kk) return oops('지도를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.');
   const w = which, f = done; find.close(); kk.pick(`지도에서 ${w === 'start' ? '출발지를' : w === 'end' ? '도착지를' : '장소를'} 누르세요`, q => { if (w === 'pin') done = f; setPlace(w, q); });
 };
 })();

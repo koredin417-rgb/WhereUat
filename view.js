@@ -17,10 +17,17 @@ const when = (t, base) => { const d = t - base; return live() && d < 60 ? (d < 1
 const how = s => s === 'live' ? `<span class="how live">${ic('wave', 14)}실시간</span>` : s === 'plan' ? `<span class="how ico" role="img" aria-label="시간표" title="시간표">${ic('cal', 15)}</span>` : s === 'near' ? '<span class="how est">시간표로 추정</span>' : '<span class="how est">어림</span>';
 
 // 배터리 5칸: 네 칸부터 초록, 두세 칸은 노랑, 한 칸은 빨강
-function battery(v) {
-  const n = Math.min(5, Math.max(1, Math.ceil(v / 20))), e = document.createElement('span');
-  e.className = 'bat ' + (n > 3 ? 'hi' : n > 1 ? 'mid' : 'low'); e.innerHTML = `<svg viewBox="0 0 32 15" width="32" height="15" aria-hidden="true"><rect x=".5" y=".5" width="28" height="14" rx="4" fill="none" stroke="#7d8896"/><path d="M30 5c1.200.3 2 1.200 2 2.500s-.8 2.200-2 2.500z" fill="#7d8896"/>${[0, 1, 2, 3, 4].map(i => `<rect x="${2.5 + i * 5}" y="2.500" width="4" height="10" rx="${i % 4 ? .8 : 1.600}" ${i < n ? 'fill="currentColor"' : 'fill="#7d8896" fill-opacity=".26"'}/>`).join('')}</svg>`; e.setAttribute('role', 'img'); e.setAttribute('aria-label', `배터리 ${Math.round(v)}%`); e.title = `배터리 ${Math.round(v)}%`;
-  const w = document.createElement('span'), t = document.createElement('span'); w.className = 'btt'; t.textContent = Math.round(v) + '%'; t.setAttribute('aria-hidden', 'true'); w.append(e, t); return w;
+const cells = (a, b, f) => { let s = ''; for (let i = a; i < b; i++) s += `<rect x="${2.5 + i * 5}" y="2.500" width="4" height="10" rx="${i % 4 ? .8 : 1.600}" ${f}/>`; return s; }, batWas = new Map();
+function battery(v, key) { // key: 누구의 것인지. 앞서 그린 값과 칸 수가 다르면 그 칸들이 줄거나 늘어납니다
+  const n = Math.min(5, Math.max(1, Math.ceil(v / 20))), was = batWas.get(key),  e = document.createElement('span');
+  e.className = 'bat ' + (n > 3 ? 'hi' : n > 1 ? 'mid' : 'low'); e.innerHTML = `<svg viewBox="0 0 32 15" width="32" height="15" aria-hidden="true"><rect x=".5" y=".5" width="28" height="14" rx="4" fill="none" stroke="#7d8896"/><path d="M30 5c1.200.3 2 1.200 2 2.500s-.8 2.200-2 2.500z" fill="#7d8896"/>${cells(0, n, 'fill="currentColor"')}${cells(n, 5, 'fill="#7d8896" fill-opacity=".26"')}</svg>`; e.setAttribute('role', 'img'); e.setAttribute('aria-label', `배터리 ${Math.round(v)}%`); e.title = `배터리 ${Math.round(v)}%`;
+  const w = document.createElement('span'), t = document.createElement('span'); w.className = 'btt'; t.textContent = Math.round(v) + '%'; t.setAttribute('aria-hidden', 'true'); w.append(e, t);
+  if (key) batWas.set(key, n); if (key && was && was !== n && !MO.calm.matches) queueMicrotask(() => { // 화면에 붙은 뒤에
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'), less = was > n, tone = k => k > 3 ? 'var(--accent)' : k > 1 ? 'var(--take)' : 'var(--warn)'; g.innerHTML = cells(Math.min(n, was), Math.max(n, was), 'fill="currentColor"');
+    if (!less) e.firstChild.querySelectorAll('rect').forEach((r, i) => { if (i > was && i <= n) MO.play(r, [{ opacity: 0 }, { opacity: 0 }], 520); }); // 새 칸은 다 자란 뒤에 보입니다
+    e.firstChild.append(g); MO.play(e, [{ color: tone(was), offset: 0 }], 520); const a = MO.play(g, [{ transform: `scaleX(${+less})` }, { transform: `scaleX(${+!less})` }], 520); if (a) a.onfinish = () => g.remove(); else g.remove();
+  });
+  return w;
 }
 function dotOr(st) { // 온라인은 채운 점, 오프라인은 빈 점, 나머지는 마지막 시간을 글로
   const e = document.createElement('small'); if (st !== '온라인' && st !== '오프라인') { e.textContent = st; return e; }
@@ -30,10 +37,11 @@ function dotOr(st) { // 온라인은 채운 점, 오프라인은 빈 점, 나머
 const VIEW = (() => {
 const LOADING = '<div class="strip load" aria-hidden="true"></div>', CALC = '<span class="calc">계산 중</span>';
 const BACK = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const seen = new WeakMap();
+const seen = new WeakMap(), times = {}; let lastErr = ''; // times: 앞서 보여 준 도착 시각. 바뀌면 바뀐 숫자만 굴러갑니다
 function put(e, html) { // 내용이 그대로면 다시 그리지 않습니다. 누르는 중인 버튼과 키보드 위치가 지켜집니다
   if (seen.get(e) === html) return false; seen.set(e, html); e.innerHTML = html; return true;
 }
+function tick(e) { for (const x of e.querySelectorAll('[data-roll]')) { const k = x.dataset.roll, t = x.textContent; if (times[k] && times[k] !== t) MO.rollFrom(x, times[k]); times[k] = t; } }
 const stopName = L => { const n = L.s.from.replace(/\(.*?\)/g, ''); return L.sub && !/역$/.test(L.s.from) ? n + '역' : n; };
 
 function strip(rk, exp) { // 노선도처럼 얇은 선. 위에는 무엇인지(노선 번호, 걷기, 대기), 아래에는 몇 분인지 적습니다. 길이는 시간에 비례하되 번호가 들어갈 만큼은 둡니다
@@ -59,18 +67,19 @@ const only = (act, icon, name) => `<button class="btn ico" data-${act === +act ?
 const errorBox = err => `<div class="msg${err ? ' err' : ''}"><p>${esc(err || '출발지와 도착지를 고르면 경로가 나옵니다.')}</p>${only('find', 'refresh', '다시 찾기')}</div>`;
 function list(res, fast, by, { busy, err }) {
   const box = $('list'), ks = Object.keys(R);
-  if (busy) return put(box, '<div class="msg busy" role="status"><p>경로를 찾는 중입니다.</p></div>');
+  if (busy) { for (const k in times) delete times[k]; return put(box, `<div class="msg busy" role="status"><p>경로를 찾는 중입니다.</p>${LOADING}</div>`); }
+  if (err !== lastErr) { lastErr = err; if (err) queueMicrotask(() => MO.shake(box.querySelector('.err'))); }
   if (!ks.length) return put(box, errorBox(err));
   const go = S.mode === 'go', calc = ks.some(k => res[k].exp.wait < Infinity); if (!calc) ks.sort(order(res));
   const gone = k => !go && !calc && res[k].t < TT.now() - 1, best = k => !calc && k === fast && ks.length > 1;
   const late = ks.every(gone) ? `<div class="msg err"><p>${S.mode === 'arr' ? `지금 나서도 ${fmt(by)}까지 도착할 수 없습니다.` : '오늘 막차가 모두 지났습니다.'}</p>${only('tom', 'cal', '내일로 보기')}</div>` : '';
-  return put(box, (err ? errorBox(err) : '') + late + ks.map(k => card(k, res[k], by, gone(k), best(k))).join(''));
+  if (put(box, (err ? errorBox(err) : '') + late + ks.map(k => card(k, res[k], by, gone(k), best(k))).join(''))) tick(box);
 }
 function card(k, { t, exp }, by, gone, best) {
   const go = S.mode === 'go', r = R[k], w = exp.wait < Infinity, rides = exp.segs.filter(o => isRide(r.legs[o.i])), hold = o => o.riding ? 0 : o.dep - o.start;
   const lv = w ? null : leave(k, exp), out = lv ?? t, changes = r.legs.filter(isRide).length - 1;
   const idle = w ? 0 : sum(rides.map(hold)) - (lv == null ? 0 : lv - exp.segs[0].start), foot = sum(exp.segs.filter(o => !isRide(r.legs[o.i])).map(o => o.end - o.start)), longest = Math.max(0, ...rides.slice(1).map(hold));
-  const title = w ? '<strong class="calc">계산 중</strong>' : !exp.segs.length ? '<strong>도착했습니다</strong>' : go ? `<strong>${exp.arr >= 1440 ? '내일 ' : ''}<em>${fmt(exp.arr)}</em> 도착</strong>` : `<strong><em>${fmt(t)}</em> 출발</strong>`; // 가장 궁금한 것은 몇 시에 닿는지
+  const title = w ? '<strong class="calc">계산 중</strong>' : !exp.segs.length ? '<strong>도착했습니다</strong>' : go ? `<strong>${exp.arr >= 1440 ? '내일 ' : ''}<em data-roll="${k}">${fmt(exp.arr)}</em> 도착</strong>` : `<strong><em data-roll="${k}">${fmt(t)}</em> 출발</strong>`; // 가장 궁금한 것은 몇 시에 닿는지
   const flag = gone ? '<span class="fast gone">지난 시각</span>' : best ? `<span class="fast">${go ? ic('bolt', 14) + '가장 빠름' : S.mode === 'arr' ? '가장 여유 있음' : '가장 늦은 막차'}</span>` : '';
   const times = go ? `${w || !exp.segs.length ? '' : `<b>${dur(exp.arr - out)}</b> 걸림 · `}${fmt(out)} 출발` : w ? (S.mode === 'arr' ? `${fmt(by)}까지 도착` : '막차 시각을 찾는 중입니다') : `<b>${fmt(exp.arr)} 도착</b>, ${dur(exp.arr - t)}`;
   const ride = o => {
@@ -128,23 +137,23 @@ function timeline(rk, st, exp, t, opened) {
 }
 function headline(rk, exp, t, done) { // 맨 위 큰 시각과 그 설명
   if (exp.wait < Infinity) return ['계산 중', '시간표를 불러와 계산하고 있습니다'];
-  const end = esc(END.n), took = dur(exp.arr - t), lv = leave(rk, exp);
+  const end = esc(END.n), took = dur(exp.arr - t), lv = leave(rk, exp), big = v => `<span data-roll="d${rk}">${fmt(v)}</span>`;
   if (done) return ['도착', end + '에 도착했습니다'];
-  if (S.mode !== 'go') return [fmt(t) + ' <small>출발</small>', `${end} ${fmt(exp.arr)} 도착, ${took} 걸립니다`];
-  return [fmt(exp.arr), lv == null ? `${end} 도착까지 ${took}` : `${end} 도착, ${fmt(lv)}에 출발하세요`];
+  if (S.mode !== 'go') return [big(t) + ' <small>출발</small>', `${end} ${fmt(exp.arr)} 도착, ${took} 걸립니다`];
+  return [big(exp.arr), lv == null ? `${end} 도착까지 ${took}` : `${end} 도착, ${fmt(lv)}에 출발하세요`];
 }
 function detail(rk, st, exp, t) {
   const r = R[rk], D = $('detail'), done = st.leg >= r.legs.length, w = exp.wait < Infinity, cur = r.legs[st.leg], opened = [...D.querySelectorAll('details[open]')].map(d => d.dataset.i), [title, sub] = headline(rk, exp, t, done);
   const now = exp.segs[0]?.riding ? `<div class="nextcar"><div class="h">${badge(cur, cur.names[0])}<h2>타고 가는 중</h2></div><div class="b"><p class="go">${esc(r.nodes[st.leg + 1].n)}에서 내리세요. ${dur(exp.segs[0].end - t)} 남았습니다.</p>${st.est ? '<p>위치 신호가 없어 열차 속도로 추정하고 있습니다.</p>' : ''}</div></div>` : '';
   const acts = (!gps && S.man.leg ? only(0, 'undo', '처음부터 다시') : '') + (V?.url ? `<a class="btn" href="${esc(V.url)}" target="_blank" rel="noopener">${ic('ext')}<span>카카오맵에서 보기</span></a>` : '') + (window.rideSheet && r.legs.some(isRide) ? `<button class="btn" data-act="ride">${ic('bell')}<span>탑승 알림</span></button>` : '');
-  return put(D, `<button class="back" data-act="back">${BACK}경로 목록</button><div class="sum"><div><strong${w ? ' class="calc"' : ''}>${title}</strong><p>${sub}</p></div></div>${w ? LOADING : strip(rk, exp)}${now}<ol id="tl">${timeline(rk, st, exp, t, opened)}</ol><div class="acts">${acts}</div>`);
+  if (put(D, `<button class="back" data-act="back">${BACK}경로 목록</button><div class="sum"><div><strong${w ? ' class="calc"' : ''}>${title}</strong><p>${sub}</p></div></div>${w ? LOADING : strip(rk, exp)}${now}<ol id="tl">${timeline(rk, st, exp, t, opened)}</ol><div class="acts">${acts}</div>`)) tick(D);
 }
 
 // ---------- 위치 안내와 위쪽 시각 버튼
 function geo(st, msg, off) {
   const line = (icon, text, act, label) => `${ic(icon, 20)}<span>${text}</span><button data-act="${act}">${label}</button>`;
   if (!live()) return put($('geo'), '');
-  if (!gps) return put($('geo'), msg ? line('off', esc(msg), 'gps', off ? '켜기' : '다시 시도') : '');
+  if (!gps) { if (put($('geo'), msg ? line('off', esc(msg), 'gps', off ? '켜기' : '다시 시도') : '') && msg) MO.shake($('geo')); return; }
   return put($('geo'), st?.off ? line('pin', `지금 위치가 이 경로에서 ${st.off < 10 ? st.off.toFixed(1) : Math.round(st.off)}km 떨어져 있어 출발지에서 계산했어요`, 'fromhere', '현재 위치에서 출발') : '');
 }
 function top(by) {

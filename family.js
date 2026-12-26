@@ -4,14 +4,14 @@ const $f = document.getElementById('fam'), cfg = window.APP_CONFIG?.firebase;
 const COLORS = ['#1a5fc4', '#2a9148', '#e0700f', '#8a3f9c', '#00838f', '#c2185b', '#6d4c41', '#455a64'];
 const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
-const btn = (t, fn) => h('button', { textContent: t, onclick: async () => { try { msg = ''; await fn(); } catch (e) { console.error(e); msg = '처리하지 못했습니다: ' + (e.code || e.message); } draw(); } });
+const btn = (t, fn) => h('button', { textContent: t, onclick: async () => { try { msg = shook = ''; await fn(); } catch (e) { console.error(e); msg = '처리하지 못했습니다: ' + (e.code || e.message); } draw(); } });
 
 const icb = (b, n, t, only) => { b.innerHTML = ic(n); if (only) { b.classList.add('ico'); b.setAttribute('aria-label', t); b.title = t; } else b.append(h('span', { textContent: t })); return b; }; // 아이콘만, 또는 아이콘과 글
 const pri = b => { b.classList.add('pri'); return b; };
 const GMARK = '<span class="gm"><svg viewBox="0 0 48 48" width="16" height="16" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span>'; // 로그인 버튼의 Google 표시 (흰 바탕 위에)
 const APP = window.WhereUatApp; // Android 앱 안에서 열렸을 때만 있습니다. 로그인과 화면이 꺼진 동안의 위치 전송을 앱이 맡습니다
 let A, D, auth, db, user = null, fid = null, fam = null, msg = '', ready = false, stopFam = null, setup = false, sharing = null, busy = false, known = false; // sharing: 내 위치를 지금 가족에게 보여 주는지. known: 어느 가족인지 서버에서 읽었는지
-const locs = {}, subs = {}; let sel = null, okMsg = ''; // sel: 목록에서 펼친 구성원
+const locs = {}, subs = {}; let sel = null, okMsg = '', shook = '', did = ''; // sel: 목록에서 펼친 구성원. shook: 이미 흔들어 알린 글. did: 방금 끝낸 일(copy, name)의 버튼에 잠깐 체크를 보여 줍니다
 const note = () => h('p', { className: msg === okMsg ? 'fok' : 'fwarn', role: 'status', textContent: msg });
 const invite = () => { const m = location.hash.match(/^#join-([0-9a-f]{32})-([0-9a-f]{32})$/); return m && { f: m[1], code: m[2] }; };
 
@@ -173,11 +173,11 @@ function lookSheet(m) { // 내 화면에서만 그 사람의 이름과 색을 �
     pin.firstChild.textContent = pill.lastChild.textContent = label({ ...m, name: box.value.trim() || m.real });
     for (const e of [pin, pill]) e.style.setProperty('--c', c); sw.forEach((b, i) => b.setAttribute('aria-checked', COLORS[i] === c));
   };
-  const save = v => { if (v && (v.n || v.c)) look[m.u] = v; else delete look[m.u]; saveLook(); pop.close(); draw(); };
+  const save = (v, b) => { if (v && (v.n || v.c)) look[m.u] = v; else delete look[m.u]; saveLook(); draw(); if (b) MO.saved(b, () => pop.close()); else pop.close(); };
   const hues = h('div', { className: 'swatch' }, ...sw); hues.setAttribute('role', 'radiogroup'); hues.setAttribute('aria-label', '색');
   box.oninput = paint; paint();
   sheet(self ? '내 색' : `${m.real} · 별명과 색`, '내 화면에서만 이렇게 보입니다', self ? null : box, hues, h('div', { className: 'pvw' }, pin, pill),
-    two(icb(plain('', () => save(null)), 'undo', '원래대로', true), icb(pri(plain('', () => { const n = self ? '' : box.value.trim().slice(0, 20); save({ ...(n && n !== m.real ? { n } : {}), ...(c !== m.base ? { c } : {}) }); })), 'check', '저장', true)));
+    two(icb(plain('', () => save(null)), 'undo', '원래대로', true), icb(pri(plain('', e => { const n = self ? '' : box.value.trim().slice(0, 20); save({ ...(n && n !== m.real ? { n } : {}), ...(c !== m.base ? { c } : {}) }, e.currentTarget); })), 'check', '저장', true)));
 }
 function handSheet(m) {
   sheet(`${m.name}에게 그룹장을 넘길까요?`, `넘기면 가족 내보내기는 ${m.name}만 할 수 있습니다. 나는 그룹에 그대로 남습니다.`, two(icb(plain('', () => pop.close()), 'x', '취소'), icb(pri(plain('', async () => {
@@ -193,7 +193,7 @@ function alertSheet(m) {
     return sheet(`${m.name} 알림`, h('p', { className: 'q' }, APP ? '앱을 새 버전으로 올리면 여기서 알림을 고를 수 있습니다.' : '알림은 Android 앱에서 받습니다. 앱을 설치하고 같은 계정으로 로그인하면 여기서 알림을 고를 수 있습니다. ', !APP && apk ? h('a', { href: apk, textContent: '앱 받기' }) : null), two(plain('닫기', () => pop.close()))); }
   const a = alerts.who[m.u] ||= {}; for (const k of ['arrive', 'leave']) if (!Array.isArray(a[k])) a[k] = [];
   const again = () => { saveAlerts(); tellAlerts(); alertSheet(m); };
-  const sw = (t, on, flip) => { const b = h('button', { type: 'button', className: 'sw', onclick: () => { flip(); again(); } }, h('span', {}, h('b', { textContent: t })), h('span', { className: 'k' })); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!on); return b; };
+  const sw = (t, on, flip) => { const b = h('button', { type: 'button', className: 'sw', onclick: () => { flip(); saveAlerts(); tellAlerts(); b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); } }, h('span', {}, h('b', { textContent: t })), h('span', { className: 'k' })); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!on); return b; };
   const flipIn = (l, id) => () => { const i = l.indexOf(id); if (i < 0) l.push(id); else l.splice(i, 1); };
   const chip = p => { let armed = 0; const b = plain(p.name, () => { // 한 번 누르면 지울지 묻고, 한 번 더 누르면 지웁니다
     if (!armed) { armed = setTimeout(() => { armed = 0; b.textContent = p.name; b.className = ''; }, 5000); b.textContent = p.name + ' 지우기?'; b.className = 'arm'; return; }
@@ -221,15 +221,15 @@ const planNote = p => !p.on ? '꺼짐' : `${p.wk ? '주중' : '매일'} ${span(p
 async function savePlans(l) { await D.update(D.ref(db, 'dev/' + mine()), { plans: l.length ? l : null, home: null }); keep('famPlans', JSON.stringify(l)); keep('famHome', null); draw(); }
 // 스케줄과 탑승 알림 창이 같이 쓰는 것: 시간, 요일, 저장, 지우기. top: 위에 놓을 것, bad(): 저장할 수 없는 까닭, next(): 저장할 것, list(): 지금 목록, save(목록)
 function timedSheet(title, sub, d, old, { top, time, warn, say, bad, next, list, save }) {
-  const put = async l => { try { if (!mine() || !sharing) throw Error('공유 꺼짐'); await save(l); pop.close(); } catch (e) { console.error(e); say('저장하지 못했습니다. 내 위치 공유와 인터넷 연결을 확인해 주세요.'); } };
+  const put = async (l, b) => { try { if (!mine() || !sharing) throw Error('공유 꺼짐'); await save(l); if (b) MO.saved(b, () => pop.close()); else pop.close(); } catch (e) { console.error(e); say('저장하지 못했습니다. 내 위치 공유와 인터넷 연결을 확인해 주세요.'); } };
   let armed = false; const del = old && icb(plain('', () => { if (armed) return put(list().filter(x => x.id !== d.id)); armed = true; del.removeAttribute('aria-label'); del.className = 'arm'; del.textContent = '정말 지우기?'; }), 'trash', '지우기', true);
   sheet(title, sub, old ? card(flip('켜기', d.on, v => { d.on = v; })) : null, ...top, time,
     card(flip('주중만 (월–금)', d.wk, v => { d.wk = v; }), flip('공휴일은 빼기', d.hol, v => { d.hol = v; })), warn,
-    h('div', { className: 'tf2' }, del, plain('취소', () => pop.close()), pri(plain('저장', () => {
-      const t = time.read(), no = !t ? '시작과 끝 시각을 다르게 골라 주세요.' : bad(); if (no) return say(no);
-      const n = { ...next(), hours: t }, l = list(); put(l.some(x => x.id === n.id) ? l.map(x => x.id === n.id ? n : x) : [...l, n]); }))));
+    h('div', { className: 'tf2' }, del, plain('취소', () => pop.close()), pri(plain('저장', e => {
+      const b = e.currentTarget, t = time.read(), no = !t ? '시작과 끝 시각을 다르게 골라 주세요.' : bad(); if (no) return say(no);
+      const n = { ...next(), hours: t }, l = list(); put(l.some(x => x.id === n.id) ? l.map(x => x.id === n.id ? n : x) : [...l, n], b); }))));
 }
-const warnLine = () => { const warn = h('p', { className: 'fwarn', role: 'status', hidden: true }); return { warn, say: t => { warn.textContent = t; warn.hidden = false; } }; };
+const warnLine = () => { const warn = h('p', { className: 'fwarn', role: 'status', hidden: true }); return { warn, say: t => { warn.textContent = t; warn.hidden = false; MO.shake(warn); } }; };
 function planSheet(p, d = p ? { ...p } : { id: rnd(4), on: true, leave: false, name: '', lat: null, lon: null, r: 800, hours: '17:00-22:00', wk: true, hol: true }) { // p: 고칠 스케줄. 없으면 새로 만듭니다
   const time = hrs(d.hours), { warn, say } = warnLine();
   const box = h('input', { type: 'text', maxLength: 12, autocomplete: 'off', value: d.name }), tell = h('p', { className: 'q say', role: 'status' }); box.setAttribute('aria-label', '구역 이름');
@@ -267,10 +267,10 @@ function rideSheet(r, p) { // r: 경로 화면에서 고른 경로. p: 고칠 �
 }
 if (APP?.rides) window.rideSheet = r => rideSheet(r);
 function quietSheet() {
-  let on = quiet.on; const time = hrs(quiet.hours), warn = h('p', { className: 'fwarn', role: 'status', hidden: true });
+  let on = quiet.on; const time = hrs(quiet.hours), { warn, say } = warnLine();
   sheet('초절전 시간', '이 시간에 가만히 있으면 30분마다만 위치를 보내고, 가족 알림도 받지 않습니다. 그동안의 일은 앱을 열어 확인하세요. 움직이기 시작하면 바로 보통 때로 돌아갑니다.', card(flip('켜기', on, v => { on = v; })), time, warn,
-    two(plain('취소', () => pop.close()), pri(plain('저장', () => { const t = time.read(); if (!t) { warn.textContent = '시작과 끝 시각을 다르게 골라 주세요.'; warn.hidden = false; return; }
-      Object.assign(quiet, { on, hours: t }); keep('famQuiet', JSON.stringify(quiet)); pop.close(); draw(); }))));
+    two(plain('취소', () => pop.close()), pri(plain('저장', e => { const t = time.read(); if (!t) return say('시작과 끝 시각을 다르게 골라 주세요.');
+      Object.assign(quiet, { on, hours: t }); keep('famQuiet', JSON.stringify(quiet)); draw(); MO.saved(e.currentTarget, () => pop.close()); }))));
 }
 function tellQuiet() { const q = quiet.on ? quiet.hours : ''; if (!APP?.quiet || q === toldQ) return; toldQ = q; try { APP.quiet(q); } catch (e) { console.warn(e); } }
 function addPlace(m) { // 장소 검색(현재 위치, 지도에서 선택 포함)으로 고르고 이름을 붙입니다. 고르지 않고 닫으면 알림 창으로 돌아옵니다
@@ -302,6 +302,8 @@ function tellAlerts() { // 앱에 넘기는 것: 볼 사람의 위치 열쇠와 
 // ---------- 설정 탭: 계정, 가족, 위치, 앱 순서로 한 줄씩
 const crown = () => { const e = h('span', { className: 'crown' }); e.innerHTML = ic('crown', 15); e.setAttribute('role', 'img'); e.setAttribute('aria-label', '그룹장'); e.title = '그룹장'; return e; };
 const sec = t => h('h3', { textContent: t }), card = (...kids) => h('div', { className: 'card' }, ...kids); // 묶음 제목과 그 아래 카드 하나
+const finish = k => { did = k; setTimeout(() => { did = ''; draw(); }, 1800); }, doneBtn = b => { b.classList.add('did'); return b; };
+const keyed = (k, e) => { e.dataset.k = k; return e; }; // 지워질 때 접히는 줄 (swapIn)
 const line = (title, sub, ...right) => h('div', { className: 'srow' }, h('span', {}, h('b', { textContent: title }), sub ? h('small', { textContent: sub }) : null), ...right);
 const linkBox = h('input', { id: 'famLink', type: 'text', autocomplete: 'off', placeholder: '받은 초대 링크 붙여넣기' }); linkBox.setAttribute('aria-label', '받은 초대 링크');
 const nameBox = h('input', { id: 'myName', type: 'text', maxLength: 20, autocomplete: 'off' }); nameBox.setAttribute('aria-label', '지도에 보일 내 이름');
@@ -313,7 +315,7 @@ function useLink() { // 앱에서는 초대 링크가 브라우저로 열리므�
   const m = linkBox.value.match(/#?join-([0-9a-f]{32})-([0-9a-f]{32})/); if (!m) { msg = '초대 링크를 찾지 못했습니다. 받은 링크를 그대로 붙여 넣어 주세요.'; return; }
   linkBox.value = ''; history.replaceState(null, '', location.pathname + '#join-' + m[1] + '-' + m[2]);
 }
-async function rename() { const n = nameBox.value.trim().slice(0, 20); if (!n) return; await set(`families/${fid}/members/${user.uid}/name`, n); naming = false; }
+async function rename() { const n = nameBox.value.trim().slice(0, 20); if (!n) return; await set(`families/${fid}/members/${user.uid}/name`, n); naming = false; finish('name'); }
 const account = () => [sec('계정'), card(line('Google 계정', user.email || user.displayName || '로그인됨', icb(btn('', () => A.signOut(auth)), 'out', '로그아웃')))];
 function about() { // 앱 안에서는 설치된 버전과 업데이트를 여기서 바로 봅니다. 브라우저에서는 설치 파일을 받을 수 있게 합니다
   const apk = window.APP_CONFIG.androidApp, v = appVer ? '최신 버전 ' + appVer : '';
@@ -350,10 +352,10 @@ function draw() {
     out.push(...account());
     const members = h('ul', { className: 'flist' }, ...list().map(m => {
       const to = m.loc && eta(m.loc), dot = h('i', { textContent: [...m.name][0] || '' }), self = m.u === user.uid; dot.style.setProperty('--c', m.color);
-      const li = h('li', { className: (m.loc ? '' : 'off') + (sel === m.u ? ' open' : '') }), id = 'fm-' + m.u;
+      const li = keyed('m' + m.u, h('li', { className: (m.loc ? '' : 'off') + (sel === m.u ? ' open' : '') })), id = 'fm-' + m.u;
       const head = h('button', { className: 'fm', onclick: () => { // 누르면 그 줄만 펼칩니다(탭은 그대로). 다시 그리지 않고 클래스만 바꿔야 움직임이 이어집니다
         sel = sel === m.u ? null : m.u; for (const x of li.parentNode.children) { const on = x === li && sel === m.u; x.classList.toggle('open', on); x.firstChild.setAttribute('aria-expanded', on); }
-      } }, dot, h('b', {}, h('span', { textContent: label(m) }), fam.owner === m.u ? crown() : null), m.loc?.batt >= 0 ? battery(m.loc.batt) : h('span'),
+      } }, dot, h('b', {}, h('span', { textContent: label(m) }), fam.owner === m.u ? crown() : null), m.loc?.batt >= 0 ? battery(m.loc.batt, 'set' + m.u) : h('span'),
         dotOr(!m.loc && m.u === user.uid && on ? '위치 기다리는 중' : state(m.loc)));
       li.style.setProperty('--c', m.color);
       head.setAttribute('aria-expanded', sel === m.u); head.setAttribute('aria-controls', id);
@@ -366,9 +368,9 @@ function draw() {
         own && !self ? h('div', { className: 'ctl quiet' }, (b => { b.className = 'acc'; return b; })(icb(btn('', () => handSheet(m)), 'crown', '그룹장 넘기기')), ask('내보내기', () => leave(m.u), 'kick', true, true)) : null)));
       return li;
     }));
-    const copy = icb(btn('', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); okMsg = msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; }), 'link', '링크 복사'); copy.setAttribute('aria-label', '초대 링크 복사');
+    const copy = icb(btn('', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); okMsg = msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; finish('copy'); }), did === 'copy' ? 'check' : 'link', did === 'copy' ? '복사했습니다' : '링크 복사'); if (did === 'copy') doneBtn(copy); else copy.setAttribute('aria-label', '초대 링크 복사');
     out.push(sec('가족'), card(members, line('가족 초대', '초대 링크를 가족에게만 보내세요', copy),
-      naming ? h('div', { className: 'ctl' }, nameBox, icb(pri(btn('', rename)), 'check', '저장', true), icb(btn('', () => { naming = false; }), 'x', '취소', true)) : line('내 이름', me?.name || '', icb(btn('', () => { naming = true; nameBox.value = me?.name || ''; }), 'pen', '바꾸기')),
+      naming ? h('div', { className: 'ctl' }, nameBox, icb(pri(btn('', rename)), 'check', '저장', true), icb(btn('', () => { naming = false; }), 'x', '취소', true)) : line('내 이름', me?.name || '', did === 'name' ? doneBtn(icb(btn('', () => {}), 'check', '저장했습니다')) : icb(btn('', () => { naming = true; nameBox.value = me?.name || ''; }), 'pen', '바꾸기')),
       h('div', { className: 'ctl quiet' }, ask('그룹 나가기', () => leave(user.uid), 'out', true))));
     const sw = h('button', { className: 'sw', disabled: busy, onclick: async () => { busy = true; msg = ''; draw(); try { await (on ? shareOff() : shareOn()); } catch (e) { console.error(e); msg = '바꾸지 못했습니다: ' + (e.code || e.message); } busy = false; draw(); } },
       h('span', {}, h('b', { textContent: '내 위치 공유' }), h('small', { textContent: shareNote(on) })), h('span', { className: 'k' }));
@@ -376,10 +378,10 @@ function draw() {
     out.push(sec('위치'), card(sw, APP ? line('위치 권한 · 배터리', '화면이 꺼져도 보내려면 "항상 허용"으로', appBtn()) : !on ? null : h('div', { className: 'ctl' },
       !here() && locs[me.token]?.by !== 'app' ? btn('이 기기에서 보내기', sendHere) : null,
       (b => { b.setAttribute('aria-expanded', setup); return b; })(icb(btn('', () => { setup = !setup; }), 'phone', '화면이 꺼져도 공유')))));
-    if (on) out.push(sec('도착·퇴근 스케줄'), card(...myPlans().map(p => line(`${p.name} ${p.leave ? '퇴근' : '도착'}`, planNote(p), icb(btn('', () => planSheet(p)), 'pen', `${p.name} ${p.leave ? '퇴근' : '도착'} 바꾸기`, true))),
-      myPlans().length < MANY ? line('스케줄 추가', '구역에 들어오거나 나가면 가족에게 알립니다', icb(btn('', () => planSheet()), 'plus', '스케줄 추가', true)) : null));
-    if (on && APP?.rides) out.push(sec('탑승 알림'), card(...rides.map(p => line(p.name, planNote(p), icb(btn('', () => rideSheet(null, p)), 'pen', p.name + ' 바꾸기', true))),
-      line('경로 고르기', '경로 탭에서 경로를 열고 "탑승 알림"을 누르세요', icb(btn('', () => window.tab?.('route')), 'route', '경로 고르기', true))));
+    if (on) out.push(sec('도착·퇴근 스케줄'), card(...myPlans().map(p => keyed('p' + p.id, line(`${p.name} ${p.leave ? '퇴근' : '도착'}`, planNote(p), icb(btn('', () => planSheet(p)), 'pen', `${p.name} ${p.leave ? '퇴근' : '도착'} 바꾸기`, true)))),
+      myPlans().length < MANY ? keyed('p+', line('스케줄 추가', '구역에 들어오거나 나가면 가족에게 알립니다', icb(btn('', () => planSheet()), 'plus', '스케줄 추가', true))) : null));
+    if (on && APP?.rides) out.push(sec('탑승 알림'), card(...rides.map(p => keyed('r' + p.id, line(p.name, planNote(p), icb(btn('', () => rideSheet(null, p)), 'pen', p.name + ' 바꾸기', true)))),
+      keyed('r+', line('경로 고르기', '경로 탭에서 경로를 열고 "탑승 알림"을 누르세요', icb(btn('', () => window.tab?.('route')), 'route', '경로 고르기', true)))));
     if (APP) out.push(sec('절전'), card(line('초절전 시간', !APP.quiet ? '앱을 새 버전으로 올리면 쓸 수 있습니다' : quiet.on ? span(quiet.hours) + ' · 알림 안 받음' : '꺼짐', APP.quiet ? icb(btn('', quietSheet), 'pen', '초절전 시간 설정', true) : null)));
     if (msg) { out.push(note()); }
     if (on && setup && !APP) out.push(guide(me.token));
@@ -388,8 +390,16 @@ function draw() {
   if (msg && ready && !fam) out.push(note());
   if (cfg && ready) out.push(...about());
   const key = out.map(e => e?.outerHTML ?? e).join('') + JSON.stringify([fam, locs, rides]); // 버튼이 쓰는 값까지 같으면 그대로 둡니다. 누르는 중인 버튼과 "정말?" 물음이 지워지지 않습니다
-  if (key !== shown || out.some(e => e?.contains?.(nameBox) || e?.contains?.(prompt_))) { shown = key; $f.replaceChildren(...out); }
+  if (key !== shown || out.some(e => e?.contains?.(nameBox) || e?.contains?.(prompt_))) { shown = key; swapIn(out); }
+  if (!msg || msg === okMsg) shook = ''; else if (msg !== shook) { shook = msg; MO.shake([...$f.querySelectorAll('.fwarn')].find(e => e.textContent === msg)); }
   familySync();
+}
+function swapIn(out) { // 새로 그리되, 켜고 끈 스위치는 옛 모습에서 이어 움직이고 지운 줄은 접히며 사라집니다
+  const sw = $f.querySelector('.sw')?.getAttribute('aria-checked'), kids = new Set(out.flatMap(e => [...(e.querySelectorAll?.('[data-k]') || [])].map(x => x.dataset.k)));
+  const gone = [...$f.querySelectorAll('[data-k]')].filter(e => !kids.has(e.dataset.k)).map(e => ({ e, a: e.previousElementSibling?.dataset.k, b: e.nextElementSibling?.dataset.k })); $f.replaceChildren(...out);
+  const s = $f.querySelector('.sw'), now = s?.getAttribute('aria-checked'); if (sw && s && sw !== now) { s.setAttribute('aria-checked', sw); void getComputedStyle(s.lastChild, '::before').clipPath; void getComputedStyle(s.lastChild, '::after').transform; s.setAttribute('aria-checked', now); }
+  const at = k => k && [...$f.querySelectorAll('[data-k]')].find(x => x.dataset.k === k);
+  if (gone.length < 3 && !MO.calm.matches) for (const { e, a, b } of gone) { const p = at(a), n = at(b); if (p) p.after(e); else if (n) n.before(e); else continue; delete e.dataset.k; MO.fold(e, () => e.remove(), pop.open ? 0 : 180); }
 }
 let late = false, shown = ''; window.familyShow = () => { if (late) draw(); };
 PHONE.addEventListener?.('change', window.familyShow); document.addEventListener('visibilitychange', window.familyShow);
@@ -417,7 +427,7 @@ if (cfg) try {
     if (here() && gps) navigator.geolocation.getCurrentPosition(p => onFix(p.coords), push, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }); };
   setTimeout(beat, 60000 - srv() % 60000 + 1000);
   const $beat = document.getElementById('beat'), count = () => { // 지도 왼쪽 위: 모두 함께 갱신되는 다음 5분 경계까지 남은 분:초 (내 초절전 시간에는 30분 경계까지)
-    if (document.hidden) return; $beat.hidden = !fam; const T = APP?.quiet && quiet.on && inHours(quiet.hours) ? 1800000 : 300000, s = Math.ceil((T - srv() % T) / 1000); $beat.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+    if (document.hidden) return; $beat.hidden = !fam; const T = APP?.quiet && quiet.on && inHours(quiet.hours) ? 1800000 : 300000, s = Math.ceil((T - srv() % T) / 1000); const t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (showing('map')) MO.roll($beat, t); else $beat.textContent = t; };
   count(); setInterval(count, 1000);
   addEventListener('hashchange', draw);
 } catch (e) { console.error(e); msg = 'Firebase에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'; draw(); }

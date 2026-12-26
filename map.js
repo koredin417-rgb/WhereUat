@@ -1,5 +1,6 @@
 // 경로, 차량, 가족을 한 지도에 그립니다. 카카오맵이 안 열리면 같은 화면을 OpenStreetMap(Leaflet)으로 그립니다.
 (() => {
+const opened = () => { const b = $('boot'), a = b && MO.play(b, [{ opacity: 1 }, { opacity: 0 }], 180); if (a) a.onfinish = () => b.remove(); else b?.remove(); }; // 지도를 받는 동안만 보이던 로고를 거둡니다
 let up = false, alt = false; // up: 지도가 열림, alt: 대체 지도를 받는 중
 const key = window.APP_CONFIG?.kakaoKey;
 if (!key || location.protocol === 'file:') osm();
@@ -14,7 +15,7 @@ function osm() {
   const B = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/', c = document.createElement('link'), j = document.createElement('script');
   c.rel = 'stylesheet'; c.href = B + 'leaflet.min.css'; j.src = B + 'leaflet.min.js';
   j.onload = () => { if (up) return; $('mapsrc').textContent = '(지금 배경은 OpenStreetMap)'; init(shim(window.L)); };
-  j.onerror = () => { if (up) return; $('hint').hidden = false; $('hint').firstElementChild.textContent = '지도를 받지 못했습니다. 인터넷 연결을 확인해 주세요.'; };
+  j.onerror = () => { if (up) return; opened(); $('hint').hidden = false; $('hint').firstElementChild.textContent = '지도를 받지 못했습니다. 인터넷 연결을 확인해 주세요.'; };
   document.head.append(c, j);
 }
 function shim(L) { // 아래에서 쓰는 카카오 API만큼만 맞춥니다
@@ -24,10 +25,10 @@ function shim(L) { // 아래에서 쓰는 카카오 API만큼만 맞춥니다
     LatLng: function (a, b) { return ll(a, b); },
     Map: class {
       constructor(e, o) { this.m = L.map(e, { zoomControl: false, center: o.center, zoom: 19 - o.level }); this.m.attributionControl.setPosition('bottomleft'); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(this.m); }
-      getLevel() { return 19 - this.m.getZoom(); } setLevel(l) { this.m.setZoom(19 - l, { animate: false }); } setCenter(p) { this.m.setView(p, this.m.getZoom(), { animate: false }); } panTo(p) { this.m.panTo(p); } panBy(x, y) { this.m.panBy([x, y], { animate: false }); } relayout() { this.m.invalidateSize(); }
+      getLevel() { return 19 - this.m.getZoom(); } setLevel(l) { this.m.setZoom(19 - l, { animate: false }); } setCenter(p) { this.m.setView(p, this.m.getZoom(), { animate: false }); } panTo(p) { this.m.panTo(p); } getProjection() { return { containerPointFromCoords: p => this.m.latLngToContainerPoint(p) }; } panBy(x, y) { this.m.panBy([x, y], { animate: false }); } relayout() { this.m.invalidateSize(); }
       setBounds(b, t, r, d, l) { this.m.fitBounds(b.b, { paddingTopLeft: [l, t], paddingBottomRight: [r, d], animate: false }); } getBounds() { const b = this.m.getBounds(), g = p => ll(p.lat, p.lng); return { contain: p => b.contains(p), getSouthWest: () => g(b.getSouthWest()), getNorthEast: () => g(b.getNorthEast()) }; } getCenter() { const c = this.m.getCenter(); return ll(c.lat, c.lng); }
     },
-    Polyline: class extends Base { constructor(o) { super(); this.o = L.polyline(o.path, { weight: o.strokeWeight, color: o.strokeColor, opacity: o.strokeOpacity, dashArray: o.strokeStyle === 'shortdash' ? '6 6' : null, interactive: false }); if (o.map) this.setMap(o.map); } },
+    Polyline: class extends Base { constructor(o) { super(); this.o = L.polyline(o.path, { weight: o.strokeWeight, color: o.strokeColor, opacity: o.strokeOpacity, dashArray: o.strokeStyle === 'shortdash' ? '6 6' : null, interactive: false }); if (o.map) this.setMap(o.map); } setPath(p) { this.o.setLatLngs(p); } },
     CustomOverlay: class extends Base { constructor(o) { super(); const w = document.createElement('div'); w.style.cssText = `width:max-content;transform:translate(${-(o.xAnchor ?? .5) * 100}%,${-(o.yAnchor ?? .5) * 100}%)`; w.append(o.content); this.o = L.marker(o.position || [37.5, 127], { icon: L.divIcon({ className: '', html: w, iconSize: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: (o.zIndex || 0) * 1000 }); if (o.map) this.setMap(o.map); } setPosition(p) { this.o.setLatLng(p); } setZIndex(z) { this.o.setZIndexOffset(z * 1000); } },
     LatLngBounds: class { constructor() { this.b = L.latLngBounds([]); } extend(p) { this.b.extend(p); } },
     event: { addListener(m, t, f) { m.m.on(t === 'zoom_changed' ? 'zoomend' : t, e => f(e.latlng ? { latLng: ll(e.latlng.lat, e.latlng.lng) } : e)); } }
@@ -41,30 +42,46 @@ function make(id, level) {
   const m = new K.Map($(id), { center: LL([37.47, 126.92]), level }), far = () => $(id).classList.toggle('far', m.getLevel() > 8);
   new ResizeObserver(() => m.relayout()).observe($(id)); K.event.addListener(m, 'zoom_changed', far); far(); return m;
 }
-const map = make('kmap', 10), calm = matchMedia('(prefers-reduced-motion:reduce)'), phone = PHONE;
+const map = make('kmap', 10), calm = MO.calm, phone = PHONE;
 
 // ---------- 노선
 let shapes = [], drawn = null; // drawn: 지금 그려져 있는 경로
 function draw() {
   const r = R[LIVE?.rk]; if (drawn === r) return;
   drawn = r; shapes.forEach(x => x.setMap(null)); shapes = []; if (!r) return;
-  const line = (path, strokeWeight, strokeColor, strokeStyle = 'solid') => shapes.push(new K.Polyline({ map, path, strokeWeight, strokeColor, strokeOpacity: 1, strokeStyle }));
+  const mine = shapes, parts = []; let far = 0; // parts: 구간마다 { l: 선들, pts, at: 점마다 출발지부터의 거리(km) }
+  const line = (path, strokeWeight, strokeColor, strokeStyle = 'solid') => { const x = new K.Polyline({ path, strokeWeight, strokeColor, strokeOpacity: 1, strokeStyle }); parts.at(-1).l.push(x); shapes.push(x); };
   r.legs.forEach((L, i) => {
-    const path = poly(r, i).map(LL); if (!isRide(L)) return line(path, 4, '#2b7fe8', 'shortdash');
+    const pts = poly(r, i), path = pts.map(LL); parts.push({ l: [], path, pts, at: pts.map((p, k) => k ? far += km(p, pts[k - 1]) : far) }); if (!isRide(L)) return line(path, 4, '#2b7fe8', 'shortdash');
     line(path, 11, '#ffffff'); line(path, 7, L.color);
   });
   r.nodes.forEach((q, i) => {
     const last = i === r.nodes.length - 1, end = !i || last, content = end ? el(last ? 'kn e' : 'kn s', last ? '도착' : '출발') : el('ks');
     if (!end) content.style.setProperty('--c', r.legs[i].color || r.legs[i - 1].color || '#1a2230');
-    shapes.push(new K.CustomOverlay({ map, position: LL(q.p), content, yAnchor: end ? 1 : .5, zIndex: end ? 5 : 3 }));
+    shapes.push(new K.CustomOverlay({ map, position: LL(q.p), content, yAnchor: end ? 1 : .5, zIndex: end ? 5 : 3 })); if (end) MO.pop(content);
   });
+  const all = p => p.l.forEach(x => { if (p.cut) x.setPath(p.path); x.setMap(map); }), t0 = performance.now(); if (calm.matches || !far || !parts[0].l[0]?.setPath) return parts.forEach(all);
+  const grow = now => { // 선이 출발지에서 도착지로 0.7초 동안 뻗어 갑니다
+    if (shapes !== mine) return; const u = Math.min(1, Math.max(0, now - t0) / 700), to = far * (1 - (1 - u) ** 2);
+    while (parts.length && (u === 1 || parts[0].at.at(-1) <= to)) all(parts.shift());
+    const p = parts[0]; if (!p) return; const k = p.at.findIndex(d => d > to);
+    if (k > 0) { const a = p.pts[k - 1], b = p.pts[k], v = (to - p.at[k - 1]) / (p.at[k] - p.at[k - 1] || 1), path = [...p.path.slice(0, k), LL([0, 1].map(i => a[i] + v * (b[i] - a[i])))]; for (const x of p.l) { x.setPath(path); if (!p.cut) x.setMap(map); } p.cut = true; }
+    requestAnimationFrame(grow);
+  };
+  requestAnimationFrame(grow);
 }
 
 // ---------- 보이는 범위
 let follow = false; // 내 위치 따라가기
 let auto = true; // 사용자가 지도를 움직이기 전까지는 크기가 바뀔 때 범위를 다시 맞춥니다
 let wide = true, near = false; // wide: 전체 경로로 보기, near: 곧 탈 차에 맞춰 둠
+let flight = 0; // 옮겨 가는 중. 다른 데로 옮기거나 지도를 만지면 그만둡니다
+function glide(p, level, then) { // 보던 곳에서 이어서 그곳으로 미끄러져 갑니다. 5km 넘게 멀면 바로
+  clearTimeout(flight); const c = map.getCenter(), land = () => { if (level && map.getLevel() !== level) map.setLevel(level); map.setCenter(LL(p)); then?.(); };
+  if (calm.matches || km([c.getLat(), c.getLng()], p) >= 5) return land(); map.panTo(LL(p)); flight = setTimeout(land, 420);
+}
 function fit(m, pts, pad = [92, 64, 60, 24], exact) {
+  clearTimeout(flight);
   if (!pts.length) return;
   if (pts.every(p => km(p, pts[0]) < .05)) { m.setLevel(4); return m.setCenter(LL(pts[0])); }
   const b = new K.LatLngBounds(); pts.forEach(p => b.extend(LL(p)));
@@ -86,15 +103,16 @@ function refit() { // 노선을 고르면 곧 탈 차가 보이게 맞추고, �
 }
 let panned = null; // 따라가며 마지막으로 옮긴 곳
 function setFollow(v) { follow = v; panned = null; $('locme').setAttribute('aria-pressed', v); }
-for (const e of ['pointerdown', 'wheel']) box.addEventListener(e, () => { auto = false; }, { capture: true, passive: true });
+for (const e of ['pointerdown', 'wheel']) box.addEventListener(e, () => { auto = false; clearTimeout(flight); }, { capture: true, passive: true });
 let resized = 0; const sized = new ResizeObserver(() => { clearTimeout(resized); resized = setTimeout(() => { if (auto && !follow && box.clientHeight > 160 && (S.on || !phone.matches)) refit(); }, 260); }); sized.observe(box); sized.observe($('sheet')); // 아래 카드가 커지거나 작아져도 다시 맞춥니다
 
 // ---------- 내 위치
-const meE = el('kme'), meO = new K.CustomOverlay({ position: LL(START.p), content: meE, zIndex: 9 }); let meOn = false;
+const meE = el('kme'), meO = new K.CustomOverlay({ position: LL(START.p), content: meE, zIndex: 9 }); let meOn = false, rungAt = 0, rung = 0; // rung: 물결을 낸 위치를 받은 때
 const myPos = x => gps && live() && !x.st.est ? [gps.lat, gps.lon] : posOf(x.rk, x.st);
 function drawMe(x) {
   const p = x ? myPos(x) : gps && [gps.lat, gps.lon]; if (!p) return;
   meE.classList.toggle('est', !!x?.st.est); meO.setPosition(LL(p)); if (!meOn) { meO.setMap(map); meOn = true; }
+  if (gps && gps.at !== rung && Date.now() - rungAt > 15000 && !x?.st.est && mapShown()) { rung = gps.at; rungAt = Date.now(); MO.play(meE, [{ transform: 'scale(.5)', opacity: 1 }, { transform: 'scale(2.6)', opacity: 0 }], 1200, { pseudoElement: '::before' }); } // 새 위치를 받으면 한 번 퍼집니다. 잦아도 15초에 한 번 (배터리)
   if (follow && !(panned && km(p, panned) < .002)) map.panTo(LL(panned = p)); // 2m도 안 움직였으면 그대로 둡니다. 배율은 건드리지 않습니다
 }
 
@@ -138,7 +156,7 @@ function setProps(e, p) { for (const k in p) if (e.style.getPropertyValue(k) !==
 function dress(c, o, stack, now) { // 차 표시 만들기 또는 고쳐 쓰기. 달라진 것만 고칩니다
   c.e = o?.e || el('kv', `<span class="tag"></span><span class="car"><i></i><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">${c.L.sub ? RAIL : BUS}</svg></span>`);
   c.ov = o?.ov || new K.CustomOverlay({ content: c.e, yAnchor: .5, zIndex: 6 });
-  c.cls = 'kv' + (c.mine ? ' mine' : '') + (c.idle ? ' idle' : '') + (stack ? ' more' : ''); if (o?.cls !== c.cls) { c.e.className = c.cls; c.ov.setZIndex(c.mine ? 8 : 6); }
+  c.cls = 'kv' + (c.mine ? ' mine' : '') + (c.idle ? ' idle' : '') + (c.mine && !c.me && c.t >= now && c.t - now <= 3 ? ' soon' : '') + (stack ? ' more' : ''); if (o?.cls !== c.cls) { c.e.className = c.cls; c.ov.setZIndex(c.mine ? 8 : 6); }
   setProps(c.e, { '--c': c.L.color, '--t': c.L.ink, '--k': stack }); c.stack = stack;
   const left = c.me ? ' 타는 중' : now >= c.t ? '' : ' ' + when(c.t, now).replace(' 뒤', '');
   c.lab = esc(c.n + left) + (c.src === 'live' ? ic('wave', 13) : c.src ? ic('cal', 13) : ''); if (o?.lab !== c.lab) c.e.firstChild.innerHTML = c.lab;
@@ -211,7 +229,7 @@ $('fitall').onclick = () => { setFollow(false); wide = true; refit(); };
 $('locme').onclick = () => {
   if (follow) return setFollow(false);
   if (!gps) startGps(true); setFollow(true);
-  if (gps) { if (map.getLevel() > 6) map.setLevel(5); map.setCenter(LL([gps.lat, gps.lon])); } update();
+  if (gps) glide([gps.lat, gps.lon], map.getLevel() > 6 && 5); update();
 };
 K.event.addListener(map, 'dragstart', () => setFollow(false));
 
@@ -230,11 +248,11 @@ function drawRing(r) {
 }
 function areaOff() { areaDone = null; $area.hidden = true; }
 function pickArea(z, cb) { // z: 전에 정한 구역 { lat, lon, r }. cb에는 새 구역이나, 취소하면 null을 줍니다
-  picking = null; areaDone = cb; hint('지도를 움직여 원에 맞추세요'); window.tab?.('map', true); $area.hidden = false; setFollow(false); auto = false;
+  clearTimeout(flight); picking = null; areaDone = cb; hint('지도를 움직여 원에 맞추세요'); window.tab?.('map', true); $area.hidden = false; setFollow(false); auto = false;
   setTimeout(() => { if (areaDone !== cb) return; map.relayout(); // 탭이 바뀐 뒤 지도 크기가 정해지면
     const r = z?.r || 800; if (z?.lat != null) map.setCenter(LL([z.lat, z.lon])); else if (gps) map.setCenter(LL([gps.lat, gps.lon]));
     let l = 1; while (l < 12 && r / (.26 * 2 ** (l - 1)) > ringMax() * .8) l++; map.setLevel(l); if (l > 1 && r / perPx() < ringMax() * .42) map.setLevel(l - 1);
-    drawRing(r / perPx()); const was = ringR; setTimeout(() => { if (areaDone === cb && ringR === was) drawRing(r / perPx()); }, 300); }, 80); // 배율이 늦게 반영되는 지도에서도 크기가 맞게 한 번 더
+    drawRing(r / perPx()); MO.play(ring, [{ transform: 'translate(-50%,-50%) scale(0)' }, { transform: 'translate(-50%,-50%)' }], 320); MO.pop(grip, 'scale(0)', 'none', { duration: 300, delay: 240, fill: 'backwards' }); const was = ringR; setTimeout(() => { if (areaDone === cb && ringR === was) drawRing(r / perPx()); }, 300); }, 80); // 배율이 늦게 반영되는 지도에서도 크기가 맞게 한 번 더
 }
 let grab = 0; grip.onpointerdown = e => { grab = ringR - e.clientX; grip.setPointerCapture(e.pointerId); e.preventDefault(); };
 grip.onpointermove = e => { if (grip.hasPointerCapture(e.pointerId)) drawRing(e.clientX + grab); };
@@ -293,8 +311,8 @@ function focusPin(i) {
 let spotO = null;
 function showPlace(x) { // 검색해서 고른 장소 하나를 지도에 표시합니다. 비우면 지웁니다
   spotO?.setMap(null); spotO = null; if (!x) return;
-  spotO = new K.CustomOverlay({ map, position: LL(x.p), content: el('kn e', esc(x.n)), yAnchor: 1, zIndex: 30 });
-  setFollow(false); auto = false; if (map.getLevel() > 4) map.setLevel(4); map.setCenter(LL(x.p)); if (phone.matches) map.panBy(0, 40);
+  const e = el('kn e', esc(x.n)); spotO = new K.CustomOverlay({ map, position: LL(x.p), content: e, yAnchor: 1, zIndex: 30 }); MO.pop(e);
+  setFollow(false); auto = false; glide(x.p, map.getLevel() > 4 && 4, () => { if (phone.matches) map.panBy(0, 40); });
 }
 
 // ---------- 가족: 경로 지도 위에 사람마다 다른 색으로 표시합니다
@@ -308,25 +326,30 @@ function choose(id) { // 누른 구성원만 펼칩니다
   }
 }
 function seeAll() { setFollow(false); auto = false; fit(map, seen().map(m => m.p), phone.matches ? [80, 70, people.offsetHeight + 50, 50] : box.clientHeight > 400 ? [90, 70, 90, 330] : [70, 72, 34, 320], box.clientWidth > 340); }
-function go(p) { setFollow(false); auto = false; map.setLevel(4); map.setCenter(LL(p)); if (phone.matches) map.panBy(0, Math.round(people.offsetHeight / 2)); else if (box.clientWidth < 640) map.panBy(-104, 0); } // 목록에 가리지 않게 비킵니다 (휴대폰은 아래, 좁은 화면은 왼쪽)
+function go(p) { setFollow(false); auto = false; glide(p, 4, () => { if (phone.matches) map.panBy(0, Math.round(people.offsetHeight / 2)); else if (box.clientWidth < 640) map.panBy(-104, 0); }); } // 목록에 가리지 않게 비킵니다 (휴대폰은 아래, 좁은 화면은 왼쪽)
 // 이름표: 크기 없는 점을 그 위치에 두고 이름표는 그 위에 띄웁니다. 지도 종류와 상관없이 자리가 같습니다.
 // k: 같은 곳에 여럿이 있으면 겹치지 않게 위로 쌓는 칸 수
+function slide(e, from, to) { // 이름표가 옛 자리에서 새 자리로 미끄러집니다
+  const [a, b] = [from, to].map(p => map.getProjection?.().containerPointFromCoords?.(LL(p))), d = a && b && Math.hypot(a.x - b.x, a.y - b.y);
+  if (d > 1 && d < 2000) MO.play(e, [{ transform: `translate(${a.x - b.x}px,${a.y - b.y}px)` }, { transform: 'none' }], 800);
+}
 function drawPins() { // 사람마다 이름표 하나를 두고 달라진 것만 고칩니다
   const on = famOn ? seen().filter(m => !(m.me && gps)) : [], near = .26 * 2 ** (map.getLevel() - 1) * 80 / 1000, ks = [], left = new Map(famPins); // 내 위치는 파란 점이 이미 보여 줍니다. near: 이름표가 닿을 만큼 가까운 거리(km)
   on.forEach((m, i) => {
     const used = new Set(on.slice(0, i).map((o, j) => km(o.p, m.p) < near ? ks[j] : -1)); let k = 0; while (used.has(k)) k++; ks.push(k); left.delete(m.id);
-    const html = `<div class="kf${m.old ? ' old' : ''}${k ? ' up' : ''}"><b>${esc(m.name)}</b><small>${esc(m.ago)}</small></div>`; let f = famPins.get(m.id);
+    const html = `<div class="kf${m.old ? ' old' : ''}${k ? ' up' : ''}"><b>${esc(m.name)}</b><small>${esc(m.ago)}</small></div>`; let f = famPins.get(m.id); const born = !f;
     if (!f) { const e = el('kfa'); famPins.set(m.id, f = { e, o: new K.CustomOverlay({ map, position: LL(m.p), content: e, yAnchor: 1, zIndex: 10 + k }), p: m.p, k }); }
     if (f.html !== html) f.e.innerHTML = f.html = html;
+    if (born) MO.pop(f.e.firstChild, 'translateX(-50%) scale(0)', 'translateX(-50%) scale(1)');
     setProps(f.e, { '--c': m.color, '--k': k });
     if (f.k !== k) f.o.setZIndex(10 + (f.k = k));
-    if (f.p[0] !== m.p[0] || f.p[1] !== m.p[1]) f.o.setPosition(LL(f.p = m.p));
+    if (f.p[0] !== m.p[0] || f.p[1] !== m.p[1]) { slide(f.e, f.p, m.p); f.o.setPosition(LL(f.p = m.p)); }
   });
   for (const [id, f] of left) { f.o.setMap(null); famPins.delete(id); }
 }
 K.event.addListener(map, 'zoom_changed', drawPins); // 확대하면 쌓였던 이름표가 풀립니다
 function person(m) { // 목록 한 줄
-  const mk = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; }, b = mk('button', 'who', mk('i', ''), mk('b', '', m.name), m.batt == null ? mk('span', '') : battery(m.batt), dotOr(m.st));
+  const mk = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; }, b = mk('button', 'who', mk('i', ''), mk('b', '', m.name), m.batt == null ? mk('span', '') : battery(m.batt, 'map' + m.id), dotOr(m.st));
   if (m.p && m.eta) b.append(mk('span', 'drop', mk('span', 'one', '도착 예상', mk('b', '', m.eta))));
   b.style.setProperty('--c', m.color); b.dataset.u = m.id; b.disabled = !m.p; b.classList.toggle('open', sel === m.id); b.setAttribute('aria-expanded', sel === m.id);
   b.onclick = () => { if (sel === m.id) return choose(null); choose(m.id); go(m.p); };
@@ -356,6 +379,6 @@ window.kk = {
   person(p, id) { first = false; sel = id; showFam(true); choose(id); go(p); },
   home() { drawn = null; first = true; showFam(true); update(); fitFam(); } // 경로를 닫고 가족 위치만 봅니다
 };
-window.familySync?.(); if (!S.on) showFam(true); update(); fitRoute();
+window.familySync?.(); if (!S.on) showFam(true); update(); fitRoute(); opened();
 }
 })();

@@ -3,7 +3,7 @@
 (() => {
   const A = $('app'), T = $('tabs'), NAMES = ['map', 'route', 'fam'];
   let kept = null; // 지도에서 위치를 고르느라 잠깐 지도 탭으로 갔을 때, 돌아올 탭
-  const show = n => { A.dataset.tab = n; for (const b of T.children) b.setAttribute('aria-current', b.dataset.tab === n ? 'page' : 'false'); window.render?.(); window.familyShow?.(); };
+  const show = n => { const was = A.dataset.tab; A.dataset.tab = n; for (const b of T.children) b.setAttribute('aria-current', b.dataset.tab === n ? 'page' : 'false'); window.render?.(); window.familyShow?.(); MO.leave(was, n); };
   // brief: 잠깐만 가는 것이라 tab.back()으로 돌아옵니다
   window.tab = (n, brief) => {
     if (!NAMES.includes(n)) return;
