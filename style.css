@@ -268,7 +268,7 @@ h2{font-size:18px;font-weight:600}
  #people .who .drop{display:block;opacity:1;visibility:visible;transform:none;transition:none}#people .who .one{gap:6px;font-size:14px;color:var(--ink)}#people .who .one b{padding:0}
  #spot{left:10px;bottom:var(--low);width:calc(100% - 20px)}
  /* 아래 카드: 경로 탭에서는 얇게, 경로를 자세히 볼 때만 크게, 설정 탭에서는 화면 전체 */
- #sheet{position:absolute;z-index:6;left:10px;right:10px;bottom:var(--low);max-height:30%;border:1px solid var(--edge);border-radius:16px;box-shadow:0 2px 12px #080a0d59;overflow:hidden}
+ #sheet{position:absolute;z-index:6;left:10px;right:10px;bottom:var(--low);max-height:max(30%,210px);border:1px solid var(--edge);border-radius:16px;box-shadow:0 2px 12px #080a0d59;overflow:hidden}
  #app[data-tab=map] #sheet{display:none}
  #app[data-tab=route][data-open=on] #sheet{height:60%;max-height:none}
  /* 카드 맨 위 손잡이: 끌어올리면 펼치고 끌어내리면 접습니다 (app.js) */
@@ -284,6 +284,7 @@ h2{font-size:18px;font-weight:600}
  #list .rt,#list .msg{border:1px solid var(--line);border-radius:12px}#list .rt{padding:8px 12px 10px}#list .msg{padding:12px 14px;gap:8px}
  .rt .hd strong{font-size:16px}.rt .hd em{font-size:26px}.rt .hd .calc{font-size:22px}.rt .tm{font-size:14px}
  .rt :is(.strip,.ft,.warn,.see,.rides li:not(:first-child)){display:none}.rt .rides{border:0;padding-top:6px}.rt .rides::before{display:none}
+ #list .rt .rides li{grid-template-columns:auto minmax(0,1fr) auto}#list .rt .rides .nx{grid-column:auto} /* 좁은 휴대폰에서도 첫 차는 두 줄 안에: 접힌 카드가 잘리지 않습니다 */
 }
 
 @media(min-width:900px),(min-width:640px) and (max-height:560px){
