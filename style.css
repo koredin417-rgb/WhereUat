@@ -214,6 +214,7 @@ h2{font-size:18px;font-weight:600}
 .pvp{display:inline-flex;align-items:center;gap:7px;max-width:55%;min-height:40px;padding:0 14px 0 11px;border:1px solid var(--edge);border-radius:20px;background:var(--glass);font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden}.pvp i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c)}
 #pop .tf2{padding:2px 0 0}#pop .tf2 button{border-radius:26px;border-color:transparent}#pop .tf2 .pri{background:var(--accent);color:var(--onaccent)}#pop .tf2 button:disabled{opacity:.5}
 #pop .chips button:has(svg){display:inline-flex;align-items:center;gap:7px}
+#pop .say{margin:-6px 2px 0;color:var(--accent)}#pop .tf2 .ico{flex:none}#pop .tf2 .arm{color:var(--red,#ff868d)}
 #pop .hrs{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;color:var(--soft)}#pop .hrs input{text-align:center;color:var(--ink);font-weight:600;color-scheme:dark light}
 #pop .chips [aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
 #pop .card .sw{min-height:56px}#pop .sw b{font-weight:500}

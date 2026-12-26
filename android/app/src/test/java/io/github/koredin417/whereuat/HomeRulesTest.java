@@ -28,6 +28,7 @@ public class HomeRulesTest {
     private TimeZone was;
     private AlertRules.State s;
     private int told;
+    private final List<String> texts = new ArrayList<>();
 
     @Before public void setUp() { was = TimeZone.getDefault(); TimeZone.setDefault(TimeZone.getTimeZone("Asia/Seoul")); s = null; told = 0; }
     @After public void tearDown() { TimeZone.setDefault(was); }
@@ -36,7 +37,7 @@ public class HomeRulesTest {
     private static long at(int day, int h, int m) { return new GregorianCalendar(2027, 2, day, h, m).getTimeInMillis(); }
     private static AlertRules.Person mom(String hours, boolean weekdays, boolean noHolidays) {
         AlertRules.Person p = new AlertRules.Person("u1", "엄마", "t", new HashSet<>(), new HashSet<>(), false, false);
-        p.home = true; p.zone = new AlertRules.Zone(37.5, 127.0, 1000, Hours.parse(hours), weekdays, noHolidays);
+        p.home = true; p.zones.add(new AlertRules.Zone("z1", "집", false, 37.5, 127.0, 1000, Hours.parse(hours), weekdays, noHolidays));
         return p;
     }
     /** 구역 한가운데에서 m미터 떨어진 위치가 그때 막 왔습니다. 알린 횟수를 더합니다. */
@@ -44,7 +45,7 @@ public class HomeRulesTest {
         AlertRules.Reading r = new AlertRules.Reading(37.5 + m / 111194.93, 127.0, 20, when / 1000, 80);
         AlertRules.Result x = AlertRules.step(s, r, p, new ArrayList<>(), when + lateMs, HOL);
         s = x.state;
-        for (AlertRules.Event e : x.events) { assertEquals("집에 거의 다 왔어요", e.text()); told++; }
+        for (AlertRules.Event e : x.events) { texts.add(e.text()); told++; }
     }
     private void see(AlertRules.Person p, long when, double m) { see(p, when, m, 0); }
 
@@ -56,6 +57,30 @@ public class HomeRulesTest {
         assertEquals("같은 날 다시 나갔다 와도 한 번", 1, told);
         see(p, at(3, 18, 0), 5000); see(p, at(3, 18, 20), 700);
         assertEquals("다음 날은 다시", 2, told);
+    }
+
+    @Test public void leavingTheZone_tellsOnceADay_withThePlaceName() {
+        AlertRules.Person p = mom("17:00-22:00", true, false); p.zones.clear();
+        p.zones.add(new AlertRules.Zone("z2", "회사", true, 37.5, 127.0, 400, Hours.parse("17:00-22:00"), true, false));
+        see(p, at(2, 12, 0), 50); see(p, at(2, 12, 30), 2000); see(p, at(2, 13, 0), 50); assertEquals("점심에 나간 것은 시간 밖", 0, told);
+        see(p, at(2, 16, 55), 50); see(p, at(2, 18, 5), 410); assertEquals("오차 안에서는 나간 것으로 보지 않는다", 0, told);
+        see(p, at(2, 18, 10), 900); see(p, at(2, 18, 40), 50); see(p, at(2, 19, 0), 900);
+        assertEquals(java.util.Arrays.asList("회사에서 퇴근합니다"), texts);
+    }
+
+    @Test public void leavingBeforeTheWindow_isNotToldWhenTheWindowOpens() {
+        AlertRules.Person p = mom("17:00-22:00", true, false); p.zones.clear();
+        p.zones.add(new AlertRules.Zone("z2", "회사", true, 37.5, 127.0, 400, Hours.parse("17:00-22:00"), true, false));
+        see(p, at(2, 14, 0), 50); see(p, at(2, 17, 30), 3000);
+        assertEquals(0, told);
+    }
+
+    @Test public void severalSchedules_eachTellOnTheirOwn() {
+        AlertRules.Person p = mom("17:00-22:00", false, false);
+        p.zones.add(new AlertRules.Zone("z2", "회사", true, 37.6, 127.0, 400, Hours.parse("17:00-22:00"), false, false));
+        double office = 0.1 * 111194.93;
+        see(p, at(2, 17, 30), office); see(p, at(2, 18, 0), 6000); see(p, at(2, 18, 30), 700);
+        assertEquals(java.util.Arrays.asList("회사에서 퇴근합니다", "집에 거의 다 왔어요"), texts);
     }
 
     @Test public void outsideTheWindow_isSilent() {

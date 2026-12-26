@@ -12,8 +12,8 @@ import java.util.Set;
 
 /** 가족 알림을 낼지 정하는 규칙. Android와 무관한 계산만 두어 PC에서 시험할 수 있습니다. */
 final class AlertRules {
-    static final int ARRIVE = 0, LEAVE = 1, BATT = 2, STALE = 3, HOME = 4;
-    static final long LEAD = 10 * 60_000L, LATE = 30 * 60_000L; // 귀가 알림: 시간대 10분 전부터 밖에 있는지 보고, 30분 넘게 지난 도착은 알리지 않습니다
+    static final int ARRIVE = 0, LEAVE = 1, BATT = 2, STALE = 3, NEAR = 4, OFF = 5;
+    static final long LEAD = 10 * 60_000L, LATE = 30 * 60_000L; // 스케줄: 시간대 10분 전부터 안에 있는지 밖에 있는지 보고, 30분 넘게 지난 일은 알리지 않습니다
     static final long STALE_MS = 3 * 60 * 60_000L; // 3시간 넘게 위치가 오지 않으면 알립니다
     static final int LOW = 20, CHARGED = 25;       // 20% 아래에서 알리고, 25%를 넘어야 다시 알립니다
     static final double FAR = 1.3;                 // 반경의 1.3배를 넘어야 나간 것으로 봅니다 (경계에서 깜빡이지 않게)
@@ -27,12 +27,15 @@ final class AlertRules {
         Place(String id, String name, double lat, double lon, double r) { this.id = id; this.name = name; this.lat = lat; this.lon = lon; this.r = r; }
     }
 
-    /** 귀가 알림: 그 사람이 정한 구역, 시간대, 요일. */
+    /** 스케줄 하나: 그 사람이 정한 구역, 시간대, 요일. leave면 나갈 때, 아니면 들어올 때 알립니다. */
     static final class Zone {
+        final String id, name;
+        final boolean leave;
         final double lat, lon, r;
         final Hours hours;
         final boolean weekdays, noHolidays;
-        Zone(double lat, double lon, double r, Hours hours, boolean weekdays, boolean noHolidays) {
+        Zone(String id, String name, boolean leave, double lat, double lon, double r, Hours hours, boolean weekdays, boolean noHolidays) {
+            this.id = id; this.name = name; this.leave = leave;
             this.lat = lat; this.lon = lon; this.r = r; this.hours = hours; this.weekdays = weekdays; this.noHolidays = noHolidays;
         }
 
@@ -53,8 +56,8 @@ final class AlertRules {
         final String id, name, token;
         final Set<String> arrive, leave;
         final boolean batt, stale;
-        boolean home; // 이 사람의 귀가 알림을 받을지
-        Zone zone;    // 이 사람이 정한 귀가 알림. 꺼 두었거나 아직 모르면 null
+        boolean home; // 이 사람의 스케줄 알림을 받을지
+        final List<Zone> zones = new ArrayList<>(); // 이 사람이 켜 둔 스케줄
         Person(String id, String name, String token, Set<String> arrive, Set<String> leave, boolean batt, boolean stale) {
             this.id = id; this.name = name; this.token = token; this.arrive = arrive; this.leave = leave; this.batt = batt; this.stale = stale;
         }
@@ -71,7 +74,7 @@ final class AlertRules {
     /** 한 사람에 대해 기억해 두는 것. 이것이 없으면(null) 아직 한 번도 보지 못한 사람입니다. */
     static final class State {
         long tst;           // 도착·출발을 마지막으로 따져 본 위치의 시각(초)
-        int out, home;      // 귀가 알림: 구역 밖에서 마지막으로 본 날과 이미 알린 날
+        final Map<String, int[]> plans = new LinkedHashMap<>(); // 스케줄 id → { 반대쪽(들어오면: 밖, 나가면: 안)에서 마지막으로 본 날, 이미 알린 날 }
         boolean low, stale; // 배터리 부족과 끊김을 이미 알렸는지
         final Map<String, Boolean> in = new LinkedHashMap<>(); // 장소 id → 안에 있는지. 없으면 아직 모릅니다
     }
@@ -89,7 +92,8 @@ final class AlertRules {
             switch (kind) {
                 case ARRIVE: return place.name + "에 도착했어요";
                 case LEAVE: return place.name + "에서 출발했어요";
-                case HOME: return "집에 거의 다 왔어요";
+                case NEAR: return place.name + "에 거의 다 왔어요";
+                case OFF: return place.name + "에서 퇴근합니다";
                 case BATT: return "배터리가 " + batt + "%예요";
                 default: return "3시간 넘게 위치가 오지 않아요";
             }
@@ -112,7 +116,8 @@ final class AlertRules {
         if (r == null) return new Result(prev);
         boolean first = prev == null;
         State s = new State();
-        if (!first) { s.tst = prev.tst; s.low = prev.low; s.stale = prev.stale; s.out = prev.out; s.home = prev.home; }
+        if (!first) { s.tst = prev.tst; s.low = prev.low; s.stale = prev.stale; }
+        for (Zone z : who.zones) { int[] was = first ? null : prev.plans.get(z.id); s.plans.put(z.id, was == null ? new int[2] : was.clone()); }
         Result out = new Result(s);
 
         // 도착·출발: 새로 온 위치만 따집니다. 아직 안팎을 모르는 장소는 같은 위치로도 기준을 잡습니다
@@ -131,7 +136,7 @@ final class AlertRules {
             }
             if (is != null) s.in.put(p.id, is); // 설정에서 빠진 장소는 여기서 사라집니다
         }
-        if (usable && who.home && who.zone != null) near(s, r, who, now, holidays, out);
+        if (usable && who.home) for (Zone z : who.zones) plan(s.plans.get(z.id), z, r, who, now, holidays, out);
         if (usable && newer) s.tst = r.tst;
 
         if (r.batt >= 0) { // 배터리 값이 없으면 그대로 둡니다
@@ -148,16 +153,16 @@ final class AlertRules {
         return out;
     }
 
-    /** 귀가 알림: 그 시간대에 구역 밖에 있던 사람이 들어오면 하루에 한 번. 처음부터 안에 있었으면 알리지 않습니다. */
-    private static void near(State s, Reading r, Person who, long now, Set<Integer> holidays, Result out) {
-        Zone z = who.zone;
+    /** 스케줄 하나: 그 시간대에 구역을 들어오거나 나가면 하루에 한 번. 처음부터 그쪽에 있었으면 알리지 않습니다. */
+    private static void plan(int[] mem, Zone z, Reading r, Person who, long now, Set<Integer> holidays, Result out) {
         long at = r.tst * 1000;
         double d = meters(r.lat, r.lon, z.lat, z.lon);
-        if (d > z.r + Math.min(r.acc, LEAVE_ACC)) { int soon = z.soon(at, holidays); if (soon != 0) s.out = soon; return; }
+        boolean in = d <= z.r && r.acc <= ARRIVE_ACC, away = d > z.r + Math.min(r.acc, LEAVE_ACC);
+        if (z.leave ? in : away) { int soon = z.soon(at, holidays); if (soon != 0) mem[0] = soon; return; }
         int day = z.day(at, holidays);
-        if (d > z.r || r.acc > ARRIVE_ACC || day == 0 || s.out != day || s.home == day) return;
-        s.home = day;
-        if (now - at <= LATE) out.events.add(new Event(HOME, who, null, -1));
+        if (!(z.leave ? away : in) || day == 0 || mem[0] != day || mem[1] == day) return;
+        mem[1] = day;
+        if (now - at <= LATE) out.events.add(new Event(z.leave ? OFF : NEAR, who, new Place(z.id, z.name, z.lat, z.lon, z.r), -1));
     }
 
     /** 설정에서 빠진 사람과 장소의 기억을 지웁니다. 지운 것이 있으면 true. */

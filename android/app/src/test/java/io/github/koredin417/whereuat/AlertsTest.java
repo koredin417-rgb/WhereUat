@@ -129,6 +129,8 @@ public class AlertsTest {
     private static String around() { long n = System.currentTimeMillis(); return clock(n - 3600_000) + "-" + clock(n + 3600_000); }
     private static String later() { long n = System.currentTimeMillis(); return clock(n + 5 * 3600_000) + "-" + clock(n + 6 * 3600_000); }
     private static String zone(String hours) { return "{\"on\":true,\"lat\":37.5,\"lon\":127.0,\"r\":1000,\"hours\":\"" + hours + "\",\"wk\":false,\"hol\":false}"; }
+    private static String leaving(String hours) { return zone(hours).replace("{", "{\"id\":\"z2\",\"name\":\"회사\",\"leave\":true,"); }
+    private static String withPlans(String location, String plans) { return location.replace("}", ",\"plans\":[" + plans + "]}"); }
     private static String withZone(String location, String zone) { return location.replace("}", ",\"home\":" + zone + "}"); }
 
     @Test public void quietHours_nothingIsAsked_andWhatHappenedIsNotToldLater() throws Exception {
@@ -158,14 +160,25 @@ public class AlertsTest {
         net.put("/dev/" + MOM + ".json", 200, withZone(location(400, nowSec(), "80"), zone(later()))); look();
         assertFalse("시간대 밖에서는 자주 보지 않는다", Alerts.on(c));
         net.put("/dev/" + MOM + ".json", 200, location(400, nowSec(), "80")); look();
-        assertNull("본인이 끄면 구역도 잊는다", stored().people.get(0).zone);
+        assertTrue("본인이 끄면 구역도 잊는다", stored().people.get(0).zones.isEmpty());
+    }
+
+    @Test public void leavingAlert_comesFromThePlansOnTheServer() throws Exception {
+        assertTrue(Alerts.set(c, settings(person("u1", "엄마", MOM, "\"home\":true"), ""))); login();
+        String plans = zone(around()).replace("37.5", "35.0") + "," + leaving(around());
+        net.put("/dev/" + MOM + ".json", 200, withPlans(location(10, nowSec() - 60, "80"), plans)); look();
+        net.put("/dev/" + MOM + ".json", 200, withPlans(location(5000, nowSec(), "80"), plans)); look(); look();
+        assertEquals(1, notes().size());
+        assertEquals("회사에서 퇴근합니다", notes().get(0).extras.getString(Notification.EXTRA_TEXT));
     }
 
     @Test public void homeZone_andHolidays_areKeptFromThePage() {
-        String j = settings(person("u1", "엄마", MOM, "\"home\":true,\"zone\":" + zone("17:00-22:00")), "").replace("\"people\"", "\"hol\":[\"2027-03-01\",\"x\"],\"people\"");
+        String j = settings(person("u1", "엄마", MOM, "\"home\":true,\"plans\":[" + zone("17:00-22:00") + "," + leaving("18:00-20:00") + "]"), "").replace("\"people\"", "\"hol\":[\"2027-03-01\",\"x\"],\"people\"");
         assertTrue(Alerts.set(c, j));
         assertEquals(Collections.singleton(20270301), stored().holidays);
-        assertEquals("17:00-22:00", stored().people.get(0).zone.hours.toString());
+        assertEquals("17:00-22:00", stored().people.get(0).zones.get(0).hours.toString());
+        AlertRules.Zone z = stored().people.get(0).zones.get(1);
+        assertTrue(z.leave && z.name.equals("회사") && z.id.equals("z2"));
     }
 
     @Test public void quiet_fromThePageIsStored_andBadValuesClearIt() {
