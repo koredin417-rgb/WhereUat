@@ -11,13 +11,13 @@ public class ServerClockTest {
     private static final long MIN = 60_000, T = 100 * 5 * MIN; // 서버 시각 5분 경계
 
     @Test public void movedPhone_isDueOncePerServerMinute() {
-        assertFalse(ServerClock.due(T + 1_000, T + 59_999, true));
-        assertTrue(ServerClock.due(T + 59_000, T + MIN, true));
+        assertFalse(ServerClock.due(T + 1_000, T + 59_999, ServerClock.MOVING));
+        assertTrue(ServerClock.due(T + 59_000, T + MIN, ServerClock.MOVING));
     }
 
     @Test public void stillPhone_isDueOncePerFiveServerMinutes() {
-        assertFalse(ServerClock.due(T, T + 5 * MIN - 1, false));
-        assertTrue(ServerClock.due(T + 4 * MIN, T + 5 * MIN, false)); // 언제 보냈든 경계에서 모두 함께
+        assertFalse(ServerClock.due(T, T + 5 * MIN - 1, ServerClock.ALL));
+        assertTrue(ServerClock.due(T + 4 * MIN, T + 5 * MIN, ServerClock.ALL)); // 언제 보냈든 경계에서 모두 함께
     }
 
     @Test public void phonesStartedAtDifferentTimes_wakeAtTheSameMoment() {

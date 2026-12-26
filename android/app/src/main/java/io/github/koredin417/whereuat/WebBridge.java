@@ -13,6 +13,7 @@ final class WebBridge {
         void shareOff();
         void settings();
         void alerts(String json); // 가족 알림 설정. 빈 글이면 모두 지웁니다
+        void quiet(String hours); // 초절전 시간 "HH:MM-HH:MM". 빈 글이면 끕니다
         void theme(boolean light);
         void appInfo(); // 설치된 버전과 업데이트 상태를 웹 화면에 알려 달라는 것
         void update();  // 지금 새 버전을 확인해 설치
@@ -38,6 +39,7 @@ final class WebBridge {
     /** 웹 화면이 밝은지 어두운지. 열릴 때와 바뀔 때마다 알려 줍니다. */
     /** 설정 탭의 앱 카드가 부릅니다. 답은 window.whereuatApp(글)로 돌아갑니다. */
     @JavascriptInterface public void appInfo() { run(host::appInfo); }
+    @JavascriptInterface public void quiet(String hours) { String h = Hours.parse(hours) == null ? "" : hours; run(() -> host.quiet(h)); }
     @JavascriptInterface public void update() { run(host::update); }
     @JavascriptInterface public void theme(String mode) { if ("light".equals(mode) || "dark".equals(mode)) run(() -> host.theme("light".equals(mode))); }
 }

@@ -25,7 +25,7 @@ function shim(L) { // 아래에서 쓰는 카카오 API만큼만 맞춥니다
     Map: class {
       constructor(e, o) { this.m = L.map(e, { zoomControl: false, center: o.center, zoom: 19 - o.level }); this.m.attributionControl.setPosition('bottomleft'); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(this.m); }
       getLevel() { return 19 - this.m.getZoom(); } setLevel(l) { this.m.setZoom(19 - l, { animate: false }); } setCenter(p) { this.m.setView(p, this.m.getZoom(), { animate: false }); } panTo(p) { this.m.panTo(p); } panBy(x, y) { this.m.panBy([x, y], { animate: false }); } relayout() { this.m.invalidateSize(); }
-      setBounds(b, t, r, d, l) { this.m.fitBounds(b.b, { paddingTopLeft: [l, t], paddingBottomRight: [r, d], animate: false }); } getBounds() { const b = this.m.getBounds(); return { contain: p => b.contains(p) }; }
+      setBounds(b, t, r, d, l) { this.m.fitBounds(b.b, { paddingTopLeft: [l, t], paddingBottomRight: [r, d], animate: false }); } getBounds() { const b = this.m.getBounds(), g = p => ll(p.lat, p.lng); return { contain: p => b.contains(p), getSouthWest: () => g(b.getSouthWest()), getNorthEast: () => g(b.getNorthEast()) }; } getCenter() { const c = this.m.getCenter(); return ll(c.lat, c.lng); }
     },
     Polyline: class extends Base { constructor(o) { super(); this.o = L.polyline(o.path, { weight: o.strokeWeight, color: o.strokeColor, opacity: o.strokeOpacity, dashArray: o.strokeStyle === 'shortdash' ? '6 6' : null, interactive: false }); if (o.map) this.setMap(o.map); } },
     CustomOverlay: class extends Base { constructor(o) { super(); const w = document.createElement('div'); w.style.cssText = `width:max-content;transform:translate(${-(o.xAnchor ?? .5) * 100}%,${-(o.yAnchor ?? .5) * 100}%)`; w.append(o.content); this.o = L.marker(o.position || [37.5, 127], { icon: L.divIcon({ className: '', html: w, iconSize: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: (o.zIndex || 0) * 1000 }); if (o.map) this.setMap(o.map); } setPosition(p) { this.o.setLatLng(p); } setZIndex(z) { this.o.setZIndexOffset(z * 1000); } },
@@ -214,7 +214,31 @@ K.event.addListener(map, 'dragstart', () => setFollow(false));
 // ---------- 지도에서 고르기
 let picking = null; const [hintText, hintStop] = $('hint').children; hintStop.textContent = '취소';
 function hint(t) { $('hint').hidden = !t; $('app').classList.toggle('picking', !!t); hintText.textContent = t || ''; if (!t) window.tab?.back(); }
-hintStop.onclick = () => { picking = null; hint(''); };
+hintStop.onclick = () => { const f = areaDone; picking = null; areaOff(); hint(''); f?.(null); };
+
+// ---------- 지도에서 구역(원) 정하기. 원은 화면 가운데에 있고, 지도를 움직이고 확대·축소하거나 손잡이를 끌어 맞춥니다
+const $area = $('area'), [ring, areaMsg, areaBar] = $area.children, grip = ring.firstElementChild, [areaFind, areaOk] = areaBar.children; let areaDone = null, ringR = 100;
+const perPx = () => { const b = map.getBounds(), c = map.getCenter().getLat(); return km([c, b.getSouthWest().getLng()], [c, b.getNorthEast().getLng()]) * 1000 / box.clientWidth; }; // 화면 1픽셀이 몇 m인지
+const ringMax = () => Math.min(box.clientWidth, box.clientHeight) / 2 - 28;
+function drawRing(r) {
+  ringR = Math.max(36, Math.min(ringMax(), r)); ring.style.width = ring.style.height = ringR * 2 + 'px';
+  const m = ringR * perPx(), t = m < 200 ? '너무 좁습니다. 조금 넓혀 주세요' : m > 5000 ? '너무 넓습니다. 조금 좁혀 주세요' : ''; areaMsg.textContent = t; areaMsg.hidden = !t; areaOk.disabled = !!t;
+}
+function areaOff() { areaDone = null; $area.hidden = true; }
+function pickArea(z, cb) { // z: 전에 정한 구역 { lat, lon, r }. cb에는 새 구역이나, 취소하면 null을 줍니다
+  picking = null; areaDone = cb; hint('지도를 움직여 원에 맞추세요'); window.tab?.('map', true); $area.hidden = false; setFollow(false); auto = false;
+  setTimeout(() => { if (areaDone !== cb) return; map.relayout(); // 탭이 바뀐 뒤 지도 크기가 정해지면
+    const r = z?.r || 800; if (z?.lat != null) map.setCenter(LL([z.lat, z.lon])); else if (gps) map.setCenter(LL([gps.lat, gps.lon]));
+    let l = 1; while (l < 12 && r / (.26 * 2 ** (l - 1)) > ringMax() * .8) l++; map.setLevel(l); if (l > 1 && r / perPx() < ringMax() * .42) map.setLevel(l - 1);
+    drawRing(r / perPx()); const was = ringR; setTimeout(() => { if (areaDone === cb && ringR === was) drawRing(r / perPx()); }, 300); }, 80); // 배율이 늦게 반영되는 지도에서도 크기가 맞게 한 번 더
+}
+let grab = 0; grip.onpointerdown = e => { grab = ringR - e.clientX; grip.setPointerCapture(e.pointerId); e.preventDefault(); };
+grip.onpointermove = e => { if (grip.hasPointerCapture(e.pointerId)) drawRing(e.clientX + grab); };
+grip.onkeydown = e => { const d = { ArrowRight: 8, ArrowLeft: -8 }[e.key]; if (d) { e.preventDefault(); drawRing(ringR + d); } };
+K.event.addListener(map, 'zoom_changed', () => { if (!$area.hidden) drawRing(ringR); });
+areaFind.innerHTML = $('seek').innerHTML; areaFind.setAttribute('aria-label', '장소 검색'); areaFind.title = '장소 검색';
+areaFind.onclick = () => { const f = areaDone, r = ringR * perPx(); window.askPlace?.('pin', q => pickArea({ lat: q.p[0], lon: q.p[1], r }, f)); };
+areaOk.onclick = () => { const f = areaDone, c = map.getCenter(), z = { lat: +c.getLat().toFixed(6), lon: +c.getLng().toFixed(6), r: Math.round(ringR * perPx()) }; areaOff(); hint(''); f?.(z); };
 K.event.addListener(map, 'click', e => {
   if (!picking) return;
   const done = picking, p = [e.latLng.getLat(), e.latLng.getLng()], plain = { n: '지도에서 고른 곳', p }; picking = null; hint(''); if (!K.services) return done(plain);
@@ -317,7 +341,8 @@ window.kk = {
   results, focusPin, spot: showPlace, search: K.services ? kakaoSearch : spareSearch,
   sync: update, reset() { drawn = null; }, // reset: 출발지나 도착지가 바뀌어 경로를 새로 그려야 할 때
   fit() { setFollow(false); wide = !S.open; near = false; update(); refit(); },
-  pick(t, cb) { picking = cb; hint(t); window.tab?.('map', true); }, // 고르는 동안만 지도 탭으로 갑니다
+  area: pickArea,
+  pick(t, cb) { $area.hidden = true; picking = cb; hint(t); window.tab?.('map', true); }, // 고르는 동안만 지도 탭으로 갑니다
   family(list, state) { fam = { list, state }; drawFam(); },
   person(p, id) { first = false; sel = id; showFam(true); choose(id); go(p); },
   home() { drawn = null; first = true; showFam(true); update(); fitFam(); } // 경로를 닫고 가족 위치만 봅니다

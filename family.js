@@ -20,7 +20,8 @@ function ago(tst) {
   const m = Math.max(0, Math.round(srv() / 60000 - tst / 60));
   return m < 1 ? '방금' : m < 60 ? m + '분 전' : m < 1440 ? Math.floor(m / 60) + '시간 전' : Math.floor(m / 1440) + '일 전';
 }
-const fresh = l => !!l && srv() / 1000 - l.tst < 900, state = l => !l ? '오프라인' : fresh(l) ? '온라인' : ago(l.tst); // 15분 안에 위치가 왔으면 온라인
+const eco = l => !!l?.eco && srv() / 1000 - l.tst < 2700; // 초절전 시간이라 30분마다 보내는 중
+const fresh = l => !!l && srv() / 1000 - l.tst < 900 || eco(l), state = l => !l ? '오프라인' : eco(l) ? '절전 중' : fresh(l) ? '온라인' : ago(l.tst); // 15분 안에 위치가 왔으면 온라인
 function eta(l) { // 경로를 골랐고, 그 경로 위에 있을 때만 도착 예상 시각을 냅니다. 아니면 비워 둡니다.
   try {
     if (!LIVE || !S.open || S.mode !== 'go' || srv() / 1000 - l.tst > 1200) return '';
@@ -72,7 +73,7 @@ function push() { // 서버 시각으로 1분에 한 번. 앱과 같은 경계�
   const tst = Math.round((gps.at + skew) / 1000), p = [gps.lat, gps.lon], min = t => Math.floor((t + skew) / 60000);
   if (tst <= last.tst || min(now) <= min(last.at)) return;
   last = { at: now, tst, p };
-  D.update(D.ref(db, 'dev/' + mine()), { lat: p[0], lon: p[1], acc: Math.round(gps.acc), tst, batt: power ? Math.round(power.level * 100) : null, by: DEV })
+  D.update(D.ref(db, 'dev/' + mine()), { lat: p[0], lon: p[1], acc: Math.round(gps.acc), tst, batt: power ? Math.round(power.level * 100) : null, by: DEV, eco: null })
     .catch(e => { console.warn(e); last.at = 0; });
 }
 window.familyGps = push;
@@ -113,6 +114,7 @@ async function shareOn() {
   await set('tokens/' + t, { u: user.uid, f: fid });
   if (fresh) await set(`families/${fid}/members/${user.uid}/token`, t);
   if (!APP) await sendHere(); // 앱 안에서는 앱이 보냅니다
+  if (zone.lat != null) await set(`dev/${t}/home`, zone); // 공유를 끌 때 지워진 귀가 알림을 다시 넣습니다
   sharing = true; subs[t]?.(); delete subs[t]; watchTokens(); push();
 }
 async function shareOff() {
@@ -197,10 +199,36 @@ function alertSheet(m) {
   const mineOn = !!fam?.members?.[user.uid]?.token && sharing === true; // 앱은 내 위치 공유가 도는 동안에만 가족을 봅니다
   sheet(`${m.name} 알림`, !mineOn ? '알림은 이 휴대폰으로 옵니다. 내 위치 공유를 켜 두어야 받을 수 있습니다.' : m.token ? '알림은 이 휴대폰으로 옵니다' : '알림은 이 휴대폰으로 옵니다. 이 사람이 위치 공유를 켜야 받을 수 있습니다.',
     card(...alerts.places.flatMap(p => [sw(p.name + '에 도착하면', a.arrive.includes(p.id), flipIn(a.arrive, p.id)), sw(p.name + '에서 출발하면', a.leave.includes(p.id), flipIn(a.leave, p.id))]),
-      sw('배터리가 20% 아래로', a.batt, () => { a.batt = !a.batt; }), sw('3시간 넘게 위치가 안 오면', a.stale, () => { a.stale = !a.stale; })),
+      sw('배터리가 20% 아래로', a.batt, () => { a.batt = !a.batt; }), sw('3시간 넘게 위치가 안 오면', a.stale, () => { a.stale = !a.stale; }), sw('집에 거의 다 왔을 때', a.home !== false, () => { a.home = a.home === false; })),
     h('div', { className: 'chips' }, h('small', { textContent: '장소' }), ...alerts.places.map(chip), alerts.places.length < 8 ? add : null),
     alerts.places.length ? null : h('p', { className: 'q', textContent: '장소를 추가하면 그곳에 도착하거나 출발할 때 알려 드립니다.' }));
 }
+// ---------- 귀가 알림: 내가 정한 구역에 정한 시간대에 들어서면 하루 한 번 가족에게 알립니다. 설정은 내 위치와 함께 서버에 두어 가족의 앱이 읽습니다
+const HRS = /^\d\d:\d\d-\d\d:\d\d$/, zone = { on: false, lat: null, lon: null, r: 800, hours: '17:00-22:00', wk: true, hol: true, ...jget('famHome') };
+const quiet = { on: false, hours: '00:00-06:00', ...jget('famQuiet') }; // 초절전 시간. 이 휴대폰에만
+const span = s => s.replace('-', '–'), inHours = s => { const [a, b] = s.split('-'), t = new Date(srv()).toTimeString().slice(0, 5); return a < b ? t >= a && t < b : t >= a || t < b; };
+const flip = (t, on, fn) => { const b = h('button', { type: 'button', className: 'sw', onclick: () => { b.setAttribute('aria-checked', !on); on = !on; fn(on); } }, h('span', {}, h('b', { textContent: t })), h('span', { className: 'k' })); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!on); return b; };
+const hrs = v => { const [a, b] = v.split('-').map((x, i) => { const e = h('input', { type: 'time', value: x, required: true }); e.setAttribute('aria-label', i ? '끝 시각' : '시작 시각'); return e; }), box = h('div', { className: 'hrs' }, a, h('span', { textContent: '부터' }), b); box.read = () => { const s = a.value.slice(0, 5) + '-' + b.value.slice(0, 5); return HRS.test(s) && a.value !== b.value ? s : ''; }; return box; };
+const homeNote = () => !zone.on ? '집 근처에 오면 가족에게 알려 줍니다' : `${zone.wk ? '주중' : '매일'} ${span(zone.hours)}${zone.hol ? ' · 공휴일 제외' : ''}`;
+function homeSheet(d = { ...zone, on: zone.lat == null || zone.on }) {
+  const time = hrs(d.hours), warn = h('p', { className: 'fwarn', role: 'status', hidden: true }), say = t => { warn.textContent = t; warn.hidden = false; };
+  const spot = icb(plain('', () => { if (!window.kk?.area) return say('지도를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.'); d.hours = time.read() || d.hours; pop.close();
+    window.kk.area(d.lat == null ? null : d, z => homeSheet(z ? { ...d, ...z } : d)); }), 'pin', d.lat == null ? '지도에서 구역 정하기' : '구역 바꾸기');
+  sheet('귀가 알림', '정한 시간에 구역으로 들어오면 하루 한 번, 가족에게 "집에 거의 다 왔어요"라고 알립니다', card(flip('켜기', d.on, v => { d.on = v; })),
+    h('div', { className: 'chips' }, spot, d.lat == null ? null : h('small', { textContent: '구역을 정했습니다' })), time,
+    card(flip('주중만 (월–금)', d.wk, v => { d.wk = v; }), flip('공휴일은 빼기', d.hol, v => { d.hol = v; })), warn,
+    two(plain('취소', () => pop.close()), pri(plain('저장', async () => {
+      const t = time.read(); if (!t) return say('시작과 끝 시각을 다르게 골라 주세요.'); if (d.on && d.lat == null) return say('지도에서 구역을 먼저 정해 주세요.');
+      const next = { ...d, hours: t }; try { if (next.lat != null && mine() && sharing) await set(`dev/${mine()}/home`, next); } catch (e) { console.error(e); return say('저장하지 못했습니다. 인터넷 연결을 확인해 주세요.'); }
+      Object.assign(zone, next); keep('famHome', JSON.stringify(zone)); pop.close(); draw(); }))));
+}
+function quietSheet() {
+  let on = quiet.on; const time = hrs(quiet.hours), warn = h('p', { className: 'fwarn', role: 'status', hidden: true });
+  sheet('초절전 시간', '이 시간에 가만히 있으면 30분마다만 위치를 보내고, 가족 알림도 받지 않습니다. 그동안의 일은 앱을 열어 확인하세요. 움직이기 시작하면 바로 보통 때로 돌아갑니다.', card(flip('켜기', on, v => { on = v; })), time, warn,
+    two(plain('취소', () => pop.close()), pri(plain('저장', () => { const t = time.read(); if (!t) { warn.textContent = '시작과 끝 시각을 다르게 골라 주세요.'; warn.hidden = false; return; }
+      Object.assign(quiet, { on, hours: t }); keep('famQuiet', JSON.stringify(quiet)); pop.close(); draw(); }))));
+}
+function tellQuiet() { const q = quiet.on ? quiet.hours : ''; if (!APP?.quiet || q === toldQ) return; toldQ = q; try { APP.quiet(q); } catch (e) { console.warn(e); } }
 function addPlace(m) { // 장소 검색(현재 위치, 지도에서 선택 포함)으로 고르고 이름을 붙입니다. 고르지 않고 닫으면 알림 창으로 돌아옵니다
   if (!window.askPlace) return; pop.close(); let got = false;
   document.getElementById('find').addEventListener('close', () => setTimeout(() => { if (!got && !document.querySelector('.picking')) alertSheet(m); }, 80), { once: true });
@@ -212,17 +240,17 @@ function nameSheet(q, m) {
     two(plain('취소', () => alertSheet(m)), pri(plain('저장', () => { const name = box.value.trim(); if (!name) return box.focus();
       alerts.places.push({ id: rnd(4), name, lat: +q.p[0].toFixed(6), lon: +q.p[1].toFixed(6), r: 150 }); saveAlerts(); tellAlerts(); alertSheet(m); }))));
 }
-let toldA = null;
+let toldA = null, toldQ = null;
 function tellAlerts() { // 앱에 넘기는 것: 볼 사람의 위치 열쇠와 고른 알림, 장소, 그리고 앱이 내 이름으로 위치를 읽을 때 쓸 로그인 정보. 확실히 알 때만 넘깁니다
   if (!APP?.alerts || !ready || user && (!known || fid && !fam)) return;
   let out = '';
   if (user && fam) {
-    const ids = new Set(alerts.places.map(p => p.id)), people = list().filter(m => m.u !== user.uid && m.token && alerts.who[m.u]).map(m => {
-      const a = alerts.who[m.u], pick = k => (Array.isArray(a[k]) ? a[k] : []).filter(x => ids.has(x));
-      return { id: m.u, name: m.name, token: m.token, arrive: pick('arrive'), leave: pick('leave'), batt: !!a.batt, stale: !!a.stale };
-    }).filter(x => x.arrive.length || x.leave.length || x.batt || x.stale);
+    const ids = new Set(alerts.places.map(p => p.id)), people = list().filter(m => m.u !== user.uid && m.token).map(m => {
+      const a = alerts.who[m.u] || {}, z = locs[m.token]?.home, pick = k => (Array.isArray(a[k]) ? a[k] : []).filter(x => ids.has(x));
+      return { id: m.u, name: m.name, token: m.token, arrive: pick('arrive'), leave: pick('leave'), batt: !!a.batt, stale: !!a.stale, home: a.home !== false, ...(z?.on ? { zone: z } : {}) };
+    }).filter(x => x.arrive.length || x.leave.length || x.batt || x.stale || x.home);
     const used = new Set(people.flatMap(x => [...x.arrive, ...x.leave]));
-    if (people.length && user.refreshToken) out = JSON.stringify({ key: cfg.apiKey, rt: user.refreshToken, people, places: alerts.places.filter(p => used.has(p.id)).map(p => ({ id: p.id, name: p.name, lat: p.lat, lon: p.lon, r: p.r || 150 })) });
+    if (people.length && user.refreshToken) out = JSON.stringify({ key: cfg.apiKey, rt: user.refreshToken, hol: Object.entries(window.APP_CONFIG.holidays || {}).flatMap(([y, d]) => d.split(' ').map(x => y + '-' + x)), people, places: alerts.places.filter(p => used.has(p.id)).map(p => ({ id: p.id, name: p.name, lat: p.lat, lon: p.lon, r: p.r || 150 })) });
   }
   if (out === toldA) return; toldA = out; try { APP.alerts(out); } catch (e) { console.warn(e); }
 }
@@ -255,7 +283,7 @@ function about() { // 앱 안에서는 설치된 버전과 업데이트를 여�
   return apk ? [sec('앱'), card(line('Android 앱', v || '화면이 꺼져도 위치를 보냅니다', icb(h('a', { className: 'btn', href: apk }), 'down', '앱 받기', true)))] : [];
 }
 function draw() {
-  tellApp(); tellAlerts();
+  tellApp(); tellAlerts(); tellQuiet();
   if ($f.contains(document.activeElement) && [prompt_, linkBox, nameBox].includes(document.activeElement)) return familySync(); // 글을 적는 중에는 다시 그리지 않습니다
   const out = [h('h2', { textContent: '설정' })];
   if (!cfg) out.push(h('p', { textContent: 'Firebase 연결을 준비하고 있습니다.' }));
@@ -303,6 +331,8 @@ function draw() {
     out.push(sec('위치'), card(sw, APP ? line('위치 권한 · 배터리', '화면이 꺼져도 보내려면 "항상 허용"으로', appBtn()) : !on ? null : h('div', { className: 'ctl' },
       !here() && locs[me.token]?.by !== 'app' ? btn('이 기기에서 보내기', sendHere) : null,
       (b => { b.setAttribute('aria-expanded', setup); return b; })(icb(btn('', () => { setup = !setup; }), 'phone', '화면이 꺼져도 공유')))));
+    if (on || APP) out.push(sec('귀가 알림 · 절전'), card(on ? line('귀가 알림', homeNote(), icb(btn('', () => homeSheet()), 'pen', '귀가 알림 설정', true)) : null,
+      APP ? line('초절전 시간', !APP.quiet ? '앱을 새 버전으로 올리면 쓸 수 있습니다' : quiet.on ? span(quiet.hours) + ' · 알림 안 받음' : '꺼짐', APP.quiet ? icb(btn('', quietSheet), 'pen', '초절전 시간 설정', true) : null) : null));
     if (msg) { out.push(note()); }
     if (on && setup && !APP) out.push(guide(me.token));
     out.push(h('small', { textContent: '마지막 위치 하나만 저장하고 이동 기록은 남기지 않습니다. 공유를 끄면 저장된 위치도 지워집니다.' }));
@@ -334,8 +364,8 @@ if (cfg) try {
   const beat = () => { setTimeout(beat, 60000 - srv() % 60000 + 1000); // 서버 시각의 매분: 이 화면이 보내는 중이면 위치를 새로 잡아 보냅니다
     if (here() && gps) navigator.geolocation.getCurrentPosition(p => onFix(p.coords), push, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }); };
   setTimeout(beat, 60000 - srv() % 60000 + 1000);
-  const $beat = document.getElementById('beat'), count = () => { // 지도 왼쪽 위: 모두 함께 갱신되는 다음 5분 경계까지 남은 분:초
-    if (document.hidden) return; $beat.hidden = !fam; const s = Math.ceil((300000 - srv() % 300000) / 1000); $beat.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const $beat = document.getElementById('beat'), count = () => { // 지도 왼쪽 위: 모두 함께 갱신되는 다음 5분 경계까지 남은 분:초 (내 초절전 시간에는 30분 경계까지)
+    if (document.hidden) return; $beat.hidden = !fam; const T = APP?.quiet && quiet.on && inHours(quiet.hours) ? 1800000 : 300000, s = Math.ceil((T - srv() % T) / 1000); $beat.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   count(); setInterval(count, 1000);
   addEventListener('hashchange', draw);
 } catch (e) { console.error(e); msg = 'Firebase에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'; draw(); }

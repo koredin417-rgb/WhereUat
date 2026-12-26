@@ -26,6 +26,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ServiceController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLog;
+import org.robolectric.shadows.ShadowSystemClock;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -121,6 +122,58 @@ public class AlertsTest {
         assertNull(AlertConfig.parse(settings("", HOME)));
         assertNull(AlertConfig.parse(settings(person("u1", "아빠", DAD, "\"arrive\":[],\"leave\":[],\"batt\":false,\"stale\":false"), HOME)));
         assertNotNull(AlertConfig.parse(WATCH_DAD));
+    }
+
+    // ---------- 초절전 시간과 귀가 알림
+    private static String clock(long ms) { return new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(new java.util.Date(ms)); }
+    private static String around() { long n = System.currentTimeMillis(); return clock(n - 3600_000) + "-" + clock(n + 3600_000); }
+    private static String later() { long n = System.currentTimeMillis(); return clock(n + 5 * 3600_000) + "-" + clock(n + 6 * 3600_000); }
+    private static String zone(String hours) { return "{\"on\":true,\"lat\":37.5,\"lon\":127.0,\"r\":1000,\"hours\":\"" + hours + "\",\"wk\":false,\"hol\":false}"; }
+    private static String withZone(String location, String zone) { return location.replace("}", ",\"home\":" + zone + "}"); }
+
+    @Test public void quietHours_nothingIsAsked_andWhatHappenedIsNotToldLater() throws Exception {
+        assertTrue(Alerts.set(c, WATCH_DAD)); login();
+        net.put("/dev/" + DAD + ".json", 200, location(3000, nowSec() - 60, "80")); look();
+        ShareService.prefs(c).edit().putString("quiet", around()).apply();
+        assertFalse(Alerts.on(c));
+        int asked = net.seen.size();
+        ShadowSystemClock.advanceBy(Duration.ofHours(2)); Alerts.check(c); Thread.sleep(200);
+        assertEquals("초절전 시간에는 묻지도 않는다", asked, net.seen.size());
+        ShareService.prefs(c).edit().remove("quiet").apply();
+        net.put("/dev/" + DAD + ".json", 200, location(20, nowSec(), "10")); look();
+        assertEquals("그동안의 도착과 배터리는 나중에도 알리지 않는다", 0, notes().size());
+        net.put("/dev/" + DAD + ".json", 200, location(3000, nowSec() + 60, "10")); look();
+        assertEquals("그 뒤의 일은 다시 알린다", 1, notes().size());
+    }
+
+    @Test public void homeAlert_comesFromTheZoneOnTheServer() throws Exception {
+        assertTrue(Alerts.set(c, settings(person("u1", "엄마", MOM, "\"home\":true"), ""))); login();
+        assertFalse("구역을 아직 모르면 자주 보지 않는다", Alerts.on(c));
+        net.put("/dev/" + MOM + ".json", 200, withZone(location(5000, nowSec() - 60, "80"), zone(around()))); look();
+        assertTrue("정한 시간대에는 1분마다 본다", Alerts.on(c));
+        net.put("/dev/" + MOM + ".json", 200, withZone(location(400, nowSec(), "80"), zone(around()))); look(); look();
+        assertEquals(1, notes().size());
+        assertEquals("엄마", notes().get(0).extras.getString(Notification.EXTRA_TITLE));
+        assertEquals("집에 거의 다 왔어요", notes().get(0).extras.getString(Notification.EXTRA_TEXT));
+        net.put("/dev/" + MOM + ".json", 200, withZone(location(400, nowSec(), "80"), zone(later()))); look();
+        assertFalse("시간대 밖에서는 자주 보지 않는다", Alerts.on(c));
+        net.put("/dev/" + MOM + ".json", 200, location(400, nowSec(), "80")); look();
+        assertNull("본인이 끄면 구역도 잊는다", stored().people.get(0).zone);
+    }
+
+    @Test public void homeZone_andHolidays_areKeptFromThePage() {
+        String j = settings(person("u1", "엄마", MOM, "\"home\":true,\"zone\":" + zone("17:00-22:00")), "").replace("\"people\"", "\"hol\":[\"2027-03-01\",\"x\"],\"people\"");
+        assertTrue(Alerts.set(c, j));
+        assertEquals(Collections.singleton(20270301), stored().holidays);
+        assertEquals("17:00-22:00", stored().people.get(0).zone.hours.toString());
+    }
+
+    @Test public void quiet_fromThePageIsStored_andBadValuesClearIt() {
+        MainActivity a = open();
+        bridge(a).quiet("00:00-06:00"); settle();
+        assertEquals("00:00-06:00", ShareService.prefs(c).getString("quiet", ""));
+        bridge(a).quiet("nonsense"); settle();
+        assertEquals("", ShareService.prefs(c).getString("quiet", ""));
     }
 
     // ---------- 웹 화면이 부르는 것 (WhereUatApp.alerts)

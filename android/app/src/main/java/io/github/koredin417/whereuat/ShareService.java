@@ -67,6 +67,7 @@ public class ShareService extends Service implements LocationListener {
     private PowerManager.WakeLock awake;
     private final Runnable late = () -> { if (waiting && latest != null) deliver(latest); rested(); };
     private boolean resting;
+    private boolean eco;         // 마지막으로 보낼 때 초절전 시간이었는지
     private long coarse;         // 쉬는 동안 받은 마지막 위치가 잡힌 때 (Location.getElapsedRealtimeNanos)
     private long every;          // 지금 위치를 묻고 있는 간격
     private Sensor motion;       // 걸어 둔 큰 움직임 센서. 걸지 않았으면 null
@@ -77,6 +78,9 @@ public class ShareService extends Service implements LocationListener {
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("share", MODE_PRIVATE); }
     static String token(Context c) { return prefs(c).getString("token", ""); }
     static boolean on(Context c) { return prefs(c).getBoolean("on", false) && !token(c).isEmpty(); }
+    private static Hours hours(Context c) { return Hours.parse(prefs(c).getString("quiet", "")); }
+    /** 지금이 이 휴대폰의 초절전 시간인지. */
+    static boolean quiet(Context c) { Hours h = hours(c); return h != null && h.in(ServerClock.now()); }
     static boolean has(Context c, String p) { return c.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
     static boolean canLocate(Context c) { return has(c, Manifest.permission.ACCESS_FINE_LOCATION) || has(c, Manifest.permission.ACCESS_COARSE_LOCATION); }
     static boolean canBackground(Context c) { return canLocate(c) && (Build.VERSION.SDK_INT < 29 || has(c, Manifest.permission.ACCESS_BACKGROUND_LOCATION)); }
@@ -116,7 +120,7 @@ public class ShareService extends Service implements LocationListener {
     }
 
     /** 위치를 묻는 간격. 가족 알림을 켜 두었으면 쉬는 동안에도 1분마다 묻습니다: 화면이 꺼져 있으면 위치가 올 때에야 가족 알림을 봅니다. */
-    private long pace() { return !resting || Alerts.on(this) ? CHECK : RestRules.every(motion != null); }
+    private long pace() { return resting && quiet(this) ? ServerClock.LULL : !resting || Alerts.on(this) ? CHECK : RestRules.every(motion != null); }
 
     private boolean fused() { return Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER); }
 
@@ -131,10 +135,17 @@ public class ShareService extends Service implements LocationListener {
 
     private PendingIntent beatIntent() { return PendingIntent.getForegroundService(this, 2, new Intent(this, ShareService.class).setAction(BEAT), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT); }
 
+    /** 다음 차례까지. 초절전 시간에 쉬는 동안은 30분 경계마다, 그리고 시간대가 끝날 때입니다. */
+    private long next() {
+        long now = ServerClock.now();
+        if (!resting) return ServerClock.until(now, ServerClock.MOVING);
+        return quiet(this) ? Math.min(ServerClock.until(now, ServerClock.LULL), hours(this).left(now) + ServerClock.LATE) : ServerClock.until(now, ServerClock.ALL);
+    }
+
     /** 다음에 모두 함께 보낼 서버 시각에 깨웁니다. 정확한 알람은 배터리 제한을 푼 휴대폰에서 됩니다. 안 되면 조금 늦고, 그때는 위치가 올 때 보냅니다. */
     private void alarm() {
         AlarmManager am = getSystemService(AlarmManager.class);
-        long at = SystemClock.elapsedRealtime() + ServerClock.until(ServerClock.now(), resting ? ServerClock.ALL : ServerClock.MOVING);
+        long at = SystemClock.elapsedRealtime() + next();
         try {
             if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) { am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, beatIntent()); return; }
         } catch (SecurityException e) { Log.w("WhereUat", "정확한 알람을 쓸 수 없음", e); }
@@ -148,7 +159,8 @@ public class ShareService extends Service implements LocationListener {
         awake.acquire(WAIT + 20_000); // 잡고 보내는 동안만. 끝나면 바로 놓습니다
         watchFamily();
         if (resting) { // 한참 확인하지 못한 자리를 지금 것처럼 보내지는 않습니다
-            if (SystemClock.elapsedRealtime() - heard <= 2 * ServerClock.ALL + CHECK) deliver(pin());
+            if (SystemClock.elapsedRealtime() - heard <= 2 * (eco || quiet(this) ? ServerClock.LULL : ServerClock.ALL) + CHECK) deliver(pin());
+            if (pace() != every) listen(); // 초절전 시간이나 가족의 귀가 시간대가 시작되거나 끝났습니다
             rested();
             return;
         }
@@ -221,19 +233,20 @@ public class ShareService extends Service implements LocationListener {
         if (sending) return;
         Location l = steady(raw);
         long now = SystemClock.elapsedRealtime(), server = ServerClock.now();
-        if (sent != null && !ServerClock.due(server - (now - sentAt), server, l.distanceTo(sent) >= Math.max(RestRules.MOVED, l.getAccuracy()))) return;
+        boolean lull = quiet(this), moved = sent != null && l.distanceTo(sent) >= Math.max(RestRules.MOVED, l.getAccuracy());
+        if (sent != null && lull == eco && !ServerClock.due(server - (now - sentAt), server, moved ? ServerClock.MOVING : lull && resting ? ServerClock.LULL : ServerClock.ALL)) return;
         long nanos = l.getElapsedRealtimeNanos(), tst = nanos == 0 ? l.getTime() : server - (now - nanos / 1_000_000); // 잡힌 때를 서버 시각으로
         sending = true;
         BatteryManager bm = getSystemService(BatteryManager.class);
         int batt = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-        String json = String.format(Locale.US, "{\"lat\":%.6f,\"lon\":%.6f,\"acc\":%d,\"tst\":%d,\"batt\":%s,\"by\":\"app\"}",
-                l.getLatitude(), l.getLongitude(), Math.round(l.getAccuracy()), tst / 1000, batt >= 0 && batt <= 100 ? "" + batt : "null");
+        String json = String.format(Locale.US, "{\"lat\":%.6f,\"lon\":%.6f,\"acc\":%d,\"tst\":%d,\"batt\":%s,\"by\":\"app\",\"eco\":%s}",
+                l.getLatitude(), l.getLongitude(), Math.round(l.getAccuracy()), tst / 1000, batt >= 0 && batt <= 100 ? "" + batt : "null", lull ? "1" : "null");
         String t = token(this);
         net.execute(() -> {
             int code = post(t, json);
             onMain(() -> {
                 sending = false;
-                if (code / 100 == 2) { sent = l; sentAt = now; }
+                if (code / 100 == 2) { sent = l; sentAt = now; eco = lull; }
                 boolean no = code == 401 || code == 403; // 웹에서 공유를 끄면 서버가 거절합니다. 다시 켜면 그대로 이어집니다
                 if (!waiting) rested();
                 if (code > 0 && no != refused) { refused = no; getSystemService(NotificationManager.class).notify(1, note()); }

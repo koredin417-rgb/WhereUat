@@ -136,6 +136,13 @@ public class MainActivity extends Activity implements WebBridge.Host {
 
     @Override public void settings() { show(true); }
 
+    /** 초절전 시간. 바뀌었을 때만 서비스를 다시 맞춥니다. */
+    @Override public void quiet(String hours) {
+        if (hours.equals(ShareService.prefs(this).getString("quiet", ""))) return;
+        ShareService.prefs(this).edit().putString("quiet", hours).apply();
+        ShareService.start(this);
+    }
+
     // ---------- 설정 탭의 앱 카드: 버전과 업데이트를 웹 화면에서 바로
     @Override public void appInfo() { tellApp(); }
 

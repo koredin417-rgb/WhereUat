@@ -23,6 +23,8 @@ final class AlertConfig {
     final List<AlertRules.Person> people = new ArrayList<>();
     final List<AlertRules.Place> places = new ArrayList<>();
 
+    final Set<Integer> holidays = new LinkedHashSet<>(); // 20270301 같은 수
+
     private AlertConfig(String key, String rt) { this.key = key; this.rt = rt; }
 
     /** 올바르지 않거나 켜 둔 알림이 하나도 없으면 null이고, 그러면 모두 지웁니다. */
@@ -44,6 +46,12 @@ final class AlertConfig {
                 c.places.add(new AlertRules.Place(id, name(p, "장소"), lat, lon, Double.isNaN(r) ? 150 : Math.max(50, Math.min(2000, r)))); // 반경은 50~2000m
             }
 
+            list = o.optJSONArray("hol");
+            for (int i = 0; list != null && i < list.length() && i < 400; i++) {
+                String d = list.optString(i);
+                if (d.matches("\\d{4}-\\d{2}-\\d{2}")) c.holidays.add(Integer.parseInt(d.replace("-", "")));
+            }
+
             Set<String> seen = new HashSet<>();
             list = o.optJSONArray("people");
             for (int i = 0; list != null && i < list.length() && c.people.size() < MANY; i++) {
@@ -51,9 +59,11 @@ final class AlertConfig {
                 if (p == null) continue;
                 String id = str(p, "id"), token = str(p, "token");
                 Set<String> arrive = pick(p.optJSONArray("arrive"), ids), leave = pick(p.optJSONArray("leave"), ids);
-                boolean batt = p.optBoolean("batt"), stale = p.optBoolean("stale");
-                if (!id(id) || !token.matches("[0-9a-f]{40}") || arrive.isEmpty() && leave.isEmpty() && !batt && !stale || !seen.add(id)) continue;
-                c.people.add(new AlertRules.Person(id, name(p, "가족"), token, arrive, leave, batt, stale));
+                boolean batt = p.optBoolean("batt"), stale = p.optBoolean("stale"), home = p.optBoolean("home");
+                if (!id(id) || !token.matches("[0-9a-f]{40}") || arrive.isEmpty() && leave.isEmpty() && !batt && !stale && !home || !seen.add(id)) continue;
+                AlertRules.Person who = new AlertRules.Person(id, name(p, "가족"), token, arrive, leave, batt, stale);
+                who.home = home; who.zone = zone(p.optJSONObject("zone"));
+                c.people.add(who);
             }
             return c.people.isEmpty() ? null : c;
         } catch (JSONException | RuntimeException e) { return null; }
@@ -65,6 +75,26 @@ final class AlertConfig {
         if (s.isEmpty() || s.length() > ID) return false;
         for (int i = 0; i < s.length(); i++) if (s.charAt(i) < ' ') return false;
         return true;
+    }
+
+    /** 귀가 알림 설정 {on, lat, lon, r, hours, wk, hol}. 꺼 두었거나 올바르지 않으면 null. */
+    private static AlertRules.Zone zone(JSONObject o) {
+        if (o == null || !o.optBoolean("on")) return null;
+        double lat = o.optDouble("lat"), lon = o.optDouble("lon"), r = o.optDouble("r", 1000);
+        Hours h = Hours.parse(str(o, "hours"));
+        if (h == null || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180) || Double.isNaN(r)) return null;
+        return new AlertRules.Zone(lat, lon, Math.max(200, Math.min(5000, r)), h, o.optBoolean("wk"), o.optBoolean("hol"));
+    }
+
+    /** 서버의 위치에 함께 적힌 귀가 알림 설정. 본인이 바꾸면 앱을 열지 않아도 따라갑니다. */
+    static AlertRules.Zone zone(String body) {
+        try { return zone(new JSONObject(body).optJSONObject("home")); } catch (JSONException | RuntimeException e) { return null; }
+    }
+
+    /** 지금 1분마다 봐야 하는지: 늘 보는 알림이 있거나, 누군가의 귀가 시간대입니다. */
+    boolean busy(long now) {
+        for (AlertRules.Person p : people) if (!p.arrive.isEmpty() || !p.leave.isEmpty() || p.batt || p.stale || p.home && p.zone != null && p.zone.soon(now, holidays) != 0) return true;
+        return false;
     }
 
     /** 이름은 40자까지만 씁니다. */
@@ -86,11 +116,13 @@ final class AlertConfig {
 
     /** 저장해 두는 글. 받은 모양 그대로이고, 로그인 정보가 바뀌었으면 새것(rt)을 넣습니다. */
     String json(String rt) throws JSONException {
-        JSONArray ps = new JSONArray(), ws = new JSONArray();
+        JSONArray ps = new JSONArray(), ws = new JSONArray(), hs = new JSONArray();
         for (AlertRules.Place p : places) ps.put(new JSONObject().put("id", p.id).put("name", p.name).put("lat", p.lat).put("lon", p.lon).put("r", p.r));
+        for (int d : holidays) hs.put(String.format(java.util.Locale.US, "%04d-%02d-%02d", d / 10000, d / 100 % 100, d % 100));
         for (AlertRules.Person p : people) ws.put(new JSONObject().put("id", p.id).put("name", p.name).put("token", p.token)
-                .put("arrive", new JSONArray(p.arrive)).put("leave", new JSONArray(p.leave)).put("batt", p.batt).put("stale", p.stale));
-        return new JSONObject().put("key", key).put("rt", rt).put("people", ws).put("places", ps).toString();
+                .put("arrive", new JSONArray(p.arrive)).put("leave", new JSONArray(p.leave)).put("batt", p.batt).put("stale", p.stale).put("home", p.home)
+                .put("zone", p.zone == null ? null : new JSONObject().put("on", true).put("lat", p.zone.lat).put("lon", p.zone.lon).put("r", p.zone.r).put("hours", p.zone.hours.toString()).put("wk", p.zone.weekdays).put("hol", p.zone.noHolidays)));
+        return new JSONObject().put("key", key).put("rt", rt).put("hol", hs).put("people", ws).put("places", ps).toString();
     }
 
     /** 서버가 준 위치 {lat, lon, acc, tst, batt}. 없거나(null) 읽을 수 없으면 null. */
@@ -117,7 +149,7 @@ final class AlertConfig {
                 JSONObject j = o.optJSONObject(who), in = j == null ? null : j.optJSONObject("in");
                 if (j == null) continue;
                 AlertRules.State s = new AlertRules.State();
-                s.tst = j.optLong("t"); s.low = j.optBoolean("low"); s.stale = j.optBoolean("stale");
+                s.tst = j.optLong("t"); s.low = j.optBoolean("low"); s.stale = j.optBoolean("stale"); s.out = j.optInt("out"); s.home = j.optInt("home");
                 if (in != null) for (Iterator<String> k = in.keys(); k.hasNext(); ) { String place = k.next(); s.in.put(place, in.optBoolean(place)); }
                 all.put(who, s);
             }
@@ -131,7 +163,7 @@ final class AlertConfig {
             AlertRules.State s = e.getValue();
             JSONObject in = new JSONObject();
             for (Map.Entry<String, Boolean> p : s.in.entrySet()) in.put(p.getKey(), p.getValue().booleanValue());
-            o.put(e.getKey(), new JSONObject().put("t", s.tst).put("low", s.low).put("stale", s.stale).put("in", in));
+            o.put(e.getKey(), new JSONObject().put("t", s.tst).put("low", s.low).put("stale", s.stale).put("out", s.out).put("home", s.home).put("in", in));
         }
         return o.toString();
     }

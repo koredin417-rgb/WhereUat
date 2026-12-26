@@ -170,7 +170,7 @@ public class ShareServiceTest {
     private String sent(int n) { String r = net.seen.get(n - 1); return r.substring(r.indexOf("\r\n\r\n") + 4); }
     /** 집에서 북쪽으로 m미터 떨어진 위치를 보낼 때의 내용. */
     private static String json(double m, int acc, long tst) {
-        return String.format(Locale.US, "{\"lat\":%.6f,\"lon\":%.6f,\"acc\":%d,\"tst\":%d,\"batt\":71,\"by\":\"app\"}", LAT + m * M, LON, acc, tst);
+        return String.format(Locale.US, "{\"lat\":%.6f,\"lon\":%.6f,\"acc\":%d,\"tst\":%d,\"batt\":71,\"by\":\"app\",\"eco\":null}", LAT + m * M, LON, acc, tst);
     }
 
     // ---------- 보통 때: 1분마다 묻고 새 위치를 그대로 보낸다
@@ -355,6 +355,43 @@ public class ShareServiceTest {
         settle();
     }
     private void settle() throws Exception { idle(); for (int i = 0; i < 500 && sending(); i++) { Thread.sleep(10); idle(); } }
+
+    // ---------- 초절전 시간
+    private void quiet(long from, long to) { // 시험 시작(T0)에서 잰 분
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("HH:mm", Locale.US);
+        ShareService.prefs(c).edit().putString("quiet", f.format(new java.util.Date(T0 + from * MIN)) + "-" + f.format(new java.util.Date(T0 + to * MIN))).apply();
+    }
+
+    @Test public void quietHours_restingAsksAndSendsEveryThirtyMinutes() throws Exception {
+        fused(); motion(); quiet(-10, 45); alerts(true); share(); // 가족 알림을 켜 두었어도
+        rest("[fused 1800s low]");
+        assertEquals(T0 + 30 * MIN + ServerClock.LATE, ServerClock.now() + alarmIn());
+        assertTrue(sent(1), sent(1).contains("\"eco\":1"));
+        beat();
+        assertEquals(2, net.seen.size());
+        assertEquals("끝나는 때에 맞춰 깬다", T0 + 45 * MIN + ServerClock.LATE, ServerClock.now() + alarmIn());
+        beat();
+        assertEquals("끝나면 바로 보통 때로 알린다", 3, net.seen.size());
+        assertTrue(sent(3), sent(3).contains("\"eco\":null"));
+        assertEquals("[fused 60s low]", asking());
+        assertEquals(T0 + 50 * MIN + ServerClock.LATE, ServerClock.now() + alarmIn());
+    }
+
+    @Test public void quietHours_startingWhileResting_slowsDownAtTheNextBeat() throws Exception {
+        fused(); motion(); quiet(5, 120); share();
+        rest("[fused 300s low]");
+        beat();
+        assertEquals("[fused 1800s low]", asking());
+        assertTrue(sent(net.seen.size()), sent(net.seen.size()).contains("\"eco\":1"));
+        assertEquals(T0 + 30 * MIN + ServerClock.LATE, ServerClock.now() + alarmIn());
+    }
+
+    @Test public void quietHours_movingWakesAtOnce() throws Exception {
+        fused(); Triggers sensor = motion(); quiet(-10, 120); share();
+        rest("[fused 1800s low]");
+        sensor.fire(); idle();
+        assertEquals("[fused 60s high]", asking());
+    }
 
     @Test public void alarm_isSetForTheNextServerMinute_andFiveMinutesWhileResting() throws Exception {
         fused(); motion(); share();

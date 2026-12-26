@@ -34,7 +34,7 @@ final class Alerts {
     static final int NOTE = 3, ASK = 5; // 알림 번호(공유 1, 업데이트 2와 겹치지 않게)와 알림 권한 요청 번호
     private static final String TOKEN = "https://securetoken.googleapis.com/v1/token?key="; // 로그인 정보는 여기로만 보냅니다
     private static final String CHANNEL = "alerts";
-    private static final long EVERY = 60_000, EARLY = 5 * 60_000; // 1분에 한 번만 보고, ID 토큰은 끝나기 5분 전에 다시 받습니다
+    private static final long EVERY = 60_000, IDLE = 60 * 60_000, EARLY = 5 * 60_000; // 1분에 한 번만 보고(급한 것이 없으면 귀가 알림 설정만 1시간에 한 번), ID 토큰은 끝나기 5분 전에 다시 받습니다
     private static final int MAX = 32 * 1024;
 
     private static final ExecutorService bg = Executors.newSingleThreadExecutor(r -> new Thread(r, "alerts")); // 위치 전송과 다른 줄에서 돕니다
@@ -51,8 +51,16 @@ final class Alerts {
     /** 설정(cfg), 사람별 상태(state), 로그인이 거절됐는지(bad), 알림 권한을 물었는지(asked). */
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("alerts", Context.MODE_PRIVATE); }
 
-    /** 지금 볼 가족 알림이 있는지. 설정이 없거나, 로그인이 거절돼 쉬고 있으면 false입니다. */
-    static boolean on(Context c) { SharedPreferences p = prefs(c); return p.contains("cfg") && !p.getBoolean("bad", false); }
+    /** 볼 것이 있는지. 설정이 없거나, 로그인이 거절돼 쉬고 있으면 false입니다. */
+    private static boolean any(SharedPreferences p) { return p.contains("cfg") && !p.getBoolean("bad", false); }
+
+    /** 지금 1분마다 볼 가족 알림이 있는지. 초절전 시간에는 보지 않고, 귀가 알림은 정한 시간대에만 봅니다. */
+    static boolean on(Context c) {
+        SharedPreferences p = prefs(c);
+        if (!any(p) || ShareService.quiet(c)) return false;
+        AlertConfig cfg = AlertConfig.parse(p.getString("cfg", null));
+        return cfg != null && cfg.busy(ServerClock.now());
+    }
 
     /** 웹 화면이 넘긴 설정을 확인해 저장합니다. 올바르지 않거나 켜 둔 알림이 없으면 모두 지웁니다. 알릴 것이 있으면 true. */
     static boolean set(Context c, String json) {
@@ -82,7 +90,11 @@ final class Alerts {
         try {
             long now = SystemClock.elapsedRealtime();
             if (last != 0 && now - last < EVERY) return;
-            if (!on(c) || !busy.compareAndSet(false, true)) return;
+            SharedPreferences p = prefs(c);
+            if (!any(p)) return;
+            if (ShareService.quiet(c)) { if (!p.getBoolean("muted", false)) p.edit().putBoolean("muted", true).apply(); return; } // 초절전 시간에 생긴 일은 앱을 열어야 보입니다
+            if (last != 0 && now - last < IDLE && !on(c)) return;
+            if (!busy.compareAndSet(false, true)) return;
             mine = true;
             last = now;
             Context app = c.getApplicationContext();
@@ -109,12 +121,16 @@ final class Alerts {
 
         Map<String, AlertRules.State> all = AlertConfig.states(was);
         AlertRules.prune(all, cfg.people, cfg.places);
+        boolean muted = p.getBoolean("muted", false);
+        String zones = cfg.json(cfg.rt);
         List<AlertRules.Event> events = new ArrayList<>();
         for (AlertRules.Person who : cfg.people) {
             Answer a = http(db + who.token + ".json?auth=" + URLEncoder.encode(auth, "UTF-8"), null);
             if (a.code == 0) break;      // 인터넷이 끊겼습니다. 다음에 다시 봅니다
             if (a.code != 200) continue; // 이 사람의 위치는 볼 수 없습니다 (공유를 껐거나 가족에서 나감)
-            AlertRules.Result r = AlertRules.step(all.get(who.id), AlertConfig.reading(a.body), who, cfg.places, System.currentTimeMillis());
+            AlertRules.Reading at = AlertConfig.reading(a.body);
+            if (at != null) who.zone = AlertConfig.zone(a.body); // 공유를 잠깐 껐을 때는 알던 것을 둡니다
+            AlertRules.Result r = AlertRules.step(all.get(who.id), at, who, cfg.places, System.currentTimeMillis(), cfg.holidays);
             if (r.state != null) all.put(who.id, r.state);
             events.addAll(r.events);
         }
@@ -122,7 +138,10 @@ final class Alerts {
         synchronized (LOCK) {
             if (g != gen) return; // 그 사이 설정이 바뀌었으면 버립니다
             if (!state.equals(was)) p.edit().putString("state", state).apply();
+            if (!zones.equals(cfg.json(cfg.rt))) p.edit().putString("cfg", cfg.json(AlertConfig.parse(p.getString("cfg", null)).rt)).apply(); // 로그인 정보는 방금 바뀌었을 수 있어 저장된 것을 씁니다
+            if (muted) p.edit().remove("muted").apply();
         }
+        if (muted) return; // 초절전 뒤 첫 확인은 기준만 잡습니다
         for (AlertRules.Event e : events) note(c, e);
     }
 
