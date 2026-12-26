@@ -100,6 +100,63 @@ public class UpdateScreenTest {
         assertNull(button(open(), "자동 업데이트 허용하기"));
     }
 
+    // ---------- 웹 화면의 설정 탭에서 바로 (WhereUatApp.appInfo, update)
+    private WebBridge bridge(MainActivity a) { return (WebBridge) shadowOf(a.web).getJavascriptInterface("WhereUatApp"); }
+    private static void settle() { shadowOf(Looper.getMainLooper()).idle(); }
+
+    /** 웹 화면에 마지막으로 알려 준 앱 상태. */
+    private static org.json.JSONObject told(MainActivity a) throws Exception {
+        String js = shadowOf(a.web).getLastEvaluatedJavascript(), head = "window.whereuatApp&&window.whereuatApp(";
+        assertNotNull(js);
+        assertEquals(js, true, js.startsWith(head) && js.endsWith(")"));
+        return new org.json.JSONObject((String) new org.json.JSONTokener(js.substring(head.length(), js.length() - 1)).nextValue());
+    }
+
+    @Test public void page_isToldInstalledVersionWhenItAsks() throws Exception {
+        checkedJustNow();
+        MainActivity a = open();
+        bridge(a).appInfo();
+        settle();
+        org.json.JSONObject o = told(a);
+        assertEquals(Updater.version(c), o.getString("name"));
+        assertEquals(Updater.installed(c), o.getLong("code"));
+        assertEquals(true, o.getBoolean("allowed"));
+    }
+
+    @Test public void page_updateChecksNowAndTellsThePage() throws Exception {
+        checkedJustNow();
+        Updater.say(c, "지난번 상태"); // 방금 확인했더라도 누르면 다시 확인해야 이 글이 바뀝니다
+        MainActivity a = open();
+        bridge(a).update();
+        settle();
+        waitForStatus("최신 버전입니다");
+        assertEquals("최신 버전입니다", told(a).getString("status"));
+    }
+
+    @Test public void page_updateOpensInstallPermissionSettingsWhenNotAllowed() throws Exception {
+        checkedJustNow();
+        shadowOf(c.getPackageManager()).setCanRequestPackageInstalls(false);
+        MainActivity a = open();
+        bridge(a).appInfo();
+        settle();
+        assertEquals(false, told(a).getBoolean("allowed"));
+        bridge(a).update();
+        settle();
+        Intent started = shadowOf(c).getNextStartedActivity();
+        assertEquals(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, started.getAction());
+        assertEquals("package:" + c.getPackageName(), started.getDataString());
+    }
+
+    @Test public void page_isToldAgainWhenAppComesBack() throws Exception { // 설치 허용을 켜고 돌아오면 설정 탭이 바로 바뀌게
+        checkedJustNow();
+        shadowOf(c.getPackageManager()).setCanRequestPackageInstalls(false);
+        org.robolectric.android.controller.ActivityController<MainActivity> ctl = Robolectric.buildActivity(MainActivity.class, new Intent()).setup();
+        shadowOf(c.getPackageManager()).setCanRequestPackageInstalls(true);
+        ctl.pause().resume();
+        settle();
+        assertEquals(true, told(ctl.get()).getBoolean("allowed"));
+    }
+
     // ---------- 위치 공유 서비스: 화면을 열지 않아도 하루에 한 번
     private ShareService sharing() {
         shadowOf(c).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION);

@@ -251,6 +251,23 @@ public class AppScreenTest {
         assertEquals(Boolean.TRUE, ans.allowed);
     }
 
+    /** 실제 휴대폰의 웹 화면은 출처 끝에 "/"를 붙여 묻습니다. 이것을 남의 사이트로 보면 지도에서 내 위치를 영영 쓸 수 없습니다. */
+    @Test public void pageLocation_isAllowedWhenOriginEndsWithSlash() {
+        allowLocation();
+        MainActivity a = open();
+        Answer ans = new Answer();
+        shadowOf(a.web).getWebChromeClient().onGeolocationPermissionsShowPrompt("https://koredin417-rgb.github.io/", ans);
+        assertEquals(Boolean.TRUE, ans.allowed);
+    }
+
+    @Test public void pageLocation_isRefusedForOtherSitesWithSlash() {
+        allowLocation();
+        MainActivity a = open();
+        Answer ans = new Answer();
+        shadowOf(a.web).getWebChromeClient().onGeolocationPermissionsShowPrompt("https://example.com/", ans);
+        assertEquals(Boolean.FALSE, ans.allowed);
+    }
+
     @Test public void pageLocation_isRefusedForOtherSites() {
         allowLocation();
         MainActivity a = open();

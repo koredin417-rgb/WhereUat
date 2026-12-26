@@ -173,7 +173,7 @@ function startGps(asked) { // asked: 켜기를 눌러 다시 물었는데도 막
   for (const w of [watch, watch2]) if (w != null) navigator.geolocation.clearWatch(w);
   gpsMsg = ''; gpsOff = false;
   const fail = e => {
-    if (e.code === 1) { gps = null; gpsOff = !asked; gpsMsg = asked ? '사이트 설정에서 위치를 허용해 주세요' : '위치가 꺼져 출발지에서 계산했어요'; }
+    if (e.code === 1) { gps = null; gpsOff = !asked; gpsMsg = !asked ? '위치가 꺼져 출발지에서 계산했어요' : oldApp() ? '앱을 업데이트하면 내 위치를 쓸 수 있어요 (설정 탭 → 앱)' : window.WhereUatApp ? '휴대폰 설정의 앱 권한에서 위치를 허용해 주세요' : '사이트 설정에서 위치를 허용해 주세요'; }
     else if (!gps) gpsMsg = '위치를 잡지 못해 출발지에서 계산했어요';
     redraw();
   };
@@ -192,8 +192,9 @@ function whereAmI(ok, no) { // 한 번 묻기. 정확한 위치를 4초까지 �
   g.getCurrentPosition(p => end(p.coords), dead(true), { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
   g.getCurrentPosition(p => { rough = p.coords; settle(); }, dead(false), { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 });
 }
+const oldApp = () => !!window.WhereUatApp && !window.WhereUatApp.appInfo; // 1.6까지의 앱은 화면의 위치 요청을 잘못 거절합니다. 권한 탓이 아니라 업데이트하면 풀립니다
 const noGps = e => e?.code !== 1 ? '위치를 잡지 못했습니다. 휴대폰의 위치(GPS)가 켜져 있는지 보고 다시 누르거나, "지도에서 선택"을 써 주세요.' // 까닭에 맞게: 못 잡은 것과 권한이 꺼진 것은 고치는 곳이 다릅니다
-  : window.WhereUatApp ? '위치 권한이 꺼져 있습니다. 휴대폰 설정 → 앱 → WhereUat → 권한에서 위치를 허용해 주세요.' : '위치 권한이 꺼져 있습니다. 브라우저의 사이트 설정에서 위치를 허용해 주세요.';
+  : oldApp() ? '앱을 새 버전으로 올려야 현재 위치를 쓸 수 있습니다. 설정 탭 맨 아래 "앱"에서 업데이트해 주세요.' : window.WhereUatApp ? '위치 권한이 꺼져 있습니다. 휴대폰 설정 → 앱 → WhereUat → 권한에서 위치를 허용해 주세요.' : '위치 권한이 꺼져 있습니다. 브라우저의 사이트 설정에서 위치를 허용해 주세요.';
 navigator.permissions?.query({ name: 'geolocation' }).then(p => { p.onchange = () => { if (p.state === 'granted') startGps(); }; }).catch(() => {}); // 설정에서 허용하면 바로 다시 잡습니다
 
 // ---------- 시작

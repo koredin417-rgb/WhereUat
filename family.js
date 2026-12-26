@@ -229,17 +229,25 @@ const sec = t => h('h3', { textContent: t }), card = (...kids) => h('div', { cla
 const line = (title, sub, ...right) => h('div', { className: 'srow' }, h('span', {}, h('b', { textContent: title }), sub ? h('small', { textContent: sub }) : null), ...right);
 const linkBox = h('input', { id: 'famLink', type: 'text', autocomplete: 'off', placeholder: '받은 초대 링크 붙여넣기' }); linkBox.setAttribute('aria-label', '받은 초대 링크');
 const nameBox = h('input', { id: 'myName', type: 'text', maxLength: 20, autocomplete: 'off' }); nameBox.setAttribute('aria-label', '지도에 보일 내 이름');
-let naming = false, appVer = '';
-fetch('apk/version.json').then(r => r.ok ? r.json() : null).then(v => { if (v?.versionName) { appVer = v.versionName; draw(); } }).catch(() => {});
+let naming = false, appVer = '', appCode = 0, appInfo = null; // appVer, appCode: 사이트에 올라와 있는 앱 버전. appInfo: 앱이 알려 준 설치된 버전과 업데이트 상태 { name, code, allowed, status } (앱 1.7부터)
+fetch('apk/version.json').then(r => r.ok ? r.json() : null).then(v => { if (v?.versionName) { appVer = v.versionName; appCode = +v.versionCode || 0; draw(); } }).catch(() => {});
+window.whereuatApp = j => { try { appInfo = JSON.parse(j); } catch (e) { return; } draw(); }; // 앱이 물음(appInfo)에 답하거나, 업데이트 상태가 바뀔 때 부릅니다
+try { APP?.appInfo?.(); } catch (e) { console.warn(e); }
 function useLink() { // 앱에서는 초대 링크가 브라우저로 열리므로, 받은 링크를 여기에 붙여 넣어 들어옵니다
   const m = linkBox.value.match(/#?join-([0-9a-f]{32})-([0-9a-f]{32})/); if (!m) { msg = '초대 링크를 찾지 못했습니다. 받은 링크를 그대로 붙여 넣어 주세요.'; return; }
   linkBox.value = ''; history.replaceState(null, '', location.pathname + '#join-' + m[1] + '-' + m[2]);
 }
 async function rename() { const n = nameBox.value.trim().slice(0, 20); if (!n) return; await set(`families/${fid}/members/${user.uid}/name`, n); naming = false; }
 const account = () => [sec('계정'), card(line('Google 계정', user.email || user.displayName || '로그인됨', icb(btn('', () => A.signOut(auth)), 'out', '로그아웃')))];
-function about() { // 앱 안에서는 새 버전을 앱이 알아서 받습니다. 브라우저에서는 설치 파일을 받을 수 있게 합니다
+function about() { // 앱 안에서는 설치된 버전과 업데이트를 여기서 바로 봅니다. 브라우저에서는 설치 파일을 받을 수 있게 합니다
   const apk = window.APP_CONFIG.androidApp, v = appVer ? '최신 버전 ' + appVer : '';
-  if (APP) return [sec('앱'), card(line('WhereUat 앱', [v, '새 버전이 나오면 알려 드립니다'].filter(Boolean).join(' · ')))];
+  if (APP && !APP.appInfo) return [sec('앱'), card(appCode > 7 // 1.6까지의 앱은 버전을 알려 주지 못하고, 업데이트는 앱 설정 화면에만 있습니다
+    ? line('WhereUat 앱', `새 버전 ${appVer}이 나왔습니다. 누른 뒤 "업데이트 확인"을 눌러 주세요`, pri(btn('업데이트', () => APP.settings())))
+    : line('WhereUat 앱', [v, '새 버전이 나오면 알려 드립니다'].filter(Boolean).join(' · ')))];
+  if (APP) { const i = appInfo, up = () => APP.update(), newer = !!i && appCode > i.code, idle = !i?.status || /최신 버전|업데이트 완료/.test(i.status); // idle: 앱이 마지막으로 본 뒤에 새 버전이 올라왔을 수 있습니다
+    if (!i) return [sec('앱'), card(line('WhereUat 앱', '버전을 확인하는 중입니다'))];
+    return [sec('앱'), card(line('WhereUat 앱', `버전 ${i.name} · ` + (!i.allowed ? '새 버전을 스스로 설치하려면 "앱 설치"를 허용해 주세요' : newer && idle ? `새 버전 ${appVer}이 나왔습니다` : i.status || '최신 버전입니다'),
+      !i.allowed ? pri(btn('설치 허용하기', up)) : newer ? pri(btn('업데이트', up)) : btn('업데이트 확인', up)))]; }
   return apk ? [sec('앱'), card(line('Android 앱', v || '화면이 꺼져도 위치를 보냅니다', h('a', { className: 'btn', href: apk, textContent: '앱 받기' })))] : [];
 }
 function draw() {

@@ -89,7 +89,8 @@ public class MainActivity extends Activity implements WebBridge.Host {
         super.onResume();
         web.onResume();
         ShareService.start(this);
-        Updater.check(this, Updater.SOON, this::redraw); // 화면을 열 때마다 보되 10분 안에는 다시 묻지 않습니다
+        Updater.check(this, Updater.SOON, this::checked); // 화면을 열 때마다 보되 10분 안에는 다시 묻지 않습니다
+        tellApp(); // 설정에서 설치 허용을 켜고 돌아왔을 수 있습니다
         redraw();
     }
     @Override protected void onPause() { web.onPause(); super.onPause(); }
@@ -132,6 +133,27 @@ public class MainActivity extends Activity implements WebBridge.Host {
     }
 
     @Override public void settings() { show(true); }
+
+    // ---------- 설정 탭의 앱 카드: 버전과 업데이트를 웹 화면에서 바로
+    @Override public void appInfo() { tellApp(); }
+
+    /** 설치 허용이 꺼져 있으면 그 설정을 열고, 켜져 있으면 지금 새 버전을 확인해 설치합니다. */
+    @Override public void update() {
+        if (!Updater.allowed(this)) { open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); return; }
+        if (Updater.check(this, 0, this::checked)) Updater.say(this, "새 버전을 확인하고 있습니다");
+        checked();
+    }
+
+    private void checked() { redraw(); tellApp(); }
+
+    /** 설치된 버전, 설치 허용 여부, 업데이트 상태를 웹 화면에 알려 줍니다 (window.whereuatApp). 웹 화면이 아직 준비되지 않았으면 아무 일도 없습니다. */
+    private void tellApp() {
+        if (!trusted()) return;
+        try {
+            String j = new JSONObject().put("name", Updater.version(this)).put("code", Updater.installed(this)).put("allowed", Updater.allowed(this)).put("status", Updater.status(this)).toString();
+            web.evaluateJavascript("window.whereuatApp&&window.whereuatApp(" + JSONObject.quote(j) + ")", null);
+        } catch (org.json.JSONException e) { /* 알리지 못해도 앱은 그대로 */ }
+    }
 
     /**
      * 가족 알림 설정을 받아 둡니다. 알릴 것이 생겼는데 알림 권한이 없으면 한 번 묻습니다 (Android 13부터).
@@ -177,6 +199,13 @@ public class MainActivity extends Activity implements WebBridge.Host {
         return "https".equals(u.getScheme()) && w.getHost().equals(u.getHost()) && (path == null || path.isEmpty() || path.startsWith(w.getPath()));
     }
 
+    /** 위치를 묻는 출처가 우리 사이트인지. 출처는 주소가 아니라 "https://호스트/"로 옵니다 (끝의 "/"는 있을 수도 없을 수도 있습니다). */
+    private static boolean oursOrigin(String origin) {
+        if (origin == null) return false;
+        Uri u = Uri.parse(origin), w = Uri.parse(WEB);
+        return "https".equals(u.getScheme()) && w.getHost().equals(u.getHost()) && u.getPort() == -1;
+    }
+
     private final class Pages extends WebViewClient {
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             if (!r.isForMainFrame() || ours(r.getUrl().toString())) return false;
@@ -193,7 +222,7 @@ public class MainActivity extends Activity implements WebBridge.Host {
     private final class Asks extends WebChromeClient {
         /** 지도에서 내 위치를 보려면 앱에 위치 권한이 있어야 합니다. */
         @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
-            if (!ours(origin)) { cb.invoke(origin, false, false); return; }
+            if (!oursOrigin(origin)) { cb.invoke(origin, false, false); return; }
             if (ShareService.canLocate(MainActivity.this)) { cb.invoke(origin, true, false); return; }
             geoOrigin = origin; geoAnswer = cb;
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 3);
