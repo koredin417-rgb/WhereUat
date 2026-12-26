@@ -1,13 +1,16 @@
 /* 어두운 패널 + 밝은 지도. 초록은 고를 것과 실시간, 노랑은 추정값과 나설 시각에, 주황은 다음 차에만 씁니다. 노선 색은 app.js의 LINE이 정합니다. */
 :root{color-scheme:dark;--bg:#0b0e12;--panel:#14181e;--panel2:#232a33;--line:#36404c;--ink:#f8fafc;--soft:#b8c1cd;--accent:#4fdca6;--onaccent:#06241b;--take:#ffd166;--warn:#ff868d;--me:#74b4ff;--next:#ffa04d;--from:#0b7d53;--to:#c92f36;--walk:#66727f;--foot:#c4defa;--float:#12161c;--r:12px;--pp:14px;
 --font:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font);word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 h1,h2,h3,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}
 button,input{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;background:none;border:0}
 a{color:inherit;text-underline-offset:3px}:focus-visible{outline:2px solid var(--me);outline-offset:2px}
+/* 앱처럼: 누를 때 뜨는 파란 표시 대신 누르고 있는 동안만 흐리게. 손가락으로 쓰는 화면에서는 글자가 선택되지 않습니다(입력 칸은 그대로). */
+button,a{transition:opacity .15s}:is(button,a):not(:disabled):active{opacity:.55;transition:none}
+@media (pointer:coarse){body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea{-webkit-user-select:text;user-select:text}}
 h2{font-size:18px;font-weight:600}
 .btn,.ctl button,.flist button{border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600;background:var(--panel2)}
 .btn:hover,.ctl button:hover,.flist button:hover{border-color:var(--soft)}
@@ -158,7 +161,7 @@ h2{font-size:18px;font-weight:600}
 .srow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:6px 0;border-bottom:1px solid var(--line)}.srow>span{flex:1;display:grid}.srow b{font-weight:600}.srow small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.srow :is(button,.btn){flex:none;display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);font-weight:600;text-decoration:none;color:inherit}
 #fam small,#fam .q{color:var(--soft);font-size:14px}.fwarn{color:var(--warn)}.fok{color:var(--accent)}
 .ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#famLink{flex:1 1 160px}#famName,#famLink,#myName{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;width:150px}
+#famLink{flex:1 1 160px}#famName,#famLink,#myName{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;width:150px}:is(#famName,#famLink,#myName):focus{outline:0;border-color:var(--accent)}
 .flist li{border-top:1px solid var(--line)}.flist li:last-child{border-bottom:1px solid var(--line)}
 /* 지도 위 목록과 같은 순서: 얼굴, 이름, 배터리, 상태 */
 .flist .fm{grid-template-columns:32px minmax(0,1fr) 80px minmax(52px,auto) 12px;width:calc(100% + 2*var(--pp));margin:0 calc(-1*var(--pp));padding:9px var(--pp);border:0;border-radius:0;background:none;text-align:left;font-weight:400}.flist .fm:hover{background:var(--panel2)}.fm>b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#fam .fm small{text-align:right;white-space:nowrap}.flist .fm:focus-visible{outline-offset:-2px}
