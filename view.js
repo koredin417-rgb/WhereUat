@@ -3,7 +3,7 @@
 // ---------- 아이콘
 const ICO = { route: 'M6 19a2 2 0 1 0 0-.01M18 5a2 2 0 1 0 0-.01M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7', pen: 'M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5zM14 6.5l3 3', bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0', clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', wave: 'M5 9a10 10 0 0 1 14 0M8 13a5.5 5.5 0 0 1 8 0M12 17.5v.01', next: 'M9 5l7 7-7 7', off: 'M12 6a6 6 0 0 1 6 6M8 7.5a6 6 0 0 0 8.5 8.5M12 2v4M12 18v4M2 12h4M18 12h4M4 4l16 16', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', phone: 'M7 2.5h10v19H7zM11 18.5h2', pin: 'M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', out: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4', kick: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16.5 10h5',
   people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.2 3.2 0 0 1 0 6M18 14.5c2.2.8 3.5 2.8 3.5 5.5', join: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M19 8v6M16 11h6', enter: 'M10 4h9v16h-9M3 12h11M10 8l4 4-4 4',
-  refresh: 'M20 11a8 8 0 1 0-1.8 6M20 5v6h-6', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5', undo: 'M4 9h10a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4', plus: 'M12 5v14M5 12h14', trash: 'M5 7h14M9 7V4.5h6V7M7 7l1 12.5h8L17 7', ext: 'M14 5h5v5M19 5l-8 8M11 6H6v12h12v-5', down: 'M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14' }, ICOF = { bolt: 'M13 2L5 14h6l-1 8 8-12h-6z', crown: 'M3 8l4.5 4L12 5l4.5 7L21 8l-1.5 10h-15z' };
+  refresh: 'M20 11a8 8 0 1 0-1.8 6M20 5v6h-6', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5', undo: 'M4 9h10a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4', plus: 'M12 5v14M5 12h14', trash: 'M5 7h14M9 7V4.5h6V7M7 7l1 12.5h8L17 7', ext: 'M14 5h5v5M19 5l-8 8M11 6H6v12h12v-5', down: 'M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14' }, ICOF = { bolt: 'M13 2L5 14h6l-1 8 8-12h-6z', moon: 'M20.5 14.3A8.8 8.8 0 0 1 9.7 3.5a8.8 8.8 0 1 0 10.8 10.8z', crown: 'M3 8l4.5 4L12 5l4.5 7L21 8l-1.5 10h-15z' };
 const ic = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path d="${ICO[n] || ICOF[n]}" ${ICO[n] ? 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' : 'fill="currentColor"'}/></svg>`;
 const svg = d => `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">${d}</svg>`;
 const BUS = '<path fill-rule="evenodd" fill="currentColor" d="M6 3h12a2 2 0 0 1 2 2v13h-1v2.5h-3V18H8v2.5H5V18H4V5a2 2 0 0 1 2-2zm.5 3v5.5h11V6zM7.5 13.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm9 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/>', RAIL = '<path fill-rule="evenodd" fill="currentColor" d="M8 2.5h8a3 3 0 0 1 3 3V15a3 3 0 0 1-2.5 3l2 3.5h-2.6L14.5 19h-5l-1.4 2.5H5.5l2-3.5A3 3 0 0 1 5 15V5.5a3 3 0 0 1 3-3zM7.5 6v5h9V6zm1.3 7a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm6.4 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/>';
@@ -29,8 +29,9 @@ function battery(v, key) { // key: 누구의 것인지. 앞서 그린 값과 칸
   });
   return w;
 }
-function dotOr(st) { // 온라인은 채운 점, 오프라인은 빈 점, 나머지는 마지막 시간을 글로
-  const e = document.createElement('small'); if (st !== '온라인' && st !== '오프라인') { e.textContent = st; return e; }
+function dotOr(st) { // 온라인은 채운 점, 오프라인은 빈 점, 절전 중은 초승달, 나머지는 마지막 시간을 글로
+  const e = document.createElement('small'); if (st === '절전 중') { e.className = 'moon'; e.innerHTML = ic('moon', 16); e.setAttribute('role', 'img'); e.setAttribute('aria-label', st); e.title = st; return e; }
+  if (st !== '온라인' && st !== '오프라인') { e.textContent = st; return e; }
   e.className = 'onl' + (st === '온라인' ? ' on' : ''); e.setAttribute('role', 'img'); e.setAttribute('aria-label', st); e.title = st; return e;
 }
 
