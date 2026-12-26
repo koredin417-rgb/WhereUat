@@ -10,6 +10,7 @@ import static org.robolectric.Shadows.shadowOf;
 import android.Manifest;
 import android.app.Application;
 import android.content.Intent;
+import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -29,7 +30,9 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 /** 앱 안에 지도와 가족 화면을 띄우고, 로그인과 위치 공유를 웹 화면 대신 맡는 부분. */
@@ -51,10 +54,11 @@ public class AppScreenTest {
         shadowOf(c.getSystemService(PowerManager.class)).setIgnoringBatteryOptimizations(c.getPackageName(), true);
     }
 
+    private static String name(TextView t) { CharSequence d = t.getContentDescription(); return t.getText().length() > 0 || d == null ? t.getText().toString() : d.toString(); } // 아이콘만 있는 버튼은 이름으로 찾습니다
     /** 화면에 실제로 보이는 글이나 버튼만 찾습니다. */
     private static TextView shown(View v, String text, boolean button) {
         if (v.getVisibility() != View.VISIBLE) return null;
-        if (v instanceof TextView && (v instanceof Button) == button && ((TextView) v).getText().toString().contains(text)) return (TextView) v;
+        if (v instanceof TextView && (v instanceof Button) == button && name((TextView) v).contains(text)) return (TextView) v;
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
             TextView t = shown(((ViewGroup) v).getChildAt(i), text, button);
             if (t != null) return t;
@@ -299,5 +303,44 @@ public class AppScreenTest {
     @Test public void settings_saysHowToTurnSharingOnWhenOff() {
         MainActivity a = Robolectric.buildActivity(MainActivity.class, new Intent().putExtra("settings", true)).setup().get();
         assertNotNull(label(a, "가족 화면에서 내 위치 공유를 켜면"));
+    }
+
+    // ---------- 앱이 직접 그리는 화면의 버튼은 아이콘만 보인다 (이름은 화면 읽기와 길게 누르기에 남긴다)
+    private static void buttons(View v, List<Button> out) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v instanceof Button) out.add((Button) v);
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) buttons(((ViewGroup) v).getChildAt(i), out);
+    }
+    private static List<String> iconOnly(MainActivity a) {
+        List<Button> all = new ArrayList<>(); buttons(a.findViewById(android.R.id.content), all);
+        List<String> names = new ArrayList<>();
+        for (Button b : all) {
+            String n = String.valueOf(b.getContentDescription());
+            assertEquals("글이 없어야 한다: " + n, "", b.getText().toString());
+            assertTrue("이름이 있어야 한다", b.getContentDescription() != null && n.length() > 1);
+            assertEquals("길게 누르면 이름이 보여야 한다: " + n, n, String.valueOf(b.getTooltipText()));
+            assertTrue("아이콘이 있어야 한다: " + n, b.getBackground() instanceof LayerDrawable && ((LayerDrawable) b.getBackground()).getNumberOfLayers() == 2 && ((LayerDrawable) b.getBackground()).getDrawable(1) != null);
+            names.add(n);
+        }
+        return names;
+    }
+
+    @Test public void settingsButtons_showOnlyAnIcon() {
+        ShareService.prefs(c).edit().putString("token", TOKEN).putBoolean("on", true).putBoolean("askedNote", true).apply(); // 위치를 아직 허용하지 않은 상태
+        MainActivity a = Robolectric.buildActivity(MainActivity.class, new Intent().putExtra("settings", true)).setup().get();
+        List<String> names = iconOnly(a);
+        assertTrue(names.toString(), names.containsAll(java.util.Arrays.asList("위치 허용하기", "지도로 돌아가기", "업데이트 확인")));
+    }
+
+    @Test public void barButton_showsOnlyAnIcon() {
+        allowLocation();
+        ShareService.prefs(c).edit().putString("token", TOKEN).putBoolean("on", true).putBoolean("askedNote", true).apply();
+        assertEquals(Collections.singletonList("항상 허용으로 바꾸기"), iconOnly(open()));
+    }
+
+    @Test public void offlineButton_showsOnlyAnIcon() {
+        MainActivity a = open();
+        shadowOf(a.web).getWebViewClient().onReceivedError(a.web, request(SITE, true), (WebResourceError) null);
+        assertEquals(Collections.singletonList("다시 시도"), iconOnly(a));
     }
 }

@@ -369,7 +369,7 @@ public class AlertsTest {
     }
 
     /** 받은 요청(첫 줄, 머리글, 본문)을 적어 두고 정해 둔 답을 주는 작은 서버. */
-    private static final class Net implements AutoCloseable {
+    static final class Net implements AutoCloseable {
         private final ServerSocket server = new ServerSocket(0);
         private final Map<String, Object[]> pages = new HashMap<>();
         final List<String> seen = Collections.synchronizedList(new ArrayList<>());

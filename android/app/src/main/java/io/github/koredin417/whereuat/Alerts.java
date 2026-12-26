@@ -51,6 +51,9 @@ final class Alerts {
     /** 설정(cfg), 사람별 상태(state), 로그인이 거절됐는지(bad), 알림 권한을 물었는지(asked). */
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("alerts", Context.MODE_PRIVATE); }
 
+    /** 지금 볼 가족 알림이 있는지. 설정이 없거나, 로그인이 거절돼 쉬고 있으면 false입니다. */
+    static boolean on(Context c) { SharedPreferences p = prefs(c); return p.contains("cfg") && !p.getBoolean("bad", false); }
+
     /** 웹 화면이 넘긴 설정을 확인해 저장합니다. 올바르지 않거나 켜 둔 알림이 없으면 모두 지웁니다. 알릴 것이 있으면 true. */
     static boolean set(Context c, String json) {
         AlertConfig cfg = AlertConfig.parse(json);
@@ -79,8 +82,7 @@ final class Alerts {
         try {
             long now = SystemClock.elapsedRealtime();
             if (last != 0 && now - last < EVERY) return;
-            SharedPreferences p = prefs(c);
-            if (!p.contains("cfg") || p.getBoolean("bad", false) || !busy.compareAndSet(false, true)) return;
+            if (!on(c) || !busy.compareAndSet(false, true)) return;
             mine = true;
             last = now;
             Context app = c.getApplicationContext();

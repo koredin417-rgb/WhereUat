@@ -9,7 +9,9 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -312,14 +314,24 @@ public class MainActivity extends Activity implements WebBridge.Host {
         to.addView(t);
     }
 
+    /** 버튼은 아이콘만 보입니다. 이름은 화면 읽기와 길게 눌렀을 때 뜨는 글에 남깁니다. */
     private void button(LinearLayout to, String s, boolean main, View.OnClickListener f) {
         Button b = new Button(this);
         GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(10)); g.setColor(pal[main ? MAIN : KEY]);
-        b.setBackground(g); b.setText(s); b.setAllCaps(false); b.setTextSize(16); b.setTextColor(pal[main ? ON_MAIN : INK]); b.setOnClickListener(f);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
+        g.setCornerRadius(dp(14)); g.setColor(pal[main ? MAIN : KEY]);
+        Drawable icon = getDrawable(icon(s)).mutate();
+        icon.setTint(pal[main ? ON_MAIN : INK]);
+        LayerDrawable both = new LayerDrawable(new Drawable[]{g, icon});
+        both.setLayerGravity(1, Gravity.CENTER); both.setLayerSize(1, dp(24), dp(24));
+        b.setBackground(both); b.setContentDescription(s); b.setTooltipText(s); b.setOnClickListener(f);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(72), dp(52));
         p.topMargin = dp(12);
         to.addView(b, p);
+    }
+
+    private static int icon(String name) {
+        return name.contains("배터리") ? R.drawable.ic_batt : name.contains("허용") && name.contains("업데이트") ? R.drawable.ic_down
+                : name.contains("허용") ? R.drawable.ic_pin : name.contains("지도") ? R.drawable.ic_map : R.drawable.ic_refresh; // 남은 것: 업데이트 확인, 다시 시도
     }
 
     private void appSettings() { open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }

@@ -48,8 +48,9 @@ public class UpdateScreenTest {
 
     private MainActivity open() { return Robolectric.buildActivity(MainActivity.class, new Intent().putExtra("settings", true)).setup().get(); }
 
+    private static String name(TextView t) { CharSequence d = t.getContentDescription(); return t.getText().length() > 0 || d == null ? t.getText().toString() : d.toString(); } // 아이콘만 있는 버튼은 이름으로 찾습니다
     private static TextView find(View v, String text, Class<? extends TextView> kind) {
-        if (kind.isInstance(v) && (kind == Button.class || !(v instanceof Button)) && ((TextView) v).getText().toString().contains(text)) return (TextView) v;
+        if (kind.isInstance(v) && (kind == Button.class || !(v instanceof Button)) && name((TextView) v).contains(text)) return (TextView) v;
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
             TextView t = find(((ViewGroup) v).getChildAt(i), text, kind);
             if (t != null) return t;

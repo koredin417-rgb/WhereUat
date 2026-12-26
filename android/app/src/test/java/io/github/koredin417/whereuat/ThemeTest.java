@@ -47,9 +47,10 @@ public class ThemeTest {
         try { assertTrue(t.hasValue(0)); return t.getBoolean(0, true); } finally { t.recycle(); }
     }
 
+    private static String name(TextView t) { CharSequence d = t.getContentDescription(); return t.getText().length() > 0 || d == null ? t.getText().toString() : d.toString(); } // 아이콘만 있는 버튼은 이름으로 찾습니다
     private static TextView shown(View v, String text) {
         if (v.getVisibility() != View.VISIBLE) return null;
-        if (v instanceof TextView && ((TextView) v).getText().toString().contains(text)) return (TextView) v;
+        if (v instanceof TextView && name((TextView) v).contains(text)) return (TextView) v;
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
             TextView t = shown(((ViewGroup) v).getChildAt(i), text);
             if (t != null) return t;
