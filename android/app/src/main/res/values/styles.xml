@@ -1,9 +1,16 @@
-<resources>
-    <color name="bg">#14181E</color>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- 앱이 뜨는 순간의 색. 휴대폰이 다크 모드이면 values-night의 값이 쓰이고, 그 뒤로는 웹 화면이 알려 주는 밝기로 MainActivity가 칠합니다 -->
+    <bool name="light">true</bool>
+    <color name="bg">#F3F5F8</color>
+    <color name="nav">#FFFFFF</color>
     <style name="App" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorAccent">#74B4FF</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
-        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/nav</item>
+        <item name="android:windowLightStatusBar">@bool/light</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/light</item>
+        <!-- 웹 화면의 prefers-color-scheme은 이 값을 따릅니다. 휴대폰이 다크 모드일 때만 어둡게 보입니다 -->
+        <item name="android:isLightTheme" tools:targetApi="29">@bool/light</item>
     </style>
 </resources>

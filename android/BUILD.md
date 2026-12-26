@@ -70,10 +70,12 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 
 ## 6. 웹과 맞물리는 부분
 
-앱은 사이트(`https://koredin417-rgb.github.io/WhereUat/`)를 앱 안에 그대로 띄웁니다. 웹 화면(`family.js`)은 앱 안에서 열리면 `window.WhereUatApp`을 보고 두 가지를 앱에 맡깁니다.
+앱은 사이트(`https://koredin417-rgb.github.io/WhereUat/`)를 앱 안에 그대로 띄웁니다. 웹 화면(`family.js`)은 앱 안에서 열리면 `window.WhereUatApp`을 보고 다음을 앱에 맡깁니다.
 
 - **로그인**: 앱 안의 웹 화면에서는 Google이 로그인 창을 막습니다. 앱이 Android의 계정 선택 창으로 로그인해 Google ID 토큰을 웹 화면에 넘깁니다.
 - **위치 공유**: 가족 화면에서 내 위치 공유를 켜면 웹 화면이 열쇠를 앱에 넘기고, 앱이 화면이 꺼져 있어도 위치를 보냅니다. 따로 연결하는 단계는 없습니다.
+- **가족 알림**: 가족 화면에서 알림을 켜면 웹 화면이 볼 사람과 장소, 로그인 정보를 앱에 넘깁니다(`alerts`). 앱은 내 위치 공유가 켜져 있는 동안 1~2분마다 가족의 위치를 읽어 도착, 출발, 배터리 부족, 끊김을 이 휴대폰에 알립니다. 서버는 없고, 내 위치 공유가 꺼져 있으면 알림도 오지 않습니다.
+- **밝은 화면**: 웹 화면이 밝은지 어두운지 알려 주면(`theme`) 앱이 위아래 표시줄과 바탕색을 맞춥니다. 웹 화면의 밝기는 휴대폰의 다크 모드를 따릅니다(`res/values/styles.xml`의 `isLightTheme`).
 
 Google 로그인이 되려면 Firebase 콘솔(프로젝트 설정 > 내 앱)에 Android 앱이 등록되어 있어야 합니다. 패키지 이름 `io.github.koredin417.whereuat`와 서명 열쇠의 SHA-1을 넣습니다. SHA-1은 `keytool -list -v -keystore whereuat.jks`로 봅니다. 등록이 빠지면 앱의 로그인 버튼에서 오류 글이 나옵니다.
 
@@ -88,6 +90,8 @@ Google 로그인이 되려면 Firebase 콘솔(프로젝트 설정 > 내 앱)에 
 5. 화면을 끄고 10분 뒤, 다른 가족의 화면에서 위치가 갱신되는지 봅니다. 멈춰 있으면 약 5분마다 갱신됩니다.
 6. 휴대폰을 다시 켠 뒤에도 공유 알림이 나오는지 봅니다.
 7. 가족 화면의 **앱 설정**에서 **자동 업데이트 허용하기**를 누르고, 새 버전을 올린 뒤(8번) **업데이트 확인**을 누르면 스스로 새 버전으로 바뀌는지 봅니다.
+8. 가족 한 사람의 알림(장소 도착과 출발, 배터리)을 켜고, 그 사람이 장소를 드나들 때 이 휴대폰에 알림이 오는지 봅니다. 처음 본 위치로는 알리지 않습니다. 화면을 꺼 둔 채로도 오는지 함께 봅니다.
+9. 휴대폰의 다크 모드를 켜고 끄면서 웹 화면과 위아래 표시줄이 함께 밝아지고 어두워지는지, 앱을 다시 열 때 다른 색이 잠깐 비치지 않는지 봅니다.
 
 삼성 휴대폰에서 공유가 멈추면 설정의 배터리 항목에서 WhereUat을 "절전 예외 앱"에 넣습니다.
 
@@ -113,17 +117,21 @@ Google 로그인이 되려면 Firebase 콘솔(프로젝트 설정 > 내 앱)에 
 | `java/.../WebBridge.java` | 웹 화면이 부르는 것(`window.WhereUatApp`) |
 | `java/.../GoogleLogin.java` | Android 계정 선택 창으로 Google 로그인 |
 | `java/.../ShareService.java` | 위치를 받아 Firebase로 보내기 |
+| `java/.../AlertRules.java` | 가족 알림을 낼지 정하는 규칙 (Android와 무관, PC에서 시험) |
+| `java/.../AlertConfig.java` | 웹 화면이 넘긴 알림 설정 확인, 서버의 위치와 기억해 둔 상태 읽기 |
+| `java/.../Alerts.java` | 가족의 위치 읽기(로그인 포함)와 알림 |
 | `java/.../BootReceiver.java` | 재부팅과 업데이트 뒤 이어 가기 |
 | `java/.../UpdateCheck.java` | `version.json` 읽기, 설치 파일 받기와 확인 |
 | `java/.../Updater.java` | 새 버전 확인 시점, 설치 요청, 알림 |
 | `java/.../UpdateReceiver.java` | 설치 결과 받기 |
+| `res/values/styles.xml`, `res/values-night/styles.xml` | 앱이 뜨는 순간의 색, 웹 화면에 알려 줄 휴대폰의 다크 모드 |
 | `AndroidManifest.xml` | 권한 |
 
 앱에 넣는 라이브러리는 Google 로그인(androidx.credentials, googleid)뿐입니다. 테스트(`app/src/test/`)에는 JUnit과 Robolectric을 씁니다. 바꿀 때 함께 맞춰야 하는 값은 네 가지입니다.
 
-- 사이트 주소: `MainActivity.java`의 `WEB`. 이 주소의 화면만 앱 기능을 부를 수 있습니다.
+- 사이트 주소: `MainActivity.java`의 `WEB`. 이 주소의 화면만 앱 기능을 부를 수 있습니다. 가족 알림이 로그인할 때도 이 주소를 Referer로 보냅니다.
 - 웹 클라이언트 ID: `GoogleLogin.java`의 `WEB_CLIENT`가 Firebase 프로젝트의 것이어야 합니다.
 - Firebase 주소: `ShareService.java`의 `DB`와 `config.js`의 `databaseURL`이 같은 데이터베이스여야 합니다.
 - 업데이트 주소: `Updater.java`의 `site`가 `apk/` 폴더가 배포되는 주소여야 합니다.
 
-위치 열쇠를 가진 사람은 그 이름으로 위치를 보낼 수 있습니다. 로그에 남기지 않습니다.
+위치 열쇠를 가진 사람은 그 이름으로 위치를 보낼 수 있습니다. 로그에 남기지 않습니다. 가족 알림이 쓰는 로그인 정보(refresh token, ID 토큰)도 주소와 오류 글에 들어 있으므로 로그에 남기지 않습니다.

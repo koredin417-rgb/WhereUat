@@ -190,7 +190,8 @@ function alertSheet(m) {
     clearTimeout(armed); alerts.places = alerts.places.filter(x => x !== p); for (const u in alerts.who) for (const k of ['arrive', 'leave']) alerts.who[u][k] = (alerts.who[u][k] || []).filter(x => x !== p.id); again();
   }); return b; };
   const add = plain('+ 추가', () => addPlace(m)); add.className = 'add';
-  sheet(`${m.name} 알림`, m.token ? '알림은 이 휴대폰으로 옵니다' : '알림은 이 휴대폰으로 옵니다. 이 사람이 위치 공유를 켜야 받을 수 있습니다.',
+  const mineOn = !!fam?.members?.[user.uid]?.token && sharing === true; // 앱은 내 위치 공유가 도는 동안에만 가족을 봅니다
+  sheet(`${m.name} 알림`, !mineOn ? '알림은 이 휴대폰으로 옵니다. 내 위치 공유를 켜 두어야 받을 수 있습니다.' : m.token ? '알림은 이 휴대폰으로 옵니다' : '알림은 이 휴대폰으로 옵니다. 이 사람이 위치 공유를 켜야 받을 수 있습니다.',
     card(...alerts.places.flatMap(p => [sw(p.name + '에 도착하면', a.arrive.includes(p.id), flipIn(a.arrive, p.id)), sw(p.name + '에서 출발하면', a.leave.includes(p.id), flipIn(a.leave, p.id))]),
       sw('배터리가 20% 아래로', a.batt, () => { a.batt = !a.batt; }), sw('3시간 넘게 위치가 안 오면', a.stale, () => { a.stale = !a.stale; })),
     h('div', { className: 'chips' }, h('small', { textContent: '장소' }), ...alerts.places.map(chip), alerts.places.length < 8 ? add : null),

@@ -6,7 +6,9 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -15,6 +17,8 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowInsetsController;
 import android.webkit.GeolocationPermissions;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -32,8 +36,13 @@ import org.json.JSONObject;
 
 /** WhereUat 웹 화면을 앱 안에 띄우고, 웹이 못 하는 것(Google 로그인, 화면이 꺼진 동안의 위치 전송, 권한)을 맡습니다. */
 public class MainActivity extends Activity implements WebBridge.Host {
-    private static final String WEB = "https://koredin417-rgb.github.io/WhereUat/";
-    private static final int BG = 0xFF14181E;
+    static final String WEB = "https://koredin417-rgb.github.io/WhereUat/";
+    // 색 번호: 바탕, 지도 아래 띠, 글자(진한·보통·옅은), 버튼, 주 버튼과 그 글자. 웹 화면의 어두운 모드와 밝은 모드에 맞춘 두 벌입니다
+    private static final int BG = 0, BAR = 1, INK = 2, SOFT = 3, DIM = 4, KEY = 5, MAIN = 6, ON_MAIN = 7, NAV = 8; // NAV: 맨 아래 표시줄. 그 위에 닿는 웹 화면의 탭 줄과 같은 색
+    private static final int[] DARK = {0xFF0B0E12, 0xFF1B212A, Color.WHITE, 0xFFB4BDC9, 0xFF8D97A5, 0xFF232A34, 0xFF74B4FF, 0xFF0B1420, 0xFF14181E};
+    private static final int[] LIGHT = {0xFFF3F5F8, Color.WHITE, 0xFF131920, 0xFF566170, 0xFF606B79, 0xFFE1E6ED, 0xFF1660C4, Color.WHITE, Color.WHITE};
+    private int[] pal = DARK;
+    private FrameLayout root;
     WebView web;
     Login login = new GoogleLogin();
     private LinearLayout map, box, bar, offline;
@@ -44,20 +53,18 @@ public class MainActivity extends Activity implements WebBridge.Host {
     @SuppressLint("SetJavaScriptEnabled") // WhereUat 화면만 띄우고, 다른 사이트는 브라우저로 넘깁니다
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setFitsSystemWindows(true);
-        root.setBackgroundColor(BG);
 
         map = column(); map.setTag("map");
         web = new WebView(this);
-        web.setBackgroundColor(BG);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true); // 로그인을 기억합니다
         web.addJavascriptInterface(new WebBridge(this), WebBridge.NAME);
         web.setWebViewClient(new Pages());
         web.setWebChromeClient(new Asks());
         offline = column(); offline.setGravity(Gravity.CENTER); offline.setPadding(dp(24), dp(24), dp(24), dp(24)); offline.setVisibility(View.GONE);
-        bar = column(); bar.setPadding(dp(16), dp(10), dp(16), dp(14)); bar.setBackgroundColor(0xFF1B212A); bar.setVisibility(View.GONE);
+        bar = column(); bar.setPadding(dp(16), dp(10), dp(16), dp(14)); bar.setVisibility(View.GONE);
         map.addView(web, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         map.addView(offline, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         map.addView(bar);
@@ -66,6 +73,10 @@ public class MainActivity extends Activity implements WebBridge.Host {
         box = column(); box.setPadding(dp(24), dp(40), dp(24), dp(24));
         settings.addView(box);
 
+        // 웹 화면이 뜨기 전에 마지막으로 본 밝기로 칠해 둡니다. 그 뒤 휴대폰의 다크 모드가 바뀌었으면 웹 화면도 휴대폰을 따르므로 휴대폰에 맞춥니다
+        SharedPreferences p = ShareService.prefs(this);
+        String mode = p.getString("theme", "");
+        paint(!mode.isEmpty() && p.getBoolean("themeNight", false) == night() ? mode.equals("light") : !night());
         root.addView(map); root.addView(settings);
         setContentView(root);
         if (b == null || web.restoreState(b) == null) web.loadUrl(WEB);
@@ -90,6 +101,7 @@ public class MainActivity extends Activity implements WebBridge.Host {
     }
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) {
         if (geoAnswer != null) { geoAnswer.invoke(geoOrigin, ShareService.canLocate(this), false); geoAnswer = null; }
+        if (r == Alerts.ASK && p.length > 0) Alerts.prefs(this).edit().putBoolean("asked", true).apply(); // 다른 권한 창에 밀려 뜨지 못했으면 다음에 다시 묻습니다
         if (r == 1 && !ShareService.canLocate(this) && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)) appSettings(); // 두 번 거부하면 설정에서만 바꿀 수 있습니다
         ShareService.start(this); redraw();
     }
@@ -121,6 +133,41 @@ public class MainActivity extends Activity implements WebBridge.Host {
 
     @Override public void settings() { show(true); }
 
+    /**
+     * 가족 알림 설정을 받아 둡니다. 알릴 것이 생겼는데 알림 권한이 없으면 한 번 묻습니다 (Android 13부터).
+     * 알림은 위치 공유가 도는 동안에만 보므로 공유가 켜져 있을 때 묻습니다. 위치 권한이 아직 없을 때는 그쪽 창과 겹치지 않게 미룹니다.
+     */
+    @Override public void alerts(String json) {
+        if (!Alerts.set(this, json) || Build.VERSION.SDK_INT < 33 || ShareService.has(this, Manifest.permission.POST_NOTIFICATIONS)) return;
+        if (ShareService.on(this) && ShareService.canLocate(this) && !Alerts.prefs(this).getBoolean("asked", false)) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, Alerts.ASK);
+    }
+
+    /** 웹 화면의 밝기를 기억해 두고, 바뀌었으면 앱이 그리는 부분도 같은 색으로 바꿉니다. */
+    @Override public void theme(boolean light) {
+        ShareService.prefs(this).edit().putString("theme", light ? "light" : "dark").putBoolean("themeNight", night()).apply();
+        if (light != (pal == LIGHT)) paint(light);
+    }
+
+    private boolean night() { return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES; }
+
+    /** 창 바탕, 위아래 표시줄, 앱이 직접 그리는 화면을 웹 화면의 바탕색으로 맞춥니다. 밝은 바탕에서는 표시줄의 아이콘을 어둡게 합니다. */
+    private void paint(boolean light) {
+        pal = light ? LIGHT : DARK;
+        Window w = getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(pal[BG]));
+        w.setStatusBarColor(pal[BG]); w.setNavigationBarColor(pal[NAV]);
+        View d = w.getDecorView();
+        int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR; // Android 10까지는 이것으로, 11부터는 아래 것도 함께
+        d.setSystemUiVisibility(light ? d.getSystemUiVisibility() | flags : d.getSystemUiVisibility() & ~flags);
+        if (Build.VERSION.SDK_INT >= 30 && w.getInsetsController() != null) {
+            int bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            w.getInsetsController().setSystemBarsAppearance(light ? bars : 0, bars);
+        }
+        root.setBackgroundColor(pal[BG]); web.setBackgroundColor(pal[BG]); bar.setBackgroundColor(pal[BAR]);
+        if (offline.getVisibility() == View.VISIBLE) drawOffline();
+        redraw();
+    }
+
     // ---------- 웹 화면
     /** 우리 사이트의 주소인지. 위치 권한은 주소가 아니라 출처(https://호스트)로 물어 와서 경로가 없을 수 있습니다. */
     private static boolean ours(String url) {
@@ -138,10 +185,7 @@ public class MainActivity extends Activity implements WebBridge.Host {
         }
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
             if (!r.isForMainFrame()) return;
-            offline.removeAllViews();
-            text(offline, "인터넷에 연결하지 못했습니다", 20, Color.WHITE);
-            text(offline, "연결을 확인한 뒤 다시 시도해 주세요. 위치 공유는 연결되면 이어집니다.", 15, 0xFFB4BDC9);
-            button(offline, "다시 시도", true, x -> { offline.setVisibility(View.GONE); web.setVisibility(View.VISIBLE); web.loadUrl(WEB); });
+            drawOffline();
             web.setVisibility(View.GONE); offline.setVisibility(View.VISIBLE);
         }
     }
@@ -197,8 +241,15 @@ public class MainActivity extends Activity implements WebBridge.Host {
         String[] todo = todo();
         bar.removeAllViews();
         bar.setVisibility(todo == null ? View.GONE : View.VISIBLE);
-        if (todo != null) { text(bar, todo[0], 14, 0xFFB4BDC9); button(bar, todo[1], true, v -> next()); }
+        if (todo != null) { text(bar, todo[0], 14, SOFT); button(bar, todo[1], true, v -> next()); }
         if (settings.getVisibility() == View.VISIBLE) draw(todo);
+    }
+
+    private void drawOffline() {
+        offline.removeAllViews();
+        text(offline, "인터넷에 연결하지 못했습니다", 20, INK);
+        text(offline, "연결을 확인한 뒤 다시 시도해 주세요. 위치 공유는 연결되면 이어집니다.", 15, SOFT);
+        button(offline, "다시 시도", true, x -> { offline.setVisibility(View.GONE); web.setVisibility(View.VISIBLE); web.loadUrl(WEB); });
     }
 
     private void draw(String[] todo) {
@@ -207,16 +258,16 @@ public class MainActivity extends Activity implements WebBridge.Host {
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo);
         box.addView(logo, new LinearLayout.LayoutParams(dp(108), dp(108)));
-        text(box, !on ? "위치 공유가 꺼져 있습니다" : ShareService.canLocate(this) ? "위치를 공유하고 있습니다" : "위치 권한이 필요합니다", 24, Color.WHITE);
-        text(box, !on ? "지도 화면의 가족 화면에서 내 위치 공유를 켜면, 화면이 꺼져 있어도 이 앱이 위치를 보냅니다." : todo != null ? todo[0] : "화면이 꺼져 있어도 계속 보냅니다.", 16, 0xFFB4BDC9);
+        text(box, !on ? "위치 공유가 꺼져 있습니다" : ShareService.canLocate(this) ? "위치를 공유하고 있습니다" : "위치 권한이 필요합니다", 24, INK);
+        text(box, !on ? "지도 화면의 가족 화면에서 내 위치 공유를 켜면, 화면이 꺼져 있어도 이 앱이 위치를 보냅니다." : todo != null ? todo[0] : "화면이 꺼져 있어도 계속 보냅니다.", 16, SOFT);
         if (todo != null) button(box, todo[1], true, v -> next());
         button(box, "지도로 돌아가기", todo == null, v -> show(false));
-        if (on) text(box, "공유를 끄려면 가족 화면에서 내 위치 공유를 끄세요. 저장된 마지막 위치도 함께 지워집니다.", 14, 0xFF8D97A5);
+        if (on) text(box, "공유를 끄려면 가족 화면에서 내 위치 공유를 끄세요. 저장된 마지막 위치도 함께 지워집니다.", 14, DIM);
 
         String status = Updater.status(this); // 맨 아래: 지금 버전과 새 버전 확인
-        text(box, "버전 " + Updater.version(this) + (status.isEmpty() ? "" : " · " + status), 14, 0xFF8D97A5);
+        text(box, "버전 " + Updater.version(this) + (status.isEmpty() ? "" : " · " + status), 14, DIM);
         if (!Updater.allowed(this)) {
-            text(box, "새 버전이 나오면 스스로 설치하도록 이 앱의 \"앱 설치\"를 허용해 주세요. 한 번만 하면 됩니다.", 14, 0xFFB4BDC9);
+            text(box, "새 버전이 나오면 스스로 설치하도록 이 앱의 \"앱 설치\"를 허용해 주세요. 한 번만 하면 됩니다.", 14, SOFT);
             button(box, "자동 업데이트 허용하기", false, v -> open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
         }
         button(box, "업데이트 확인", false, v -> {
@@ -226,17 +277,17 @@ public class MainActivity extends Activity implements WebBridge.Host {
 
     private LinearLayout column() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
 
-    private void text(LinearLayout to, String s, int size, int color) {
+    private void text(LinearLayout to, String s, int size, int tone) {
         TextView t = new TextView(this);
-        t.setText(s); t.setTextSize(size); t.setTextColor(color); t.setPadding(0, dp(8), 0, dp(8));
+        t.setText(s); t.setTextSize(size); t.setTextColor(pal[tone]); t.setPadding(0, dp(8), 0, dp(8));
         to.addView(t);
     }
 
     private void button(LinearLayout to, String s, boolean main, View.OnClickListener f) {
         Button b = new Button(this);
         GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(10)); g.setColor(main ? 0xFF74B4FF : 0xFF232A34);
-        b.setBackground(g); b.setText(s); b.setAllCaps(false); b.setTextSize(16); b.setTextColor(main ? 0xFF0B1420 : Color.WHITE); b.setOnClickListener(f);
+        g.setCornerRadius(dp(10)); g.setColor(pal[main ? MAIN : KEY]);
+        b.setBackground(g); b.setText(s); b.setAllCaps(false); b.setTextSize(16); b.setTextColor(pal[main ? ON_MAIN : INK]); b.setOnClickListener(f);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
         p.topMargin = dp(12);
         to.addView(b, p);

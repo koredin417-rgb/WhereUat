@@ -18,6 +18,7 @@ import android.location.LocationRequest;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.util.Log;
@@ -32,12 +33,17 @@ import java.util.concurrent.Executors;
 
 /** 화면이 꺼져 있어도 가족 그룹에 위치를 보냅니다. 마지막 위치 하나만 덮어쓰고 기록은 남기지 않습니다. */
 public class ShareService extends Service implements LocationListener {
-    private static final String DB = "https://whereuat-37e0d-default-rtdb.asia-southeast1.firebasedatabase.app/dev/";
+    static final String DB = "https://whereuat-37e0d-default-rtdb.asia-southeast1.firebasedatabase.app/dev/"; // 가족 알림(Alerts)도 여기서 읽습니다
     private static final String CHANNEL = "share";
     private static final long CHECK = 60_000, IDLE = 5 * 60_000; // 1분마다 확인하고, 멈춰 있으면 5분마다 보냅니다
+    private static final long WATCH = 2 * 60_000; // 휴대폰이 가만히 있어 위치가 오지 않는 동안에도 2분마다 가족 알림을 봅니다
     private static final float MOVED = 50; // m
 
     private final ExecutorService net = Executors.newSingleThreadExecutor();
+    private final Handler tick = new Handler(Looper.getMainLooper());
+    private final Runnable watch = new Runnable() {
+        @Override public void run() { tick.postDelayed(this, WATCH); watchFamily(); }
+    };
     private LocationManager lm;
     private Location sent;
     private volatile long sentAt;
@@ -63,6 +69,7 @@ public class ShareService extends Service implements LocationListener {
         if (!on(this) || !canLocate(this)) { stopSelf(); return START_NOT_STICKY; }
         sent = null; sentAt = 0;
         listen();
+        tick.removeCallbacks(watch); tick.post(watch);
         Updater.check(this, Updater.DAY, null);
         return START_STICKY;
     }
@@ -82,6 +89,7 @@ public class ShareService extends Service implements LocationListener {
 
     @Override public void onLocationChanged(Location l) {
         Updater.check(this, Updater.DAY, null); // 앱 화면을 열지 않아도 하루에 한 번 새 버전을 봅니다
+        watchFamily();
         long now = System.currentTimeMillis();
         if (sending || l.getAccuracy() > 1000) return;
         if (sent != null && (l.getTime() <= sent.getTime() || now - sentAt < 15_000)) return;
@@ -102,6 +110,9 @@ public class ShareService extends Service implements LocationListener {
             });
         });
     }
+
+    /** 가족 알림(Alerts)을 볼 때가 됐으면 봅니다. 다른 줄에서 돌고, 여기서 무슨 일이 나도 위치 전송은 그대로 이어집니다. */
+    private void watchFamily() { try { Alerts.check(this); } catch (Throwable t) { /* 알림만 건너뜁니다 */ } }
 
     private void onMain(Runnable r) { new android.os.Handler(Looper.getMainLooper()).post(r); }
 
@@ -127,7 +138,7 @@ public class ShareService extends Service implements LocationListener {
                 .setContentText(refused ? "WhereUat 가족 화면에서 내 위치 공유를 켜 주세요" : "누르면 공유를 끌 수 있습니다").build();
     }
 
-    @Override public void onDestroy() { if (lm != null) lm.removeUpdates(this); net.shutdown(); super.onDestroy(); }
+    @Override public void onDestroy() { tick.removeCallbacks(watch); if (lm != null) lm.removeUpdates(this); net.shutdown(); super.onDestroy(); }
     @Override public IBinder onBind(Intent i) { return null; }
     // 예전 Android는 아래 세 가지가 없으면 멈춥니다
     @Override public void onProviderEnabled(String p) { }

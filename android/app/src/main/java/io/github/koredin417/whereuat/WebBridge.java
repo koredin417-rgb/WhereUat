@@ -12,6 +12,8 @@ final class WebBridge {
         void share(String token);
         void shareOff();
         void settings();
+        void alerts(String json); // 가족 알림 설정. 빈 글이면 모두 지웁니다
+        void theme(boolean light);
     }
 
     static final String NAME = "WhereUatApp";
@@ -26,4 +28,11 @@ final class WebBridge {
     @JavascriptInterface public void share(String token) { if (token != null && token.matches("[0-9a-f]{40}")) run(() -> host.share(token)); }
     @JavascriptInterface public void shareOff() { run(host::shareOff); }
     @JavascriptInterface public void settings() { run(host::settings); }
+    /** 너무 긴 것(64KB 초과)은 받지 않습니다. 내용은 Alerts.set이 확인합니다. */
+    @JavascriptInterface public void alerts(String json) {
+        String j = json == null ? "" : json;
+        if (j.length() <= AlertConfig.MAX) run(() -> host.alerts(j));
+    }
+    /** 웹 화면이 밝은지 어두운지. 열릴 때와 바뀔 때마다 알려 줍니다. */
+    @JavascriptInterface public void theme(String mode) { if ("light".equals(mode) || "dark".equals(mode)) run(() -> host.theme("light".equals(mode))); }
 }
