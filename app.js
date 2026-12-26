@@ -25,7 +25,7 @@ function render() {
   const fast = ks.slice().sort(VIEW.order(res))[0], rk = R[S.route] ? S.route : fast, x = res[rk], open = !!x && S.open && rk === S.route;
   if (x && S.route) remember(rk, x.st, x.exp); else mem = null;
   LIVE = x ? { rk, st: x.st, exp: x.exp, t0: x.t, done: x.st.leg >= R[rk].legs.length } : null;
-  $('list').hidden = open; $('detail').hidden = !open; $('app').dataset.open = open ? 'on' : 'off';
+  $('list').hidden = open; $('detail').hidden = !open; $('app').dataset.open = open ? 'on' : 'off'; $('grab').setAttribute('aria-label', open ? '경로 접기' : '경로 자세히 보기');
   keepFocus(() => { if (open) VIEW.detail(rk, x.st, x.exp, x.t); else VIEW.list(res, fast, by, { busy, err }); });
   VIEW.geo(x?.st, gpsMsg, gpsOff); drawAsk(); if (!open) keepCard(rk); window.kk?.sync(); window.familyEta?.();
 }
@@ -80,9 +80,9 @@ function routeClose() { routeMode(false); build(); mem = null; render(); window.
 $('routeclose').onclick = $('routeclose2').onclick = routeClose;
 
 // 경로가 없을 때의 경로 탭: 갈 곳을 묻고, 지난번 도착지와 최근 검색은 한 번에 누를 수 있게 둡니다
-let asks = [], askKey = null;
+let asks = [], askKey = null; const FAMILY_AT = '가족 위치'; // family.js의 "가는 길"이 도착지에 붙이는 표시
 function drawAsk() {
-  const seen = new Set(), l = S.on ? [] : [chosen(trip.end) && trip.end, ...(window.recentPlaces?.() || [])].filter(x => x && x.n !== '현재 위치' && !seen.has(x.n) && seen.add(x.n)).slice(0, 5);
+  const seen = new Set(), l = S.on ? [] : [chosen(trip.end) && trip.end, ...(window.recentPlaces?.() || [])].filter(x => x && x.n !== '현재 위치' && x.a !== FAMILY_AT && !seen.has(x.n) && seen.add(x.n)).slice(0, 5); // 사람은 움직이므로 남겨 두지 않습니다
   const key = l.map(x => x.n + x.p).join('|'); if (key === askKey) return;
   asks = l; askKey = key; $('askq').replaceChildren(...l.map((x, i) => { const b = document.createElement('button'); b.textContent = x.n; b.dataset.i = i; return b; }));
 }
@@ -102,6 +102,28 @@ $('list').addEventListener('scroll', () => {
 function keepCard(rk) { // 다시 그려도(순서가 바뀌어도) 보고 있던 카드에 머뭅니다
   const l = $('list'); if (Date.now() - swiped < 400 || l.scrollWidth <= l.clientWidth + 4) return;
   const c = l.querySelector(`.rt[data-r="${rk}"]`), now = cardAt(l); if (c && now && c !== now) l.scrollLeft += c.getBoundingClientRect().left - now.getBoundingClientRect().left;
+}
+
+// 휴대폰에서는 카드 위 손잡이를 끌어올리면 고른 경로가 단계별로 펼쳐지고, 끌어내리면 다시 접힙니다. 누르기만 해도 됩니다
+function sheetOpen(on) {
+  if (!LIVE || on === S.open) return;
+  if (on) { S.route = LIVE.rk; S.open = true; } else S.open = false;
+  render(); window.kk?.fit(); $('panel').scrollTop = 0; if (on) poll();
+}
+{
+  const g = $('grab'), sh = $('sheet'); let from = null, moved = false;
+  const end = e => {
+    if (!from) return; const d = from.y - e.clientY; from = null; sh.removeAttribute('style');
+    if (moved && Math.abs(d) >= 40) sheetOpen(d > 0);
+  };
+  g.onpointerdown = e => { from = { y: e.clientY, h: sh.offsetHeight }; moved = false; g.setPointerCapture?.(e.pointerId); };
+  g.onpointermove = e => {
+    if (!from) return; const d = from.y - e.clientY; if (Math.abs(d) > 6) moved = true; if (!moved) return;
+    const max = $('stage').clientHeight * .6, min = Math.min(from.h, 150);
+    sh.style.maxHeight = 'none'; sh.style.height = Math.max(min, Math.min(max, from.h + d)) + 'px'; // 끄는 동안 손가락을 따라갑니다
+  };
+  g.onpointerup = end; g.onpointercancel = e => { from = null; sh.removeAttribute('style'); };
+  g.onclick = () => { if (!moved) sheetOpen(!S.open); moved = false; };
 }
 
 // 지도에서 찾은 장소 하나: 지도에 표시하고 아래 카드에서 "여기로 경로"를 고릅니다

@@ -13,4 +13,7 @@
   window.tab.back = () => { if (kept) show(kept); kept = null; };
   T.onclick = e => { const b = e.target.closest('button'); if (!b) return; window.seekClose?.(); tab(b.dataset.tab); }; // 탭을 옮기면 장소 검색은 그만둡니다
   show('map');
+  // 휴대폰이 밝은 모드인지 어두운 모드인지 앱에 알려, 위아래 막대 색을 화면과 맞춥니다
+  const light = matchMedia('(prefers-color-scheme: light)'), tell = () => { try { window.WhereUatApp?.theme?.(light.matches ? 'light' : 'dark'); } catch (e) {} };
+  light.addEventListener?.('change', tell); tell();
 })();

@@ -1,7 +1,7 @@
 // 목록과 상세 화면 그리기. 계산은 core.js가 하고, 여기서는 결과를 HTML로 바꿉니다.
 // map.js와 family.js도 쓰는 것: ic, how, BUS, RAIL, when, battery, dotOr
 // ---------- 아이콘
-const ICO = { clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', wave: 'M5 9a10 10 0 0 1 14 0M8 13a5.5 5.5 0 0 1 8 0M12 17.5v.01', next: 'M9 5l7 7-7 7', off: 'M12 6a6 6 0 0 1 6 6M8 7.5a6 6 0 0 0 8.5 8.5M12 2v4M12 18v4M2 12h4M18 12h4M4 4l16 16', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', phone: 'M7 2.5h10v19H7zM11 18.5h2', pin: 'M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', out: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4', kick: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16.5 10h5' }, ICOF = { bolt: 'M13 2L5 14h6l-1 8 8-12h-6z' };
+const ICO = { route: 'M6 19a2 2 0 1 0 0-.01M18 5a2 2 0 1 0 0-.01M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7', pen: 'M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5zM14 6.5l3 3', bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0', clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', wave: 'M5 9a10 10 0 0 1 14 0M8 13a5.5 5.5 0 0 1 8 0M12 17.5v.01', next: 'M9 5l7 7-7 7', off: 'M12 6a6 6 0 0 1 6 6M8 7.5a6 6 0 0 0 8.5 8.5M12 2v4M12 18v4M2 12h4M18 12h4M4 4l16 16', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', phone: 'M7 2.5h10v19H7zM11 18.5h2', pin: 'M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', out: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4', kick: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16.5 10h5' }, ICOF = { bolt: 'M13 2L5 14h6l-1 8 8-12h-6z', crown: 'M3 8l4.5 4L12 5l4.5 7L21 8l-1.5 10h-15z' };
 const ic = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path d="${ICO[n] || ICOF[n]}" ${ICO[n] ? 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' : 'fill="currentColor"'}/></svg>`;
 const svg = d => `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">${d}</svg>`;
 const BUS = '<path fill-rule="evenodd" fill="currentColor" d="M6 3h12a2 2 0 0 1 2 2v13h-1v2.5h-3V18H8v2.5H5V18H4V5a2 2 0 0 1 2-2zm.5 3v5.5h11V6zM7.5 13.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm9 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/>', RAIL = '<path fill-rule="evenodd" fill="currentColor" d="M8 2.5h8a3 3 0 0 1 3 3V15a3 3 0 0 1-2.5 3l2 3.5h-2.6L14.5 19h-5l-1.4 2.5H5.5l2-3.5A3 3 0 0 1 5 15V5.5a3 3 0 0 1 3-3zM7.5 6v5h9V6zm1.3 7a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm6.4 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/>';
@@ -10,14 +10,14 @@ const WALK = '<path fill="none" stroke="currentColor" stroke-width="2.4" stroke-
 // ---------- 글 조각
 const cv = L => `--c:${L.color};--t:${L.ink}`;
 const badge = (L, t) => `<span class="badge" style="${cv(L)}">${esc(t)}</span>`;
-const big = m => dur(m).replace(/\d+/g, '<em>$&</em>');
+
 const when = (t, base) => { const d = t - base; return live() && d < 60 ? (d < 1 ? '곧 도착' : Math.floor(d) + '분 뒤') : fmt(t); };
 const how = s => s === 'live' ? `<span class="how live">${ic('wave', 14)}실시간</span>` : s === 'plan' ? `<span class="how ico" role="img" aria-label="시간표" title="시간표">${ic('cal', 15)}</span>` : s === 'near' ? '<span class="how est">시간표로 추정</span>' : '<span class="how est">어림</span>';
 
 // 배터리 5칸: 네 칸부터 초록, 두세 칸은 노랑, 한 칸은 빨강
 function battery(v) {
   const n = Math.min(5, Math.max(1, Math.ceil(v / 20))), e = document.createElement('span');
-  e.className = 'bat ' + (n > 3 ? 'hi' : n > 1 ? 'mid' : 'low'); e.innerHTML = `<svg viewBox="0 0 32 15" width="32" height="15" aria-hidden="true"><rect x=".5" y=".5" width="28" height="14" rx="4" fill="none" stroke="#7d8896"/><path d="M30 5c1.200.3 2 1.200 2 2.500s-.8 2.200-2 2.500z" fill="#7d8896"/>${[0, 1, 2, 3, 4].map(i => `<rect x="${2.5 + i * 5}" y="2.500" width="4" height="10" rx="${i % 4 ? .8 : 1.600}" fill="${i < n ? 'currentColor' : '#ffffff1c'}"/>`).join('')}</svg>`; e.setAttribute('role', 'img'); e.setAttribute('aria-label', `배터리 ${Math.round(v)}%`); e.title = `배터리 ${Math.round(v)}%`;
+  e.className = 'bat ' + (n > 3 ? 'hi' : n > 1 ? 'mid' : 'low'); e.innerHTML = `<svg viewBox="0 0 32 15" width="32" height="15" aria-hidden="true"><rect x=".5" y=".5" width="28" height="14" rx="4" fill="none" stroke="#7d8896"/><path d="M30 5c1.200.3 2 1.200 2 2.500s-.8 2.200-2 2.500z" fill="#7d8896"/>${[0, 1, 2, 3, 4].map(i => `<rect x="${2.5 + i * 5}" y="2.500" width="4" height="10" rx="${i % 4 ? .8 : 1.600}" ${i < n ? 'fill="currentColor"' : 'fill="#7d8896" fill-opacity=".26"'}/>`).join('')}</svg>`; e.setAttribute('role', 'img'); e.setAttribute('aria-label', `배터리 ${Math.round(v)}%`); e.title = `배터리 ${Math.round(v)}%`;
   const w = document.createElement('span'), t = document.createElement('span'); w.className = 'btt'; t.textContent = Math.round(v) + '%'; t.setAttribute('aria-hidden', 'true'); w.append(e, t); return w;
 }
 function dotOr(st) { // 온라인은 채운 점, 오프라인은 빈 점, 나머지는 마지막 시간을 글로
@@ -67,9 +67,9 @@ function card(k, { t, exp }, by, gone, best) {
   const go = S.mode === 'go', r = R[k], w = exp.wait < Infinity, rides = exp.segs.filter(o => isRide(r.legs[o.i])), hold = o => o.riding ? 0 : o.dep - o.start;
   const lv = w ? null : leave(k, exp), out = lv ?? t, changes = r.legs.filter(isRide).length - 1;
   const idle = w ? 0 : sum(rides.map(hold)) - (lv == null ? 0 : lv - exp.segs[0].start), foot = sum(exp.segs.filter(o => !isRide(r.legs[o.i])).map(o => o.end - o.start)), longest = Math.max(0, ...rides.slice(1).map(hold));
-  const title = w ? '<strong class="calc">계산 중</strong>' : !exp.segs.length ? '<strong>도착했습니다</strong>' : go ? `<strong>${big(exp.arr - out)}</strong>` : `<strong><em>${fmt(t)}</em> 출발</strong>`;
+  const title = w ? '<strong class="calc">계산 중</strong>' : !exp.segs.length ? '<strong>도착했습니다</strong>' : go ? `<strong>${exp.arr >= 1440 ? '내일 ' : ''}<em>${fmt(exp.arr)}</em> 도착</strong>` : `<strong><em>${fmt(t)}</em> 출발</strong>`; // 가장 궁금한 것은 몇 시에 닿는지
   const flag = gone ? '<span class="fast gone">지난 시각</span>' : best ? `<span class="fast">${go ? ic('bolt', 14) + '가장 빠름' : S.mode === 'arr' ? '가장 여유 있음' : '가장 늦은 막차'}</span>` : '';
-  const times = go ? `${fmt(out)} 출발${w ? '' : ` - <b>${fmt(exp.arr)} 도착</b>`}` : w ? (S.mode === 'arr' ? `${fmt(by)}까지 도착` : '막차 시각을 찾는 중입니다') : `<b>${fmt(exp.arr)} 도착</b>, ${dur(exp.arr - t)}`;
+  const times = go ? `${w || !exp.segs.length ? '' : `<b>${dur(exp.arr - out)}</b> 걸림 · `}${fmt(out)} 출발` : w ? (S.mode === 'arr' ? `${fmt(by)}까지 도착` : '막차 시각을 찾는 중입니다') : `<b>${fmt(exp.arr)} 도착</b>, ${dur(exp.arr - t)}`;
   const ride = o => {
     const L = r.legs[o.i], next = o.riding ? '타고 있음' : o.i >= exp.wait ? CALC : when(o.dep, t) + how(o.src);
     return `<li style="${cv(L)}"><span class="ty">${svg(L.sub ? RAIL : BUS)}${esc(L.sub ? L.names[0] : L.type || '버스')}</span><span class="st">${esc(stopName(L))}</span><span class="nx">${next}</span>${L.sub ? '' : `<span class="no">${L.names.slice(0, 4).map(x => `<span>${esc(x)}</span>`).join('')}</span>`}</li>`;

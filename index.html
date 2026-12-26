@@ -5,13 +5,14 @@
 <meta name="description" content="가족의 현재 위치와 대중교통 도착 예상 시각을 지도에서 함께 보는 페이지">
 <meta property="og:title" content="WhereUat">
 <meta name="apple-mobile-web-app-title" content="WhereUat">
-<meta name="theme-color" content="#14181e">
+<meta name="theme-color" content="#14181e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <link rel="icon" href="icons/tab-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="icons/tab.svg" sizes="any" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/home-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head><body>
 <div id="app" data-tab="map" data-route="off" data-open="off">
 <div id="stage">
@@ -35,6 +36,7 @@
 </section>
 
 <div id="sheet">
+<button id="grab" aria-label="경로 자세히 보기"></button>
 <main id="panel">
   <div id="rhead"><button id="whenb" aria-haspopup="dialog"></button><button id="again" aria-label="다시 찾기" title="다시 찾기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 11a8 8 0 1 0-1.8 6M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="routeclose2" aria-label="경로 닫기" title="경로 닫기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
   <div id="ask"><button id="askgo"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.3 15.3L20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>어디로 갈까요?</span></button><div id="askq" role="group" aria-label="최근에 간 곳"></div></div>
@@ -74,14 +76,16 @@
   <div class="tf2"><button id="now">지금 출발</button><button id="tok">확인</button></div>
 </dialog>
 
+<dialog id="pop" aria-labelledby="popt"></dialog>
+
 <script src="config.js?v=7"></script>
 <script src="route.js?v=3"></script>
 <script src="timetable.js?v=5"></script>
 <script src="core.js?v=3"></script>
-<script src="view.js?v=3"></script>
-<script src="app.js?v=11"></script>
-<script src="pick.js?v=3"></script>
-<script src="tabs.js?v=3"></script>
+<script src="view.js?v=4"></script>
+<script src="app.js?v=12"></script>
+<script src="pick.js?v=4"></script>
+<script src="tabs.js?v=4"></script>
 <script src="map.js?v=9"></script>
-<script type="module" src="family.js?v=13"></script>
+<script type="module" src="family.js?v=14"></script>
 </body></html>

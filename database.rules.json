@@ -6,7 +6,7 @@
     "families": {
       "$f": {
         ".read": "auth != null && data.child('members').child(auth.uid).exists()",
-        "owner": { ".write": "auth != null && !data.exists() && newData.val() === auth.uid" },
+        "owner": { ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && newData.isString() && root.child('families').child($f).child('members').child(newData.val()).exists()))" },
         "code": {
           ".write": "auth != null && root.child('families').child($f).child('owner').val() === auth.uid",
           ".validate": "newData.isString() && newData.val().length >= 20 && newData.val().length <= 64"

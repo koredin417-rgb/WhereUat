@@ -28,9 +28,9 @@ function eta(l) { // 경로를 골랐고, 그 경로 위에 있을 때만 도착
     return e.wait < Infinity ? '' : fmt(e.arr);
   } catch (e) { return ''; }
 }
-const list = () => Object.entries(fam?.members || {}).sort().map(([u, m], i) => {
-  const l = m.token && locs[m.token];
-  return { u, name: m.name, token: m.token, color: COLORS[i % COLORS.length], loc: l && Number.isFinite(l.lat) && Number.isFinite(l.lon) && l.tst ? l : null };
+const list = () => Object.entries(fam?.members || {}).sort().map(([u, m], i) => { // real, base: 서버의 이름과 순서대로 정한 색. name, color: 내가 이 기기에서 바꿔 둔 별명과 색이 있으면 그것
+  const l = m.token && locs[m.token], base = COLORS[i % COLORS.length], k = look[u] || {};
+  return { u, real: m.name, name: u !== user?.uid && k.n || m.name, token: m.token, base, color: COLORS.includes(k.c) ? k.c : base, loc: l && Number.isFinite(l.lat) && Number.isFinite(l.lon) && l.tst ? l : null };
 });
 const famState = () => !ready ? '불러오는 중입니다.' : !user ? '로그인하면 가족이 보입니다.' : !fid ? '가족 그룹을 만들거나 초대 링크로 들어오세요.' : '가족을 불러오는 중입니다.';
 const label = m => m.name + (m.u === user?.uid && m.name !== '나' ? ' (나)' : '');
@@ -56,6 +56,10 @@ const appBtn = () => APP ? icb(btn('', () => APP.settings()), 'phone', '앱 설�
 const keep = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
 const kept = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const DEV = kept('famDev') || rnd(8); keep('famDev', DEV);
+// 이 기기에만 저장하는 것: 가족의 별명과 색(look), 받을 알림과 장소(alerts). 서버와 다른 가족 화면은 바뀌지 않습니다
+const jget = k => { try { const v = JSON.parse(kept(k)); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
+const look = jget('famLook'), alerts = (a => ({ places: (Array.isArray(a.places) ? a.places : []).filter(p => p && p.id && p.name && Number.isFinite(p.lat) && Number.isFinite(p.lon)), who: a.who && typeof a.who === 'object' ? a.who : {} }))(jget('famAlerts'));
+const saveLook = () => keep('famLook', JSON.stringify(look)), saveAlerts = () => keep('famAlerts', JSON.stringify(alerts));
 const here = () => !!mine() && kept('famShare') === mine();
 let last = { at: 0, tst: 0, p: null }, power = null;
 navigator.getBattery?.().then(b => { power = b; }).catch(() => {});
@@ -114,7 +118,11 @@ async function shareOff() {
 }
 async function leave(u) {
   await dropToken(fam.members[u].token); const f = fid;
-  if (u === user.uid) { await set(`families/${f}/members/${u}`, null); await set('users/' + u, null); openFam(null); }
+  if (u === user.uid) {
+    const next = fam.owner === u && Object.keys(fam.members).find(x => x !== u); // 그룹장이 나가면 남은 사람이 그룹장이 됩니다
+    if (next) try { await set(`families/${f}/owner`, next); } catch (e) { console.warn(e); }
+    await set(`families/${f}/members/${u}`, null); await set('users/' + u, null); openFam(null);
+  }
   else { await set(`families/${f}/members/${u}`, null); await set(`families/${f}/code`, rnd(16)); } // 내보낸 사람의 초대 링크를 무효로 만듭니다.
 }
 function trackLink(t) {
@@ -137,7 +145,85 @@ function guide(t) {
     h('li', {}, '앱에서 위치 보내기 버튼을 한 번 누르면 위 목록에 위치가 나타납니다.'),
     h('li', { className: 'tip' }, '설정 링크에는 이 휴대폰 전용 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.'));
 }
+// ---------- 아래에서 올라오는 창(#pop): 별명과 색, 그룹장 넘기기, 알림, 장소 이름
+const pop = document.getElementById('pop'), plain = (t, fn) => h('button', { type: 'button', textContent: t, onclick: fn }), two = (...b) => h('div', { className: 'tf2' }, ...b);
+pop.addEventListener('click', e => { const b = pop.getBoundingClientRect(); if (e.target === pop && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) pop.close(); }); // 바깥(어두운 곳)을 누르면 닫습니다
+function sheet(title, sub, ...kids) {
+  const t = h('h2', { id: 'popt', textContent: title, tabIndex: -1 }); t.autofocus = true; // 열자마자 키보드가 올라오지 않게 제목에 둡니다
+  pop.replaceChildren(...[t, typeof sub === 'string' ? h('p', { className: 'q', textContent: sub }) : sub, ...kids].filter(Boolean));
+  if (!pop.open) pop.showModal();
+}
+const HUES = ['파랑', '초록', '주황', '보라', '청록', '분홍', '갈색', '회색'];
+function lookSheet(m) { // 내 화면에서만 그 사람의 이름과 색을 바꿉니다. 내 줄에서는 색만 (이름은 "내 이름"에서 모두에게 바뀝니다)
+  const self = m.u === user.uid; let c = m.color;
+  const box = h('input', { id: 'nick', type: 'text', maxLength: 20, autocomplete: 'off', placeholder: m.real, value: self ? '' : look[m.u]?.n || '' }); box.setAttribute('aria-label', '별명');
+  const pin = h('div', { className: 'kf' }, h('b'), h('small', { textContent: m.loc ? ago(m.loc.tst) : '방금' })), pill = h('span', { className: 'pvp' }, h('i'), h('span'));
+  const sw = COLORS.map((x, i) => { const b = plain('', () => { c = x; paint(); }); b.style.setProperty('--c', x); b.setAttribute('role', 'radio'); b.setAttribute('aria-label', HUES[i]); return b; });
+  const paint = () => {
+    pin.firstChild.textContent = pill.lastChild.textContent = label({ ...m, name: box.value.trim() || m.real });
+    for (const e of [pin, pill]) e.style.setProperty('--c', c); sw.forEach((b, i) => b.setAttribute('aria-checked', COLORS[i] === c));
+  };
+  const save = v => { if (v && (v.n || v.c)) look[m.u] = v; else delete look[m.u]; saveLook(); pop.close(); draw(); };
+  const hues = h('div', { className: 'swatch' }, ...sw); hues.setAttribute('role', 'radiogroup'); hues.setAttribute('aria-label', '색');
+  box.oninput = paint; paint();
+  sheet(self ? '내 색' : `${m.real} · 별명과 색`, '내 화면에서만 이렇게 보입니다', self ? null : box, hues, h('div', { className: 'pvw' }, pin, pill),
+    two(plain('원래대로', () => save(null)), pri(plain('저장', () => { const n = self ? '' : box.value.trim().slice(0, 20); save({ ...(n && n !== m.real ? { n } : {}), ...(c !== m.base ? { c } : {}) }); }))));
+}
+function handSheet(m) {
+  sheet(`${m.name}에게 그룹장을 넘길까요?`, `넘기면 가족 내보내기는 ${m.name}만 할 수 있습니다. 나는 그룹에 그대로 남습니다.`, two(plain('취소', () => pop.close()), pri(plain('넘기기', async () => {
+    pop.close(); msg = '';
+    try { await set(`families/${fid}/owner`, m.u); okMsg = msg = `${m.name}에게 그룹장을 넘겼습니다.`; }
+    catch (e) { console.warn(e); msg = /permission/i.test(e.code + ' ' + e.message) ? '아직 넘길 수 없습니다. 서버 규칙을 먼저 새로 넣어야 합니다.' : '넘기지 못했습니다: ' + (e.code || e.message); }
+    draw();
+  }))));
+}
+// 알림은 Android 앱이 화면이 꺼진 동안에도 가족 위치를 보고 띄웁니다. 여기서는 누구의 무엇을 볼지만 정해 앱에 넘깁니다 (tellAlerts)
+function alertSheet(m) {
+  if (!APP?.alerts) { const apk = window.APP_CONFIG.androidApp;
+    return sheet(`${m.name} 알림`, h('p', { className: 'q' }, APP ? '앱을 새 버전으로 올리면 여기서 알림을 고를 수 있습니다.' : '알림은 Android 앱에서 받습니다. 앱을 설치하고 같은 계정으로 로그인하면 여기서 알림을 고를 수 있습니다. ', !APP && apk ? h('a', { href: apk, textContent: '앱 받기' }) : null), two(plain('닫기', () => pop.close()))); }
+  const a = alerts.who[m.u] ||= {}; for (const k of ['arrive', 'leave']) if (!Array.isArray(a[k])) a[k] = [];
+  const again = () => { saveAlerts(); tellAlerts(); alertSheet(m); };
+  const sw = (t, on, flip) => { const b = h('button', { type: 'button', className: 'sw', onclick: () => { flip(); again(); } }, h('span', {}, h('b', { textContent: t })), h('span', { className: 'k' })); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!on); return b; };
+  const flipIn = (l, id) => () => { const i = l.indexOf(id); if (i < 0) l.push(id); else l.splice(i, 1); };
+  const chip = p => { let armed = 0; const b = plain(p.name, () => { // 한 번 누르면 지울지 묻고, 한 번 더 누르면 지웁니다
+    if (!armed) { armed = setTimeout(() => { armed = 0; b.textContent = p.name; b.className = ''; }, 5000); b.textContent = p.name + ' 지우기?'; b.className = 'arm'; return; }
+    clearTimeout(armed); alerts.places = alerts.places.filter(x => x !== p); for (const u in alerts.who) for (const k of ['arrive', 'leave']) alerts.who[u][k] = (alerts.who[u][k] || []).filter(x => x !== p.id); again();
+  }); return b; };
+  const add = plain('+ 추가', () => addPlace(m)); add.className = 'add';
+  sheet(`${m.name} 알림`, m.token ? '알림은 이 휴대폰으로 옵니다' : '알림은 이 휴대폰으로 옵니다. 이 사람이 위치 공유를 켜야 받을 수 있습니다.',
+    card(...alerts.places.flatMap(p => [sw(p.name + '에 도착하면', a.arrive.includes(p.id), flipIn(a.arrive, p.id)), sw(p.name + '에서 출발하면', a.leave.includes(p.id), flipIn(a.leave, p.id))]),
+      sw('배터리가 20% 아래로', a.batt, () => { a.batt = !a.batt; }), sw('3시간 넘게 위치가 안 오면', a.stale, () => { a.stale = !a.stale; })),
+    h('div', { className: 'chips' }, h('small', { textContent: '장소' }), ...alerts.places.map(chip), alerts.places.length < 8 ? add : null),
+    alerts.places.length ? null : h('p', { className: 'q', textContent: '장소를 추가하면 그곳에 도착하거나 출발할 때 알려 드립니다.' }));
+}
+function addPlace(m) { // 장소 검색(현재 위치, 지도에서 선택 포함)으로 고르고 이름을 붙입니다. 고르지 않고 닫으면 알림 창으로 돌아옵니다
+  if (!window.askPlace) return; pop.close(); let got = false;
+  document.getElementById('find').addEventListener('close', () => setTimeout(() => { if (!got && !document.querySelector('.picking')) alertSheet(m); }, 80), { once: true });
+  window.askPlace('pin', q => { got = true; nameSheet(q, m); });
+}
+function nameSheet(q, m) {
+  const here = q.n === '현재 위치', box = h('input', { id: 'pname', type: 'text', maxLength: 12, autocomplete: 'off', placeholder: '예: 집', value: here ? '' : q.n.slice(0, 12) }); box.setAttribute('aria-label', '장소 이름');
+  sheet('장소 이름', q.a || (here ? '지금 있는 곳' : q.n), box, h('div', { className: 'chips' }, ...['집', '회사', '학교'].map(t => plain(t, () => { box.value = t; }))),
+    two(plain('취소', () => alertSheet(m)), pri(plain('저장', () => { const name = box.value.trim(); if (!name) return box.focus();
+      alerts.places.push({ id: rnd(4), name, lat: +q.p[0].toFixed(6), lon: +q.p[1].toFixed(6), r: 150 }); saveAlerts(); tellAlerts(); alertSheet(m); }))));
+}
+let toldA = null;
+function tellAlerts() { // 앱에 넘기는 것: 볼 사람의 위치 열쇠와 고른 알림, 장소, 그리고 앱이 내 이름으로 위치를 읽을 때 쓸 로그인 정보. 확실히 알 때만 넘깁니다
+  if (!APP?.alerts || !ready || user && (!known || fid && !fam)) return;
+  let out = '';
+  if (user && fam) {
+    const ids = new Set(alerts.places.map(p => p.id)), people = list().filter(m => m.u !== user.uid && m.token && alerts.who[m.u]).map(m => {
+      const a = alerts.who[m.u], pick = k => (Array.isArray(a[k]) ? a[k] : []).filter(x => ids.has(x));
+      return { id: m.u, name: m.name, token: m.token, arrive: pick('arrive'), leave: pick('leave'), batt: !!a.batt, stale: !!a.stale };
+    }).filter(x => x.arrive.length || x.leave.length || x.batt || x.stale);
+    const used = new Set(people.flatMap(x => [...x.arrive, ...x.leave]));
+    if (people.length && user.refreshToken) out = JSON.stringify({ key: cfg.apiKey, rt: user.refreshToken, people, places: alerts.places.filter(p => used.has(p.id)).map(p => ({ id: p.id, name: p.name, lat: p.lat, lon: p.lon, r: p.r || 150 })) });
+  }
+  if (out === toldA) return; toldA = out; try { APP.alerts(out); } catch (e) { console.warn(e); }
+}
+
 // ---------- 설정 탭: 계정, 가족, 위치, 앱 순서로 한 줄씩
+const crown = () => { const e = h('span', { className: 'crown' }); e.innerHTML = ic('crown', 15); e.setAttribute('role', 'img'); e.setAttribute('aria-label', '그룹장'); e.title = '그룹장'; return e; };
 const sec = t => h('h3', { textContent: t }), card = (...kids) => h('div', { className: 'card' }, ...kids); // 묶음 제목과 그 아래 카드 하나
 const line = (title, sub, ...right) => h('div', { className: 'srow' }, h('span', {}, h('b', { textContent: title }), sub ? h('small', { textContent: sub }) : null), ...right);
 const linkBox = h('input', { id: 'famLink', type: 'text', autocomplete: 'off', placeholder: '받은 초대 링크 붙여넣기' }); linkBox.setAttribute('aria-label', '받은 초대 링크');
@@ -156,7 +242,7 @@ function about() { // 앱 안에서는 새 버전을 앱이 알아서 받습니�
   return apk ? [sec('앱'), card(line('Android 앱', v || '화면이 꺼져도 위치를 보냅니다', h('a', { className: 'btn', href: apk, textContent: '앱 받기' })))] : [];
 }
 function draw() {
-  tellApp();
+  tellApp(); tellAlerts();
   if ($f.contains(document.activeElement) && [prompt_, linkBox, nameBox].includes(document.activeElement)) return familySync(); // 글을 적는 중에는 다시 그리지 않습니다
   const out = [h('h2', { textContent: '설정' })];
   if (!cfg) out.push(h('p', { textContent: 'Firebase 연결을 준비하고 있습니다.' }));
@@ -177,11 +263,11 @@ function draw() {
     const me = fam.members[user.uid], own = fam.owner === user.uid, on = !!me?.token && sharing === true;
     out.push(...account());
     const members = h('ul', { className: 'flist' }, ...list().map(m => {
-      const to = m.loc && eta(m.loc), dot = h('i', { textContent: [...m.name][0] || '' }); dot.style.setProperty('--c', m.color);
+      const to = m.loc && eta(m.loc), dot = h('i', { textContent: [...m.name][0] || '' }), self = m.u === user.uid; dot.style.setProperty('--c', m.color);
       const li = h('li', { className: (m.loc ? '' : 'off') + (sel === m.u ? ' open' : '') }), id = 'fm-' + m.u;
       const head = h('button', { className: 'fm', onclick: () => { // 누르면 그 줄만 펼칩니다(탭은 그대로). 다시 그리지 않고 클래스만 바꿔야 움직임이 이어집니다
         sel = sel === m.u ? null : m.u; for (const x of li.parentNode.children) { const on = x === li && sel === m.u; x.classList.toggle('open', on); x.firstChild.setAttribute('aria-expanded', on); }
-      } }, dot, h('b', { textContent: label(m) }), m.loc?.batt >= 0 ? battery(m.loc.batt) : h('span'),
+      } }, dot, h('b', {}, h('span', { textContent: label(m) }), fam.owner === m.u ? crown() : null), m.loc?.batt >= 0 ? battery(m.loc.batt) : h('span'),
         dotOr(!m.loc && m.u === user.uid && on ? '위치 기다리는 중' : state(m.loc)));
       li.style.setProperty('--c', m.color);
       head.setAttribute('aria-expanded', sel === m.u); head.setAttribute('aria-controls', id);
@@ -189,7 +275,9 @@ function draw() {
       li.append(head, h('div', { className: 'drop', id }, h('div', {},
         m.loc ? row('마지막 위치', ago(m.loc.tst)) : h('p', { className: 'q', textContent: '지금은 위치를 볼 수 없습니다.' }), to ? row('도착 예상', to) : null,
         h('div', { className: 'ctl' }, m.loc ? icb(btn('', () => { window.tab?.('map'); window.kk?.person([m.loc.lat, m.loc.lon], m.u); }), 'pin', '지도에서 보기') : null, // 지도로 가는 것은 이 버튼을 눌렀을 때만
-          own && m.u !== user.uid ? ask('내보내기', () => leave(m.u), 'kick') : null))));
+          m.loc && !self ? icb(btn('', () => window.goTo?.({ n: m.name, a: '가족 위치', p: [m.loc.lat, m.loc.lon] })), 'route', '가는 길') : null, // 그 사람이 지금 있는 곳까지 (app.js의 FAMILY_AT과 같은 표시)
+          icb(btn('', () => lookSheet(m)), 'pen', self ? '색' : '별명·색'), self ? null : icb(btn('', () => alertSheet(m)), 'bell', '알림')),
+        own && !self ? h('div', { className: 'ctl quiet' }, (b => { b.className = 'acc'; return b; })(icb(btn('', () => handSheet(m)), 'crown', '그룹장 넘기기')), ask('내보내기', () => leave(m.u), 'kick', true)) : null)));
       return li;
     }));
     const copy = icb(btn('', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); okMsg = msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; }), 'link', '링크 복사'); copy.setAttribute('aria-label', '초대 링크 복사');

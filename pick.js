@@ -42,13 +42,14 @@ $('tclose').onclick = () => time.close(); closeOutside(time);
 // ---------- 장소 검색
 const RK = 'recent-v1', find = $('find'), box = $('pq'), out = $('pr'), say = t => { $('pm').textContent = t; };
 const recent = () => { const l = load(RK, []); return Array.isArray(l) ? l.map(okP).filter(Boolean) : []; }; window.recentPlaces = recent;
-let which = 'start', typing = 0, seq = 0; // which: 고르는 쪽(start, end) 또는 지도에서 볼 장소(place), seq: 늦게 온 옛 검색 결과를 버리는 번호
+let which = 'start', typing = 0, seq = 0, done = null; // which: 고르는 쪽(start, end), 지도에서 볼 장소(place), 고른 곳을 돌려받기만 할 때(pin). done: pin일 때 고른 곳을 받을 함수. seq: 늦게 온 옛 검색 결과를 버리는 번호
 const icon = d => { const i = make('i'); i.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${d}</svg>`; return i; };
 const PIN = '<path fill-rule="evenodd" d="M12 22s7.5-7 7.5-12.5a7.5 7.5 0 0 0-15 0C4.5 15 12 22 12 22zm0-9.7a2.8 2.8 0 1 1 0-5.6 2.8 2.8 0 0 1 0 5.6z" fill="currentColor"/>', CLOCK = '<path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>', LENS = '<path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>', FILL = '<path d="M18 18L7 7M7 15V7h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
 function setPlace(w, q) {
   const v = okP(q); if (!v) return;
   if (v.n !== '현재 위치') store(RK, [v, ...recent().filter(x => x.n !== v.n)].slice(0, 8));
   if (w === 'place') return showSpot(v); // 장소만 찾을 때는 지도에 보여 주기만 합니다
+  if (w === 'pin') { const f = done; done = null; return f?.(v); } // 알림에 쓸 장소처럼, 고른 곳만 돌려줍니다
   setTrip(w === 'start' ? v : trip.start, w === 'end' ? v : trip.end);
 }
 function mark(t, q) { // 검색어와 같은 부분을 강조합니다
@@ -104,9 +105,9 @@ function useHere() { // 현재 위치를 출발지나 도착지로
   say('위치를 확인하는 중입니다.');
   navigator.geolocation.getCurrentPosition(g => use([g.coords.latitude, g.coords.longitude]), () => { if (my === seq) say('위치를 잡지 못했습니다. 브라우저의 위치 권한을 켜 주세요.'); }, { enableHighAccuracy: true, timeout: 20000 });
 }
-window.askPlace = w => { // 출발지(start)나 도착지(end)를 고르는 창, 또는 지도 위에서 장소(place)를 찾는 검색창을 엽니다
+window.askPlace = (w, cb) => { // 출발지(start)나 도착지(end)를 고르는 창, 지도 위에서 장소(place)를 찾는 검색창, 또는 고른 곳을 cb로 돌려주는 창(pin)을 엽니다
   if (find.open) find.close();
-  which = w; seq++; find.dataset.w = which; $('findt').textContent = { start: '출발', end: '도착', place: '장소' }[which];
+  which = w; done = w === 'pin' ? cb : null; seq++; find.dataset.w = which; $('findt').textContent = { start: '출발', end: '도착', place: '장소', pin: '장소' }[which];
   box.value = ''; suggest();
   if (which === 'place') { find.show(); $('app').dataset.seek = 'on'; } else find.showModal(); // 장소 검색은 지도를 가리지 않고, 지도도 그대로 움직일 수 있습니다
   box.focus();
@@ -121,6 +122,6 @@ $('pclose').onclick = () => find.close(); closeOutside(find);
 $('pgps').onclick = useHere;
 $('pmap').onclick = () => {
   if (!window.kk) return say('지도를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.');
-  const w = which; find.close(); kk.pick(`지도에서 ${w === 'start' ? '출발지' : '도착지'}를 누르세요`, q => setPlace(w, q));
+  const w = which, f = done; find.close(); kk.pick(`지도에서 ${w === 'start' ? '출발지를' : w === 'end' ? '도착지를' : '장소를'} 누르세요`, q => { if (w === 'pin') done = f; setPlace(w, q); });
 };
 })();
