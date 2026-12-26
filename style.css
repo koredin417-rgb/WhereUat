@@ -242,7 +242,7 @@ h2{font-size:18px;font-weight:600}
 #pf{position:sticky;top:0;z-index:1;background:var(--panel);display:flex;align-items:center;gap:4px;padding:8px 8px 4px 6px}
 #pclose,#pclear{display:grid;place-items:center;width:44px;flex:none;border-radius:10px}
 #pq{flex:1;min-height:48px;border:0;background:none;font-size:19px;padding:0 8px;outline:0;caret-color:var(--me)}#pq::placeholder{color:var(--soft);opacity:1}#pq::-webkit-search-cancel-button{display:none}
-#find[data-sheet=on]{position:fixed;inset:0 auto auto 0;z-index:30;height:auto;max-height:52vh;max-height:52dvh;border-radius:0 0 16px 16px;border-bottom:1px solid var(--line)}#find[data-w=place] :is(.quick,#findt){display:none}
+#find[data-sheet=on]{position:fixed;inset:0 auto auto 0;z-index:30;height:auto;max-height:52vh;max-height:52dvh;border-radius:0 0 16px 16px;box-shadow:0 2px 12px #080a0d59;scroll-snap-type:y mandatory}#find[data-sheet=on] :is(.pl,.wd){scroll-snap-align:end}#find[data-w=place] :is(.quick,#findt){display:none}
 #smap{position:sticky;top:60px;z-index:1;height:clamp(130px,25vh,220px);background:#e6eaed;border-bottom:1px solid var(--line);color-scheme:light;isolation:isolate}#smap .leaflet-control-attribution{font-size:10px}
 .spin{display:grid;place-items:center;width:30px;height:30px;min-height:0;padding:0;border:2px solid #fff;border-radius:50%;background:#3a4553;color:#fff;font:700 14px/1 var(--font);box-shadow:0 1px 4px #0006;pointer-events:auto;position:relative}.spin::before{content:"";position:absolute;inset:-9px}.spin.on{width:36px;height:36px;font-size:16px;background:#1d6fe0}
 #pr .num{font-style:normal;font-weight:700;font-size:15px;color:var(--ink)}#pr .pl.on{background:var(--panel2)}#pr .pl.on .num{background:var(--me);color:var(--onme)}
@@ -348,7 +348,7 @@ dialog::backdrop{background-color:#080a0d00;transition:background-color .22s,dis
  /* 지도 위에 뜨는 창은 바탕까지 옅어지면 뒤가 비치므로, 글 위에 창 색을 덮습니다 */
  #find{scroll-timeline:--find}#pop{scroll-timeline:--pop}
  #find::after,#pop::after{content:"";z-index:2;height:36px;pointer-events:none;opacity:0;background:linear-gradient(transparent,var(--panel));animation:cover linear both;animation-range:calc(100% - 40px) 100%}
- #find::after{display:block;position:sticky;bottom:0;margin-top:-36px;animation-timeline:--find}#pop::after{position:fixed;left:0;bottom:0;width:inherit;animation-timeline:--pop}@keyframes cover{from{opacity:1}to{opacity:0}}
+ #find::after{display:block;position:sticky;bottom:0;margin-top:-36px;animation-timeline:--find}#pop::after{position:fixed;left:0;bottom:0;width:inherit;animation-timeline:--pop}#find[data-sheet=on]::after{height:18px;margin-top:-18px}@keyframes cover{from{opacity:1}to{opacity:0}}
  #pf::after{content:"";position:absolute;left:0;right:0;top:100%;height:36px;pointer-events:none;opacity:0;background:linear-gradient(var(--panel),transparent);animation:cover linear reverse both;animation-timeline:--find;animation-range:0 40px}
  @keyframes edgea{to{--fa:36px}}@keyframes edgeb{from{--fb:36px}}
 }

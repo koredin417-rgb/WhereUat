@@ -85,6 +85,12 @@ function suggest() { // 검색어가 없을 때: 저장된 장소와 최근 검�
   window.kk?.results([]); $('pclear').hidden = !box.value; out.replaceChildren(); say('');
   group('최근 검색', recent(), { clear: true, sign: CLOCK });
 }
+function snug() { // 지도 위에 뜬 검색창이 줄 중간에서 잘리지 않게, 온전히 들어가는 마지막 줄에서 끝냅니다
+  find.style.maxHeight = ''; if (!find.open || !onMap || find.scrollHeight <= find.clientHeight) return;
+  const top = find.getBoundingClientRect().top - find.scrollTop, ends = [...out.querySelectorAll('.pl,.wd')].map(e => e.getBoundingClientRect().bottom - top).filter(y => y <= find.clientHeight);
+  if (ends.length) find.style.maxHeight = ends.at(-1) + 'px';
+}
+new ResizeObserver(snug).observe(out); addEventListener('resize', snug);
 function search() {
   const q = box.value.trim(), my = ++seq; if (!q) return suggest();
   $('pclear').hidden = false;
@@ -92,7 +98,7 @@ function search() {
   kk.search(q, (r, bad) => {
     if (my !== seq || !find.open) return;
     out.replaceChildren(); (r.length ? say : oops)(r.length ? '' : bad ? '검색하지 못했습니다. 잠시 뒤 다시 시도해 주세요.' : '결과가 없습니다. 다른 이름이나 도로명 주소로 찾아보세요.');
-    words(q, r); group('검색 결과', r, { q }); find.scrollTop = 0; kk.results(r, i => point(i, true), onMap); if (r.length) point(0);
+    words(q, r); group('검색 결과', r, { q }); find.scrollTop = 0; snug(); kk.results(r, i => point(i, true), onMap); if (r.length) point(0);
   });
 }
 function useHere() { // 현재 위치를 출발지나 도착지로
