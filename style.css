@@ -284,8 +284,8 @@ h2{font-size:18px;font-weight:600}
  #people button,#people button:not(:disabled):hover{background:var(--glass)}
  #people button{flex:none;width:auto;min-height:44px;padding:0 15px;border:1px solid var(--edge);border-radius:22px;white-space:nowrap}
  #people .all{display:grid;place-items:center;width:44px;padding:0}
- #people .who{display:flex;gap:7px;padding:0 13px 0 11px}#people .who>b{line-height:42px;font-size:15px;overflow:visible}#people .bat svg{width:26px;height:12px}
- #people .who:not(.open) :is(.btt>span+span,small,.drop){display:none}
+ #people .who{display:flex;gap:7px;padding:0 13px 0 11px}#people .who>b{line-height:42px;font-size:15px;overflow:visible}#people .bat,#people .bat svg{width:26px;height:12px}#people .btt{gap:7px}#people .who{overflow:hidden}#people .who>*,#people .btt>*{flex:none}
+ #people .who:not(.open):not(.shut) :is(.btt>span+span,small,.drop){display:none}#people .shut :is(.btt>span+span,small,.drop){opacity:0;transition:opacity .16s}
  #people .who.open,#people .who.open:not(:disabled):hover{background:color-mix(in srgb,var(--c) var(--pick),var(--float))}
  #people .who .drop{display:block;opacity:1;visibility:visible;transform:none;transition:none}#people .who .one{gap:6px;font-size:14px;color:var(--ink)}#people .who .one b{padding:0}
  #spot{left:10px;bottom:var(--low);width:calc(100% - 20px)}
@@ -343,8 +343,13 @@ dialog::backdrop{background-color:#080a0d00;transition:background-color .22s,dis
 /* 더 있는 쪽 끝이 옅어집니다. 스크롤한 만큼 브라우저가 알아서 맞춥니다 */
 @property --fa{syntax:"<length>";inherits:false;initial-value:0px}@property --fb{syntax:"<length>";inherits:false;initial-value:0px}
 @supports(animation-timeline:scroll()){
- #panel,#find,#pop{-webkit-mask:linear-gradient(#0000,#000 var(--fa),#000 calc(100% - var(--fb)),#0000);mask:linear-gradient(#0000,#000 var(--fa),#000 calc(100% - var(--fb)),#0000);animation:edgeb linear both;animation-timeline:scroll(self);animation-range:calc(100% - 40px) 100%}
- #app[data-tab=fam] #panel,#pop{animation:edgea linear both,edgeb linear both;animation-timeline:scroll(self),scroll(self);animation-range:0 40px,calc(100% - 40px) 100%} /* 위에 붙어 있는 줄이 없는 곳만 위쪽도 */
+ #panel{-webkit-mask:linear-gradient(#0000,#000 var(--fa),#000 calc(100% - var(--fb)),#0000);mask:linear-gradient(#0000,#000 var(--fa),#000 calc(100% - var(--fb)),#0000);animation:edgeb linear both;animation-timeline:scroll(self);animation-range:calc(100% - 40px) 100%}
+ #app[data-tab=fam] #panel{animation:edgea linear both,edgeb linear both;animation-timeline:scroll(self),scroll(self);animation-range:0 40px,calc(100% - 40px) 100%} /* 위에 붙어 있는 줄이 없는 곳만 위쪽도 */
+ /* 지도 위에 뜨는 창은 바탕까지 옅어지면 뒤가 비치므로, 글 위에 창 색을 덮습니다 */
+ #find{scroll-timeline:--find}#pop{scroll-timeline:--pop}
+ #find::after,#pop::after{content:"";z-index:2;height:56px;pointer-events:none;opacity:0;background:linear-gradient(transparent,color-mix(in srgb,var(--panel) 45%,transparent) 45%,color-mix(in srgb,var(--panel) 85%,transparent) 75%,var(--panel));animation:cover linear both;animation-range:calc(100% - 40px) 100%}
+ #find::after{display:block;position:sticky;bottom:0;margin-top:-56px;animation-timeline:--find}#pop::after{position:fixed;left:0;bottom:0;width:inherit;animation-timeline:--pop}@keyframes cover{from{opacity:1}to{opacity:0}}
+ #pf::after{content:"";position:absolute;left:0;right:0;top:100%;height:32px;pointer-events:none;opacity:0;background:linear-gradient(var(--panel),color-mix(in srgb,var(--panel) 60%,transparent) 45%,transparent);animation:cover linear reverse both;animation-timeline:--find;animation-range:0 40px}
  @keyframes edgea{to{--fa:36px}}@keyframes edgeb{from{--fb:36px}}
 }
 @media(max-width:639px),(max-width:899px) and (min-height:561px){@supports(animation-timeline:scroll()){

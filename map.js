@@ -319,11 +319,15 @@ function showPlace(x) { // 검색해서 고른 장소 하나를 지도에 표시
 let fam = { list: [], state: '' }, famPins = new Map(), drawnFam = '', famOn = false, first = true, sel = null; // sel: 목록에서 펼친 구성원
 const people = $('people'), seen = () => fam.list.filter(m => m.p);
 function choose(id) { // 누른 구성원만 펼칩니다
-  sel = id;
-  for (const b of people.querySelectorAll('[data-u]')) {
-    const on = b.dataset.u === id; b.classList.toggle('open', on); b.setAttribute('aria-expanded', on);
-    if (on) setTimeout(() => people.scrollTo(phone.matches ? { left: b.offsetLeft - (people.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' } : { top: b.offsetTop + b.offsetHeight - people.clientHeight, behavior: 'smooth' }), phone.matches ? 30 : 280); // 휴대폰은 알약 줄을 옆으로, 넓은 화면은 목록을 아래로
-  }
+  sel = id; const all = [...people.querySelectorAll('[data-u]')], wide = () => all.map(b => b.getBoundingClientRect().width), was = wide(), open = all.map(b => b.classList.contains('open'));
+  for (const b of all) { const on = b.dataset.u === id; b.anim?.cancel(); b.classList.remove('shut'); b.classList.toggle('open', on); b.setAttribute('aria-expanded', on); }
+  const now = wide(), b = all.find(x => x.dataset.u === id);
+  if (b && phone.matches) { const left = b.offsetLeft - (people.clientWidth - b.offsetWidth) / 2, go = () => { if (sel === id && b.isConnected) people.scrollTo({ left, behavior: 'smooth' }); }; setTimeout(go, 30); setTimeout(go, 280); } // 휴대폰은 알약 줄을 옆으로. 줄이 다 늘어난 뒤에 한 번 더
+  else if (b) setTimeout(() => people.scrollTo({ top: b.offsetTop + b.offsetHeight - people.clientHeight, behavior: 'smooth' }), 280); // 넓은 화면은 목록을 아래로
+  if (phone.matches) all.forEach((b, i) => { // 알약이 늘어나고 줄어듭니다. 줄어드는 동안은 글을 남겨 둡니다
+    if (Math.abs(was[i] - now[i]) < 2) return; const a = b.anim = MO.play(b, [{ width: was[i] + 'px' }, { width: now[i] + 'px' }], 240); if (!a) return;
+    if (open[i] && b.dataset.u !== id) b.classList.add('shut'); a.onfinish = () => b.classList.remove('shut');
+  });
 }
 function seeAll() { setFollow(false); auto = false; fit(map, seen().map(m => m.p), phone.matches ? [80, 70, people.offsetHeight + 50, 50] : box.clientHeight > 400 ? [90, 70, 90, 330] : [70, 72, 34, 320], box.clientWidth > 340); }
 function go(p) { setFollow(false); auto = false; glide(p, 4, () => { if (phone.matches) map.panBy(0, Math.round(people.offsetHeight / 2)); else if (box.clientWidth < 640) map.panBy(-104, 0); }); } // 목록에 가리지 않게 비킵니다 (휴대폰은 아래, 좁은 화면은 왼쪽)
