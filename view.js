@@ -1,7 +1,9 @@
 // 목록과 상세 화면 그리기. 계산은 core.js가 하고, 여기서는 결과를 HTML로 바꿉니다.
 // map.js와 family.js도 쓰는 것: ic, how, BUS, RAIL, when, battery, dotOr
 // ---------- 아이콘
-const ICO = { route: 'M6 19a2 2 0 1 0 0-.01M18 5a2 2 0 1 0 0-.01M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7', pen: 'M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5zM14 6.5l3 3', bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0', clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', wave: 'M5 9a10 10 0 0 1 14 0M8 13a5.5 5.5 0 0 1 8 0M12 17.5v.01', next: 'M9 5l7 7-7 7', off: 'M12 6a6 6 0 0 1 6 6M8 7.5a6 6 0 0 0 8.5 8.5M12 2v4M12 18v4M2 12h4M18 12h4M4 4l16 16', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', phone: 'M7 2.5h10v19H7zM11 18.5h2', pin: 'M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', out: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4', kick: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16.5 10h5' }, ICOF = { bolt: 'M13 2L5 14h6l-1 8 8-12h-6z', crown: 'M3 8l4.5 4L12 5l4.5 7L21 8l-1.5 10h-15z' };
+const ICO = { route: 'M6 19a2 2 0 1 0 0-.01M18 5a2 2 0 1 0 0-.01M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7', pen: 'M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5zM14 6.5l3 3', bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0', clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', wave: 'M5 9a10 10 0 0 1 14 0M8 13a5.5 5.5 0 0 1 8 0M12 17.5v.01', next: 'M9 5l7 7-7 7', off: 'M12 6a6 6 0 0 1 6 6M8 7.5a6 6 0 0 0 8.5 8.5M12 2v4M12 18v4M2 12h4M18 12h4M4 4l16 16', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', phone: 'M7 2.5h10v19H7zM11 18.5h2', pin: 'M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', out: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4', kick: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16.5 10h5',
+  people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.2 3.2 0 0 1 0 6M18 14.5c2.2.8 3.5 2.8 3.5 5.5', join: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M19 8v6M16 11h6', enter: 'M10 4h9v16h-9M3 12h11M10 8l4 4-4 4',
+  refresh: 'M20 11a8 8 0 1 0-1.8 6M20 5v6h-6', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5', undo: 'M4 9h10a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4', plus: 'M12 5v14M5 12h14', trash: 'M5 7h14M9 7V4.5h6V7M7 7l1 12.5h8L17 7', ext: 'M14 5h5v5M19 5l-8 8M11 6H6v12h12v-5', down: 'M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14' }, ICOF = { bolt: 'M13 2L5 14h6l-1 8 8-12h-6z', crown: 'M3 8l4.5 4L12 5l4.5 7L21 8l-1.5 10h-15z' };
 const ic = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path d="${ICO[n] || ICOF[n]}" ${ICO[n] ? 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' : 'fill="currentColor"'}/></svg>`;
 const svg = d => `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">${d}</svg>`;
 const BUS = '<path fill-rule="evenodd" fill="currentColor" d="M6 3h12a2 2 0 0 1 2 2v13h-1v2.5h-3V18H8v2.5H5V18H4V5a2 2 0 0 1 2-2zm.5 3v5.5h11V6zM7.5 13.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm9 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/>', RAIL = '<path fill-rule="evenodd" fill="currentColor" d="M8 2.5h8a3 3 0 0 1 3 3V15a3 3 0 0 1-2.5 3l2 3.5h-2.6L14.5 19h-5l-1.4 2.5H5.5l2-3.5A3 3 0 0 1 5 15V5.5a3 3 0 0 1 3-3zM7.5 6v5h9V6zm1.3 7a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm6.4 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/>';
@@ -53,14 +55,15 @@ function strip(rk, exp) { // 노선도처럼 얇은 선. 위에는 무엇인지(
 
 // ---------- 경로 목록
 const order = res => (a, b) => S.mode === 'go' ? res[a].exp.arr - res[b].exp.arr : res[b].t - res[a].t;
-const errorBox = err => `<div class="msg${err ? ' err' : ''}"><p>${esc(err || '출발지와 도착지를 고르면 경로가 나옵니다.')}</p><button class="btn" data-act="find">다시 찾기</button></div>`;
+const only = (act, icon, name) => `<button class="btn ico" data-${act === +act ? 'n' : 'act'}="${act}" aria-label="${esc(name)}" title="${esc(name)}">${ic(icon)}</button>`; // 아이콘만 있는 버튼
+const errorBox = err => `<div class="msg${err ? ' err' : ''}"><p>${esc(err || '출발지와 도착지를 고르면 경로가 나옵니다.')}</p>${only('find', 'refresh', '다시 찾기')}</div>`;
 function list(res, fast, by, { busy, err }) {
   const box = $('list'), ks = Object.keys(R);
   if (busy) return put(box, '<div class="msg busy" role="status"><p>경로를 찾는 중입니다.</p></div>');
   if (!ks.length) return put(box, errorBox(err));
   const go = S.mode === 'go', calc = ks.some(k => res[k].exp.wait < Infinity); if (!calc) ks.sort(order(res));
   const gone = k => !go && !calc && res[k].t < TT.now() - 1, best = k => !calc && k === fast && ks.length > 1;
-  const late = ks.every(gone) ? `<div class="msg err"><p>${S.mode === 'arr' ? `지금 나서도 ${fmt(by)}까지 도착할 수 없습니다.` : '오늘 막차가 모두 지났습니다.'}</p><button class="btn" data-act="tom">내일로 보기</button></div>` : '';
+  const late = ks.every(gone) ? `<div class="msg err"><p>${S.mode === 'arr' ? `지금 나서도 ${fmt(by)}까지 도착할 수 없습니다.` : '오늘 막차가 모두 지났습니다.'}</p>${only('tom', 'cal', '내일로 보기')}</div>` : '';
   return put(box, (err ? errorBox(err) : '') + late + ks.map(k => card(k, res[k], by, gone(k), best(k))).join(''));
 }
 function card(k, { t, exp }, by, gone, best) {
@@ -118,7 +121,7 @@ function timeline(rk, st, exp, t, opened) {
   const leg = (L, i) => {
     const o = exp.segs.find(s => s.i === i), on = i === st.leg && moving ? `<span class="here">${st.est ? '추정 위치' : '현재 위치'}</span>` : '', ride = isRide(L);
     const body = ride ? rideBody(L, i, o, t, exp, on, opened) : walkBody(L, o, on, i === st.leg ? lead : '');
-    const arrived = !gps && live() && i >= st.leg ? `<button class="at" data-n="${i + 1}">${esc(nodes[i + 1].n)}까지 왔어요</button>` : '';
+    const arrived = !gps && live() && i >= st.leg ? `<button class="at" data-n="${i + 1}" aria-label="${esc(nodes[i + 1].n)}까지 왔어요" title="${esc(nodes[i + 1].n)}까지 왔어요">${ic('check')}</button>` : '';
     return `<li class="leg${ride ? '' : ' w'}${i < st.leg ? ' past' : on ? ' cur' : ''}" style="${L.color ? cv(L) : ''}"><time></time><div class="rail"></div><div>${body}${arrived}</div></li>`;
   };
   return nodes.map((n, i) => node(n, i) + (legs[i] ? leg(legs[i], i) : '')).join('');
@@ -133,7 +136,7 @@ function headline(rk, exp, t, done) { // 맨 위 큰 시각과 그 설명
 function detail(rk, st, exp, t) {
   const r = R[rk], D = $('detail'), done = st.leg >= r.legs.length, w = exp.wait < Infinity, cur = r.legs[st.leg], opened = [...D.querySelectorAll('details[open]')].map(d => d.dataset.i), [title, sub] = headline(rk, exp, t, done);
   const now = exp.segs[0]?.riding ? `<div class="nextcar"><div class="h">${badge(cur, cur.names[0])}<h2>타고 가는 중</h2></div><div class="b"><p class="go">${esc(r.nodes[st.leg + 1].n)}에서 내리세요. ${dur(exp.segs[0].end - t)} 남았습니다.</p>${st.est ? '<p>위치 신호가 없어 열차 속도로 추정하고 있습니다.</p>' : ''}</div></div>` : '';
-  const acts = (!gps && S.man.leg ? '<button class="btn" data-n="0">처음부터 다시</button>' : '') + (V?.url ? `<a class="btn" href="${esc(V.url)}" target="_blank" rel="noopener">카카오맵에서 보기</a>` : '');
+  const acts = (!gps && S.man.leg ? only(0, 'undo', '처음부터 다시') : '') + (V?.url ? `<a class="btn" href="${esc(V.url)}" target="_blank" rel="noopener">${ic('ext')}<span>카카오맵에서 보기</span></a>` : '');
   return put(D, `<button class="back" data-act="back">${BACK}경로 목록</button><div class="sum"><div><strong${w ? ' class="calc"' : ''}>${title}</strong><p>${sub}</p></div></div>${w ? LOADING : strip(rk, exp)}${now}<ol id="tl">${timeline(rk, st, exp, t, opened)}</ol><div class="acts">${acts}</div>`);
 }
 

@@ -306,7 +306,7 @@ function drawFam() {
   const on = seen(), out = fam.list.map(person);
   if (first && on.length) { first = false; seeAll(); }
   if (!fam.list.length) { const b = document.createElement('button'); b.className = 'state'; b.textContent = fam.state; b.onclick = () => window.tab?.('fam'); out.push(b); } // 로그인과 가족 그룹은 설정 탭에 있습니다
-  else if (on.length > 1) { const b = document.createElement('button'); b.className = 'all'; b.textContent = phone.matches ? '모두' : '모두 보기'; b.onclick = () => { choose(null); seeAll(); }; out.unshift(b); }
+  else if (on.length > 1) { const b = document.createElement('button'); b.className = 'all'; if (phone.matches) { b.innerHTML = ic('people', 20); b.setAttribute('aria-label', '모두 보기'); b.title = '모두 보기'; } else b.textContent = '모두 보기'; b.onclick = () => { choose(null); seeAll(); }; out.unshift(b); }
   const f = [...people.children].indexOf(document.activeElement), y = people.scrollTop, x = people.scrollLeft; people.replaceChildren(...out); people.scrollTop = y; people.scrollLeft = x; people.children[f]?.focus(); // 다시 그려도 스크롤과 키보드 위치를 지킵니다
 }
 function showFam(v) { famOn = v; $('famtoggle').setAttribute('aria-pressed', v); drawFam(); }

@@ -68,7 +68,7 @@ function row(x, i, sign, q) { // 장소 한 줄. q가 있으면 번호, 거리, 
 function group(title, places, { clear, sign = PIN, q = '' } = {}) {
   if (!places.length) return;
   const h = make('h3', q && 'sr', title);
-  if (clear) { const b = make('button', '', '모두 지우기'); b.onclick = () => { store(RK, []); suggest(); }; h.append(b); }
+  if (clear) { const b = make('button'); b.innerHTML = ic('trash'); b.setAttribute('aria-label', '최근 검색 모두 지우기'); b.title = '최근 검색 모두 지우기'; b.onclick = () => { store(RK, []); suggest(); }; h.append(b); }
   out.append(h, ...places.map((x, i) => row(x, i, sign, q)));
 }
 function point(i, scroll) { // 목록과 작은 지도에서 같은 장소를 짚습니다
