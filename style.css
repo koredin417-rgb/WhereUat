@@ -182,6 +182,14 @@ h2{font-size:18px;font-weight:600}
 .sw b{display:block}.sw .k{flex:none;width:52px;height:30px;border-radius:15px;background:var(--walk);position:relative;transition:background .15s}
 .sw .k::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}
 .sw[aria-checked=true] .k{background:var(--accent)}.sw[aria-checked=true] .k::after{transform:translateX(22px)}.sw:disabled{opacity:.6}
+/* 설정: 묶음마다 카드 하나, 줄 사이는 가는 선. 버튼은 지도의 알약과 같은 모양 */
+#fam h3{margin:12px 4px -4px}#fam>:is(small,p){padding:0 4px}
+.card{display:grid;padding:0 14px;border-radius:16px;background:color-mix(in srgb,var(--ink) 6%,transparent)}.card>*+*{border-top:1px solid #ffffff14}
+.card>p,.card>.ctl{padding:12px 0}.card>.ctl.quiet{margin:0;padding:5px 0}.card>.ctl.quiet button{margin-left:-10px}
+.card .srow{border-bottom:0;min-height:62px}.card .srow small{white-space:normal}.card :is(.srow,.ctl) :is(button,.btn):not(.arm,.pri,[aria-expanded=true]){border-color:transparent}.card :is(.srow,.ctl) :is(button,.btn){border-radius:22px}
+.card .flist li,.card .flist li:last-child{border:0}.card .flist li+li{border-top:1px solid #ffffff14}
+.card .flist .fm{width:100%;margin:0;padding:11px 0}.card .flist .fm:hover,.card .flist .open>.fm,.card .flist .open>.fm:hover{background:none}
+.card .sw{border:0;border-radius:0;background:none;padding:12px 0;min-height:62px}
 .fsteps{list-style:decimal;padding-left:1.3em}.fsteps li{padding:5px 0}.fsteps .tip{list-style:none;margin-left:-1.3em;color:var(--soft);font-size:14px}.fsteps{background:var(--bg);border-radius:var(--r);padding:8px 14px 8px 2.1em}
 #src{margin:16px 0 0;font-size:13px;color:var(--soft);display:grid;gap:4px}
 
@@ -235,11 +243,19 @@ h2{font-size:18px;font-weight:600}
  .field+.field::before{content:"→";position:static;border:0;margin:0 14px 0 -2px;color:var(--soft)}
  #swap{position:static;flex:none;margin:0 0 0 auto}#routeclose{color:var(--ink);border-radius:50%}
  /* 가족: 지도 아래쪽에 뜬 목록. 이름 칸을 넓게 씁니다 */
- #people{left:10px;right:10px;top:auto;bottom:10px;width:auto;max-height:38%;border-radius:16px}#app[data-tab=route] #people{display:none}
- #people button{min-height:46px;padding:0 14px}#people .who>b{line-height:45px;font-size:16px}
- #spot{left:10px;bottom:10px;width:calc(100% - 20px)}
+ #stage{--low:28px} /* 아래에 뜨는 것들은 지도 회사 로고와 축척을 가리지 않게 그 위에 둡니다 */
+ /* 가족: 옆으로 넘기는 알약 한 줄. 누른 알약만 펼쳐져 배터리 %와 마지막 시각을 보여 줍니다 */
+ #people{left:0;right:0;top:auto;bottom:var(--low);width:auto;max-height:none;display:flex;gap:8px;padding:0 10px;overflow:auto hidden;overscroll-behavior-x:contain;background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}#app[data-tab=route] #people{display:none}
+ #people>*+*{border-top:0}
+ #people button,#people button:not(:disabled):hover{background:#12161cd6}
+ #people button{flex:none;width:auto;min-height:44px;padding:0 15px;border:1px solid #ffffff2e;border-radius:22px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);white-space:nowrap}
+ #people .who{display:flex;gap:7px;padding:0 13px 0 11px}#people .who>b{line-height:42px;font-size:15px;overflow:visible}#people .bat svg{width:26px;height:12px}
+ #people .who:not(.open) :is(.btt>span+span,small,.drop){display:none}
+ #people .who.open,#people .who.open:not(:disabled):hover{background:color-mix(in srgb,var(--c) 42%,#12161c)}
+ #people .who .drop{display:block;opacity:1;visibility:visible;transform:none;transition:none}#people .who .one{gap:6px;font-size:14px;color:var(--ink)}#people .who .one b{padding:0}
+ #spot{left:10px;bottom:var(--low);width:calc(100% - 20px)}
  /* 아래 카드: 경로 탭에서는 얇게, 경로를 자세히 볼 때만 크게, 설정 탭에서는 화면 전체 */
- #sheet{position:absolute;z-index:6;left:10px;right:10px;bottom:10px;max-height:30%;border:1px solid #ffffff2e;border-radius:16px;box-shadow:0 2px 12px #080a0d59;overflow:hidden}
+ #sheet{position:absolute;z-index:6;left:10px;right:10px;bottom:var(--low);max-height:30%;border:1px solid #ffffff2e;border-radius:16px;box-shadow:0 2px 12px #080a0d59;overflow:hidden}
  #app[data-tab=map] #sheet{display:none}
  #app[data-tab=route][data-open=on] #sheet{height:60%;max-height:none}
  #app[data-tab=fam] #sheet{inset:0;max-height:none;border:0;border-radius:0;box-shadow:none}

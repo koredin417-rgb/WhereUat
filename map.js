@@ -74,7 +74,7 @@ function fit(m, pts, pad = [92, 64, 60, 24], exact) {
 function fitFam() { // 경로를 찾지 않을 때: 가족이 다 보이게, 아직 아무도 없으면 내 위치로
   if (seen().length) { seeAll(); auto = true; } else if (gps) { map.setLevel(5); map.setCenter(LL([gps.lat, gps.lon])); }
 }
-const cover = () => phone.matches && $('app').dataset.tab === 'route' ? [[84, 64, $('sheet').offsetHeight + 34, 30], true] : []; // 휴대폰 경로 탭: 위의 한 줄과 아래 카드에 가리지 않게
+const cover = () => phone.matches && $('app').dataset.tab === 'route' ? [[84, 64, $('sheet').offsetHeight + 52, 30], true] : []; // 휴대폰 경로 탭: 위의 한 줄과 아래 카드에 가리지 않게
 function fitRoute() { if (!S.on) return fitFam(); auto = true; const r = R[LIVE?.rk]; fit(map, r ? r.legs.flatMap((L, i) => poly(r, i)) : [START.p, END.p], ...cover()); }
 function area() { // 곧 탈 차가 오고 있으면 정류장과 그 차들이 들어오는 범위
   const now = TT.now(), l = cars.filter(c => c.next && !c.me && c.way && !c.idle && c.t - now < 75); if (!l.some(c => c.mine && c.t - now < 40)) return null;
@@ -276,7 +276,7 @@ function choose(id) { // 누른 구성원만 펼칩니다
   sel = id;
   for (const b of people.querySelectorAll('[data-u]')) {
     const on = b.dataset.u === id; b.classList.toggle('open', on); b.setAttribute('aria-expanded', on);
-    if (on) setTimeout(() => people.scrollTo({ top: b.offsetTop + b.offsetHeight - people.clientHeight, behavior: 'smooth' }), 280);
+    if (on) setTimeout(() => people.scrollTo(phone.matches ? { left: b.offsetLeft - (people.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' } : { top: b.offsetTop + b.offsetHeight - people.clientHeight, behavior: 'smooth' }), phone.matches ? 30 : 280); // 휴대폰은 알약 줄을 옆으로, 넓은 화면은 목록을 아래로
   }
 }
 function seeAll() { setFollow(false); auto = false; fit(map, seen().map(m => m.p), phone.matches ? [80, 70, people.offsetHeight + 50, 50] : box.clientHeight > 400 ? [90, 70, 90, 330] : [70, 72, 34, 320], box.clientWidth > 340); }
@@ -306,8 +306,8 @@ function drawFam() {
   const on = seen(), out = fam.list.map(person);
   if (first && on.length) { first = false; seeAll(); }
   if (!fam.list.length) { const b = document.createElement('button'); b.className = 'state'; b.textContent = fam.state; b.onclick = () => window.tab?.('fam'); out.push(b); } // 로그인과 가족 그룹은 설정 탭에 있습니다
-  else if (on.length > 1) { const b = document.createElement('button'); b.className = 'all'; b.textContent = '모두 보기'; b.onclick = () => { choose(null); seeAll(); }; out.unshift(b); }
-  const f = [...people.children].indexOf(document.activeElement), y = people.scrollTop; people.replaceChildren(...out); people.scrollTop = y; people.children[f]?.focus(); // 다시 그려도 스크롤과 키보드 위치를 지킵니다
+  else if (on.length > 1) { const b = document.createElement('button'); b.className = 'all'; b.textContent = phone.matches ? '모두' : '모두 보기'; b.onclick = () => { choose(null); seeAll(); }; out.unshift(b); }
+  const f = [...people.children].indexOf(document.activeElement), y = people.scrollTop, x = people.scrollLeft; people.replaceChildren(...out); people.scrollTop = y; people.scrollLeft = x; people.children[f]?.focus(); // 다시 그려도 스크롤과 키보드 위치를 지킵니다
 }
 function showFam(v) { famOn = v; $('famtoggle').setAttribute('aria-pressed', v); drawFam(); }
 $('famtoggle').onclick = () => { first = true; showFam(!famOn); };
