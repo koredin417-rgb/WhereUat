@@ -189,7 +189,7 @@ h2{font-size:18px;font-weight:600}
 .card{display:grid;padding:0 14px;border-radius:16px;background:var(--cardbg)}.card>*+*{border-top:1px solid var(--hair)}
 .card>p,.card>.ctl{padding:12px 0}.card>.ctl.quiet{margin:0;padding:5px 0}.card>.ctl.quiet button{margin-left:-10px}
 .card .srow{border-bottom:0;min-height:62px}.card .srow small{white-space:normal}.card :is(.srow,.ctl) :is(button,.btn):not(.arm,.pri,[aria-expanded=true]){border-color:transparent}.card :is(.srow,.ctl) :is(button,.btn){border-radius:22px}
-.card .flist li,.card .flist li:last-child{border:0}.card .flist li+li{border-top:1px solid var(--hair)}
+.card .flist li,.card .flist li:last-child{border:0}
 .card .flist .fm{width:100%;margin:0;padding:11px 0}.card .flist .fm:hover,.card .flist .open>.fm,.card .flist .open>.fm:hover{background:none}
 .card .sw{border:0;border-radius:0;background:none;padding:12px 0;min-height:62px}
 .fsteps{list-style:decimal;padding-left:1.3em}.fsteps li{padding:5px 0}.fsteps .tip{list-style:none;margin-left:-1.3em;color:var(--soft);font-size:14px}.fsteps{background:var(--bg);border-radius:var(--r);padding:8px 14px 8px 2.1em}
