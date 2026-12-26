@@ -1,9 +1,6 @@
 // 고르는 창 두 개: 시간 설정과 장소 검색
 (() => {
 const make = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
-function closeOutside(d) { // 창 바깥(어두운 곳)을 누르면 닫습니다
-  d.addEventListener('click', e => { const b = d.getBoundingClientRect(); if (e.target === d && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) d.close(); });
-}
 
 // ---------- 시간 설정: 출발, 도착, 막차
 const ROW = 44, time = $('time');

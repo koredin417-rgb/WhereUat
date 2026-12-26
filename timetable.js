@@ -129,5 +129,5 @@ window.TT = (() => {
     const out = list.filter(x => g.at[x.to] >= g.at[b] && (g.at[x.at] < g.at[a] || x.at === a && !x.left)).map(x => ({ t: Math.max(now(), x.t + g.at[a] - g.at[x.at]), n: 'GTX-A' })).sort((p, q) => p.t - q.t);
     return out.length ? { at: now(), list: out } : null;
   }
-  return { gtx, plan, before, way, earlier, live, ready, trains, gtxLive, now, day0 };
+  return { stn, gtx, plan, before, way, earlier, live, ready, trains, gtxLive, now, day0 };
 })();

@@ -36,12 +36,12 @@ final class WebBridge {
         String j = json == null ? "" : json;
         if (j.length() <= AlertConfig.MAX) run(() -> host.alerts(j));
     }
-    /** 웹 화면이 밝은지 어두운지. 열릴 때와 바뀔 때마다 알려 줍니다. */
     /** 설정 탭의 앱 카드가 부릅니다. 답은 window.whereuatApp(글)로 돌아갑니다. */
     @JavascriptInterface public void appInfo() { run(host::appInfo); }
     @JavascriptInterface public void quiet(String hours) { String h = Hours.parse(hours) == null ? "" : hours; run(() -> host.quiet(h)); }
     /** 탑승 알림을 켠 경로들. 내용은 Rides.set이 확인합니다. */
     @JavascriptInterface public void rides(String json) { String j = json == null ? "" : json; if (j.length() <= AlertConfig.MAX) run(() -> host.rides(j)); }
     @JavascriptInterface public void update() { run(host::update); }
+    /** 웹 화면이 밝은지 어두운지. 열릴 때와 바뀔 때마다 알려 줍니다. */
     @JavascriptInterface public void theme(String mode) { if ("light".equals(mode) || "dark".equals(mode)) run(() -> host.theme("light".equals(mode))); }
 }

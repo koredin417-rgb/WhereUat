@@ -9,6 +9,11 @@ const sum = l => l.reduce((a, b) => a + b, 0);
 const two = n => String(n).padStart(2, '0');
 const fmt = t => { const m = mod(Math.round(t), 1440); return two(Math.floor(m / 60)) + ':' + two(m % 60); };
 const dur = m => { m = Math.max(0, Math.round(m)); return m < 60 ? m + '분' : Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + m % 60 + '분' : ''); };
+const PHONE = matchMedia('(max-width:639px),(max-width:899px) and (min-height:561px)'); // 지도가 화면 전체이고 그 위에 칸이 떠 있는 배치. style.css의 조건과 같습니다
+const showing = n => !document.hidden && (!PHONE.matches || $('app').dataset.tab === n); // 그 탭이 지금 눈에 보이는지. 넓은 화면은 늘 다 보입니다
+function closeOutside(d) { // 창 바깥(어두운 곳)을 누르면 닫습니다
+  d.addEventListener('click', e => { const b = d.getBoundingClientRect(); if (e.target === d && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) d.close(); });
+}
 const XY = p => [p[1] * 88.3, p[0] * 110.95]; // 위도·경도를 km 평면으로
 const km = (a, b) => Math.hypot((a[1] - b[1]) * 88.3, (a[0] - b[0]) * 110.95);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };

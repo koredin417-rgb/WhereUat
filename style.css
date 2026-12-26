@@ -1,5 +1,5 @@
 /* 어두운 패널 + 밝은 지도 (휴대폰이 밝은 모드면 맨 아래의 밝은 색으로 바뀝니다). 초록은 고를 것과 실시간, 노랑은 추정값과 나설 시각에, 주황은 다음 차에만 씁니다. 노선 색은 app.js의 LINE이 정합니다. */
-:root{color-scheme:dark;--bg:#0b0e12;--panel:#14181e;--panel2:#232a33;--line:#36404c;--ink:#f8fafc;--soft:#b8c1cd;--accent:#4fdca6;--onaccent:#06241b;--take:#ffd166;--warn:#ff868d;--me:#74b4ff;--next:#ffa04d;--from:#0b7d53;--to:#c92f36;--walk:#66727f;--foot:#c4defa;--float:#12161c;--glass:#12161cd6;--glass2:#12161cb8;--glass3:#12161cf0;--edge:#ffffff2e;--hair:#ffffff14;--onme:#0b1826;--tint:#fff;--tk:52%;--tk2:45%;--pick:42%;--cardbg:color-mix(in srgb,var(--ink) 6%,transparent);--r:12px;--pp:14px;
+:root{color-scheme:dark;--bg:#0b0e12;--panel:#14181e;--panel2:#232a33;--line:#36404c;--ink:#f8fafc;--soft:#b8c1cd;--accent:#4fdca6;--onaccent:#06241b;--take:#ffd166;--warn:#ff868d;--me:#74b4ff;--next:#ffa04d;--from:#0b7d53;--to:#c92f36;--walk:#66727f;--foot:#c4defa;--float:#12161c;--glass:#12161cd6;--glass2:#12161cdb;--glass3:#12161cf0;--edge:#ffffff2e;--hair:#ffffff14;--onme:#0b1826;--tint:#fff;--tk:52%;--tk2:45%;--pick:42%;--cardbg:color-mix(in srgb,var(--ink) 6%,transparent);--r:12px;--pp:14px;
 --font:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -39,9 +39,9 @@ h2{font-size:18px;font-weight:600}
 /* 지도 위 버튼: 지도를 덜 가리게 글자 없는 반투명 동그라미 */
 .mctl,#hint{position:absolute;z-index:5}
 .mctl{right:12px;top:12px;display:grid;gap:10px}
-#beat{display:none;position:absolute;z-index:5;left:12px;top:12px;padding:0 13px;line-height:34px;border-radius:18px;background:var(--glass2);border:1px solid var(--edge);color:var(--ink);box-shadow:0 2px 8px #080a0d33;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none}
+#beat{display:none;position:absolute;z-index:5;left:12px;top:12px;padding:0 13px;line-height:34px;border-radius:18px;background:var(--glass2);border:1px solid var(--edge);color:var(--ink);box-shadow:0 2px 8px #080a0d33;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none}
 #app[data-tab=map]:not([data-seek=on]) #beat:not([hidden]){display:block}.picking #beat{display:none!important}
-.mctl button{display:grid;place-items:center;width:46px;height:46px;min-height:0;padding:0;border-radius:50%;background:var(--glass2);border:1px solid var(--edge);color:var(--ink);box-shadow:0 2px 8px #080a0d33;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-size:22px;font-weight:600;line-height:1}
+.mctl button{display:grid;place-items:center;width:46px;height:46px;min-height:0;padding:0;border-radius:50%;background:var(--glass2);border:1px solid var(--edge);color:var(--ink);box-shadow:0 2px 8px #080a0d33;font-size:22px;font-weight:600;line-height:1}
 .mctl button:hover{background:var(--glass)}.mctl svg{display:block}
 .mctl button[aria-pressed=true]{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 60%,transparent)}#locme[aria-pressed=true]{color:var(--me);border-color:color-mix(in srgb,var(--me) 60%,transparent)}
 /* 장소를 찾는 동안과 찾은 장소를 보는 동안에는 가족 카드와 가족 버튼을 잠깐 숨깁니다 */
@@ -52,10 +52,10 @@ h2{font-size:18px;font-weight:600}
 .ks{width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--c)}
 .kv{position:relative;isolation:isolate;width:28px;height:28px;pointer-events:none}.kv.mine{width:34px;height:34px}
 .kv .car{position:absolute;inset:0;display:grid;place-items:center;border-radius:50%;background:var(--c);color:var(--t);border:2px solid #fff;box-shadow:0 1px 4px #0006}.kv .car i{position:absolute;inset:-9px}.kv .car i::before{content:"";position:absolute;left:50%;top:0;margin-left:-5px;border:5px solid transparent;border-top:0;border-bottom:7px solid var(--c)}
-.kv .car::after{content:"";position:absolute;inset:-2px;border-radius:50%;background:var(--c);z-index:-1;animation:ping 2s ease-out infinite}@keyframes ping{from{opacity:.55;transform:scale(1)}to{opacity:0;transform:scale(2.1)}}
+.kv .car::after{content:"";position:absolute;inset:-2px;border-radius:50%;background:var(--c);z-index:-1;display:none}.kv.mine .car::after{display:block;animation:ping 2s ease-out infinite}@keyframes ping{from{opacity:.55;transform:scale(1)}to{opacity:0;transform:scale(2.1)}}
 .kv .tag{position:absolute;left:50%;bottom:calc(100% + 8px + var(--k,0)*24px);transform:translateX(-50%);display:flex;align-items:center;gap:4px;font:600 13px/1.5 var(--font);color:var(--next);background:var(--float);border-radius:6px;padding:1px 7px;white-space:nowrap;box-shadow:0 1px 4px #0006}.kv.mine .tag{color:var(--ink);font-weight:700;font-size:14px}.kv .tag svg{opacity:.75}
 .kv[data-p=b] .tag{bottom:auto;top:calc(100% + 8px)}.kv[data-p=r] .tag{left:calc(100% + 8px);bottom:50%;transform:translateY(50%)}.kv[data-p=l] .tag{left:auto;right:calc(100% + 8px);bottom:50%;transform:translateY(50%)}.kv[data-p=x] .tag{visibility:hidden}
-.kv.idle .car i,.kv.idle .car::after,.kv.more .car{display:none}
+.kv.idle .car i,.kv.idle.idle .car::after,.kv.more .car{display:none}
 .far .kv:not(.mine) .tag{display:none}.far .kv:not(.mine){width:18px;height:18px}.far .kv:not(.mine) .car svg{width:10px;height:10px}.far .ks{display:none}
 .kme{width:20px;height:20px;border-radius:50%;background:#2b7fe8;border:3px solid #fff;box-shadow:0 0 0 7px #74b4ff59,0 1px 4px #0006}
 .kme.est{background:#7f8a99;box-shadow:0 0 0 7px #7f8a9940}
@@ -136,7 +136,7 @@ h2{font-size:18px;font-weight:600}
 .warn{display:block;margin-top:8px;font-size:14px;color:var(--take)}.rt .hd .gone{background:var(--panel2);color:var(--soft)}.sum strong small{font-size:20px;letter-spacing:0}
 
 /* 시간표를 받는 동안 */
-.calc{color:var(--soft);font-weight:600}.strip.load{height:6px;border-radius:3px;margin:32px 0;background:linear-gradient(90deg,var(--panel2) 30%,var(--walk) 50%,var(--panel2) 70%) 0/300% 100%;animation:load 1.4s linear infinite}@keyframes load{from{background-position:100% 0}to{background-position:0 0}}
+.calc{color:var(--soft);font-weight:600}.strip.load{height:6px;border-radius:3px;margin:32px 0;overflow:hidden}.strip.load::before{content:"";flex:none;width:300%;height:100%;background:linear-gradient(90deg,var(--panel2) 30%,var(--walk) 50%,var(--panel2) 70%);animation:load 1.4s linear infinite}@keyframes load{from{transform:translateX(-66.67%)}to{transform:none}}
 
 /* 고른 경로 */
 #detail{background:none;border:0;padding:0 0 10px}
@@ -276,7 +276,7 @@ h2{font-size:18px;font-weight:600}
  #people{left:0;right:0;top:auto;bottom:var(--low);width:auto;max-height:none;display:flex;gap:8px;padding:0 10px;overflow:auto hidden;overscroll-behavior-x:contain;background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}#app[data-tab=route] #people{display:none}
  #people>*+*{border-top:0}
  #people button,#people button:not(:disabled):hover{background:var(--glass)}
- #people button{flex:none;width:auto;min-height:44px;padding:0 15px;border:1px solid var(--edge);border-radius:22px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);white-space:nowrap}
+ #people button{flex:none;width:auto;min-height:44px;padding:0 15px;border:1px solid var(--edge);border-radius:22px;white-space:nowrap}
  #people .all{display:grid;place-items:center;width:44px;padding:0}
  #people .who{display:flex;gap:7px;padding:0 13px 0 11px}#people .who>b{line-height:42px;font-size:15px;overflow:visible}#people .bat svg{width:26px;height:12px}
  #people .who:not(.open) :is(.btt>span+span,small,.drop){display:none}
@@ -312,12 +312,12 @@ h2{font-size:18px;font-weight:600}
  #time,#pop{width:clamp(320px,32vw,460px);border-radius:0 18px 0 0}#find{width:clamp(320px,32vw,460px);border-right:1px solid var(--line)}
 }
 @media(max-width:360px){.rides li{grid-template-columns:82px minmax(0,1fr)}.rides .nx{grid-column:2}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}#people,#time[open],#pop[open]{animation:none}.msg.busy::before,.strip.load,.kv .car::after{animation:none}.kv .car::after{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}#people,#time[open],#pop[open]{animation:none}.msg.busy::before,.strip.load::before{animation:none}.kv.mine .car::after{display:none}}
 
 /* 휴대폰이 밝은 모드일 때. 지도는 그대로이고 패널, 지도 위 버튼과 알약, 탭, 설정이 밝아집니다. 글자 대비는 어두운 화면과 같은 기준(본문 7:1, 나머지 4.5:1)으로 골랐습니다 */
 @media(prefers-color-scheme:light){
  :root{color-scheme:light;--bg:#f3f5f8;--panel:#fff;--panel2:#e8ecf1;--line:#d3d9e1;--ink:#131920;--soft:#566170;--accent:#08805a;--onaccent:#fff;--take:#8a5d00;--warn:#c42b33;--me:#1660c4;--next:#b84e08;--walk:#8d97a5;--foot:#2f7fe0;--float:#fff;
-  --glass:#ffffffeb;--glass2:#ffffffd9;--glass3:#fffffff7;--edge:#10182826;--hair:#10182814;--onme:#fff;--tint:#000;--tk:80%;--tk2:75%;--pick:20%;--cardbg:var(--panel)}
+  --glass:#ffffffeb;--glass2:#ffffffeb;--glass3:#fffffff7;--edge:#10182826;--hair:#10182814;--onme:#fff;--tint:#000;--tk:80%;--tk2:75%;--pick:20%;--cardbg:var(--panel)}
  #pop .card{background:var(--bg)}
  .sw .k{background:#aab3bf}.wh div{color:var(--soft)}
 }

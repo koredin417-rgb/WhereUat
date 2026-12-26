@@ -111,18 +111,17 @@ function sheetOpen(on) {
   render(); window.kk?.fit(); $('panel').scrollTop = 0; if (on) poll();
 }
 {
-  const g = $('grab'), sh = $('sheet'); let from = null, moved = false;
+  const g = $('grab'), sh = $('sheet'); let from = null, moved = false, tall = 0;
   const end = e => {
-    if (!from) return; const d = from.y - e.clientY; from = null; sh.removeAttribute('style');
+    if (!from) return; const d = from.y - e.clientY; from = null; cancelAnimationFrame(tall); tall = 0; sh.removeAttribute('style');
     if (moved && Math.abs(d) >= 40) sheetOpen(d > 0);
   };
-  g.onpointerdown = e => { from = { y: e.clientY, h: sh.offsetHeight }; moved = false; g.setPointerCapture?.(e.pointerId); };
+  g.onpointerdown = e => { const h = sh.offsetHeight; from = { y: e.clientY, at: e.clientY, h, min: Math.min(h, 150), max: $('stage').clientHeight * .6 }; moved = false; g.setPointerCapture?.(e.pointerId); };
   g.onpointermove = e => {
-    if (!from) return; const d = from.y - e.clientY; if (Math.abs(d) > 6) moved = true; if (!moved) return;
-    const max = $('stage').clientHeight * .6, min = Math.min(from.h, 150);
-    sh.style.maxHeight = 'none'; sh.style.height = Math.max(min, Math.min(max, from.h + d)) + 'px'; // 끄는 동안 손가락을 따라갑니다
+    if (!from) return; from.at = e.clientY; if (Math.abs(from.y - from.at) > 6) moved = true; if (!moved) return;
+    tall ||= requestAnimationFrame(() => { tall = 0; if (!from) return; sh.style.maxHeight = 'none'; sh.style.height = Math.max(from.min, Math.min(from.max, from.h + from.y - from.at)) + 'px'; }); // 끄는 동안 손가락을 따라갑니다. 한 화면에 한 번만 고칩니다
   };
-  g.onpointerup = end; g.onpointercancel = e => { from = null; sh.removeAttribute('style'); };
+  g.onpointerup = end; g.onpointercancel = () => { from = null; cancelAnimationFrame(tall); tall = 0; sh.removeAttribute('style'); };
   g.onclick = () => { if (!moved) sheetOpen(!S.open); moved = false; };
 }
 
