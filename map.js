@@ -41,7 +41,7 @@ function make(id, level) {
   const m = new K.Map($(id), { center: LL([37.47, 126.92]), level }), far = () => $(id).classList.toggle('far', m.getLevel() > 8);
   new ResizeObserver(() => m.relayout()).observe($(id)); K.event.addListener(m, 'zoom_changed', far); far(); return m;
 }
-const map = make('kmap', 10), calm = matchMedia('(prefers-reduced-motion:reduce)');
+const map = make('kmap', 10), calm = matchMedia('(prefers-reduced-motion:reduce)'), phone = matchMedia('(max-width:639px),(max-width:899px) and (min-height:561px)'); // phone: 지도가 화면 전체이고 그 위에 칸이 떠 있는 배치
 
 // ---------- 노선
 let shapes = [], drawn = null; // drawn: 지금 그려져 있는 경로
@@ -74,18 +74,19 @@ function fit(m, pts, pad = [92, 64, 60, 24], exact) {
 function fitFam() { // 경로를 찾지 않을 때: 가족이 다 보이게, 아직 아무도 없으면 내 위치로
   if (seen().length) { seeAll(); auto = true; } else if (gps) { map.setLevel(5); map.setCenter(LL([gps.lat, gps.lon])); }
 }
-function fitRoute() { if (!S.on) return fitFam(); auto = true; const r = R[LIVE?.rk]; fit(map, r ? r.legs.flatMap((L, i) => poly(r, i)) : [START.p, END.p]); }
+const cover = () => phone.matches && $('app').dataset.tab === 'route' ? [[84, 64, $('sheet').offsetHeight + 34, 30], true] : []; // 휴대폰 경로 탭: 위의 한 줄과 아래 카드에 가리지 않게
+function fitRoute() { if (!S.on) return fitFam(); auto = true; const r = R[LIVE?.rk]; fit(map, r ? r.legs.flatMap((L, i) => poly(r, i)) : [START.p, END.p], ...cover()); }
 function area() { // 곧 탈 차가 오고 있으면 정류장과 그 차들이 들어오는 범위
   const now = TT.now(), l = cars.filter(c => c.next && !c.me && c.way && !c.idle && c.t - now < 75); if (!l.some(c => c.mine && c.t - now < 40)) return null;
   const stop = l[0].L.s.fp, me = myPos(LIVE); return [stop, ...l.map(c => c.at), ...(km(me, stop) < 5 ? [me] : [])];
 }
 function refit() { // 노선을 고르면 곧 탈 차가 보이게 맞추고, 전체 경로를 누르면 넓게 봅니다
   const a = !wide && area(); near = !!a; if (!a) return fitRoute();
-  auto = true; fit(map, a); if (map.getLevel() < 4) map.setLevel(4);
+  auto = true; fit(map, a, ...cover()); if (map.getLevel() < 4) map.setLevel(4);
 }
 function setFollow(v) { follow = v; $('locme').setAttribute('aria-pressed', v); }
 for (const e of ['pointerdown', 'wheel']) box.addEventListener(e, () => { auto = false; }, { capture: true, passive: true });
-let resized = 0; new ResizeObserver(() => { clearTimeout(resized); resized = setTimeout(() => { if (auto && !follow && box.clientHeight > 160) refit(); }, 260); }).observe(box);
+let resized = 0; const sized = new ResizeObserver(() => { clearTimeout(resized); resized = setTimeout(() => { if (auto && !follow && box.clientHeight > 160 && (S.on || !phone.matches)) refit(); }, 260); }); sized.observe(box); sized.observe($('sheet')); // 아래 카드가 커지거나 작아져도 다시 맞춥니다
 
 // ---------- 내 위치
 const meE = el('kme'), meO = new K.CustomOverlay({ position: LL(START.p), content: meE, zIndex: 9 }); let meOn = false;
@@ -245,19 +246,27 @@ async function spareSearch(q, cb, again) { // 카카오 검색을 쓸 수 없을
 }
 
 // ---------- 검색 결과 작은 지도: 번호를 누르면 목록에서 그 장소를 짚어 줍니다
-let smap = null, pins = [];
-function results(list, onPin) {
-  pins.forEach(x => x.o.setMap(null)); pins = []; $('smap').hidden = !list.length; if (!list.length) return;
-  smap ??= make('smap', 9); smap.relayout();
+let smap = null, pins = [], pinMap = null; // pinMap: 번호를 찍은 지도 (작은 지도, 또는 장소 검색일 때 큰 지도)
+function results(list, onPin, main) {
+  pins.forEach(x => x.o.setMap(null)); pins = []; $('smap').hidden = !!main || !list.length; if (!list.length) return;
+  if (main) pinMap = map; else { smap ??= make('smap', 9); smap.relayout(); pinMap = smap; }
   pins = list.map((x, i) => {
     const b = document.createElement('button'); b.className = 'spin'; b.textContent = i + 1; b.setAttribute('aria-label', `${i + 1}번 ${x.n}`); b.onclick = () => onPin(i);
-    return { b, p: x.p, o: new K.CustomOverlay({ map: smap, position: LL(x.p), content: b, zIndex: 20 - i }) };
+    return { b, p: x.p, o: new K.CustomOverlay({ map: pinMap, position: LL(x.p), content: b, zIndex: 20 - i }) };
   });
-  fit(smap, list.slice(0, 5).map(x => x.p).filter(p => km(p, list[0].p) < 60), [28, 28, 28, 28], true);
+  const near = list.slice(0, 5).map(x => x.p).filter(p => km(p, list[0].p) < 60);
+  if (!main) return fit(smap, near, [28, 28, 28, 28], true);
+  setFollow(false); auto = false; fit(map, near, [phone.matches ? Math.round($('find').getBoundingClientRect().bottom - box.getBoundingClientRect().top) + 36 : 60, 40, 50, 40], true); // 검색창에 가리지 않게
 }
 function focusPin(i) {
   pins.forEach((x, k) => { x.b.classList.toggle('on', k === i); x.o.setZIndex(k === i ? 40 : 20 - k); });
-  if (pins[i] && !smap.getBounds().contain(LL(pins[i].p))) smap.panTo(LL(pins[i].p));
+  if (pins[i] && !pinMap.getBounds().contain(LL(pins[i].p))) pinMap.panTo(LL(pins[i].p));
+}
+let spotO = null;
+function showPlace(x) { // 검색해서 고른 장소 하나를 지도에 표시합니다. 비우면 지웁니다
+  spotO?.setMap(null); spotO = null; if (!x) return;
+  spotO = new K.CustomOverlay({ map, position: LL(x.p), content: el('kn e', esc(x.n)), yAnchor: 1, zIndex: 30 });
+  setFollow(false); auto = false; if (map.getLevel() > 4) map.setLevel(4); map.setCenter(LL(x.p)); if (phone.matches) map.panBy(0, 40);
 }
 
 // ---------- 가족: 경로 지도 위에 사람마다 다른 색으로 표시합니다
@@ -270,12 +279,21 @@ function choose(id) { // 누른 구성원만 펼칩니다
     if (on) setTimeout(() => people.scrollTo({ top: b.offsetTop + b.offsetHeight - people.clientHeight, behavior: 'smooth' }), 280);
   }
 }
-function seeAll() { setFollow(false); auto = false; fit(map, seen().map(m => m.p), box.clientHeight > 400 ? [90, 70, 90, 270] : [70, 72, 34, 260], box.clientWidth > 340); }
-function go(p) { setFollow(false); auto = false; map.setLevel(4); map.setCenter(LL(p)); if (box.clientWidth < 640) map.panBy(-104, 0); } // 좁은 지도에서는 왼쪽 목록에 가리지 않게 옆으로 비킵니다
-function pin(m) {
-  const e = el('kf' + (m.old ? ' old' : ''), `<b>${esc(m.name)}</b><small>${esc(m.ago)}</small>`); e.style.setProperty('--c', m.color);
-  return new K.CustomOverlay({ map, position: LL(m.p), content: e, yAnchor: 1, zIndex: 10 });
+function seeAll() { setFollow(false); auto = false; fit(map, seen().map(m => m.p), phone.matches ? [80, 70, people.offsetHeight + 50, 50] : box.clientHeight > 400 ? [90, 70, 90, 330] : [70, 72, 34, 320], box.clientWidth > 340); }
+function go(p) { setFollow(false); auto = false; map.setLevel(4); map.setCenter(LL(p)); if (phone.matches) map.panBy(0, Math.round(people.offsetHeight / 2)); else if (box.clientWidth < 640) map.panBy(-104, 0); } // 목록에 가리지 않게 비킵니다 (휴대폰은 아래, 좁은 화면은 왼쪽)
+// 이름표: 크기 없는 점을 그 위치에 두고 이름표는 그 위에 띄웁니다. 지도 종류와 상관없이 자리가 같습니다.
+// k: 같은 곳에 여럿이 있으면 겹치지 않게 위로 쌓는 칸 수
+function pin(m, k) {
+  const e = el('kfa', `<div class="kf${m.old ? ' old' : ''}${k ? ' up' : ''}"><b>${esc(m.name)}</b><small>${esc(m.ago)}</small></div>`); e.style.setProperty('--c', m.color); e.style.setProperty('--k', k);
+  return new K.CustomOverlay({ map, position: LL(m.p), content: e, yAnchor: 1, zIndex: 10 + k });
 }
+function drawPins() {
+  famPins.forEach(o => o.setMap(null)); famPins = []; if (!famOn) return;
+  const on = seen().filter(m => !(m.me && gps)), near = .26 * 2 ** (map.getLevel() - 1) * 80 / 1000, ks = []; // 내 위치는 파란 점이 이미 보여 줍니다. near: 이름표가 닿을 만큼 가까운 거리(km)
+  on.forEach((m, i) => { const used = new Set(on.slice(0, i).map((o, j) => km(o.p, m.p) < near ? ks[j] : -1)); let k = 0; while (used.has(k)) k++; ks.push(k); });
+  famPins = on.map((m, i) => pin(m, ks[i]));
+}
+K.event.addListener(map, 'zoom_changed', drawPins); // 확대하면 쌓였던 이름표가 풀립니다
 function person(m) { // 목록 한 줄
   const mk = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; }, b = mk('button', 'who', mk('i', ''), mk('b', '', m.name), m.batt == null ? mk('span', '') : battery(m.batt), dotOr(m.st));
   if (m.p && m.eta) b.append(mk('span', 'drop', mk('span', 'one', '도착 예상', mk('b', '', m.eta))));
@@ -284,10 +302,10 @@ function person(m) { // 목록 한 줄
   return b;
 }
 function drawFam() {
-  famPins.forEach(o => o.setMap(null)); famPins = []; people.hidden = !famOn; if (!famOn) return;
-  const on = seen(), out = fam.list.map(person); famPins = on.filter(m => !(m.me && gps)).map(pin); // 내 위치는 파란 점이 이미 보여 줍니다
+  people.hidden = !famOn; drawPins(); if (!famOn) return;
+  const on = seen(), out = fam.list.map(person);
   if (first && on.length) { first = false; seeAll(); }
-  if (!fam.list.length) { const p = document.createElement('p'); p.textContent = fam.state; out.push(p); }
+  if (!fam.list.length) { const b = document.createElement('button'); b.className = 'state'; b.textContent = fam.state; b.onclick = () => window.tab?.('fam'); out.push(b); } // 로그인과 가족 그룹은 설정 탭에 있습니다
   else if (on.length > 1) { const b = document.createElement('button'); b.className = 'all'; b.textContent = '모두 보기'; b.onclick = () => { choose(null); seeAll(); }; out.unshift(b); }
   const f = [...people.children].indexOf(document.activeElement), y = people.scrollTop; people.replaceChildren(...out); people.scrollTop = y; people.children[f]?.focus(); // 다시 그려도 스크롤과 키보드 위치를 지킵니다
 }
@@ -296,7 +314,7 @@ $('famtoggle').onclick = () => { first = true; showFam(!famOn); };
 
 // ---------- 다른 파일에서 쓰는 것
 window.kk = {
-  results, focusPin, search: K.services ? kakaoSearch : spareSearch,
+  results, focusPin, spot: showPlace, search: K.services ? kakaoSearch : spareSearch,
   sync: update, reset() { drawn = null; }, // reset: 출발지나 도착지가 바뀌어 경로를 새로 그려야 할 때
   fit() { setFollow(false); wide = !S.open; near = false; update(); refit(); },
   pick(t, cb) { picking = cb; hint(t); window.tab?.('map', true); }, // 고르는 동안만 지도 탭으로 갑니다

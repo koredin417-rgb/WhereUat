@@ -137,34 +137,52 @@ function guide(t) {
     h('li', {}, '앱에서 위치 보내기 버튼을 한 번 누르면 위 목록에 위치가 나타납니다.'),
     h('li', { className: 'tip' }, '설정 링크에는 이 휴대폰 전용 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.'));
 }
+// ---------- 설정 탭: 계정, 가족, 위치, 앱 순서로 한 줄씩
+const sec = t => h('h3', { textContent: t });
+const line = (title, sub, ...right) => h('div', { className: 'srow' }, h('span', {}, h('b', { textContent: title }), sub ? h('small', { textContent: sub }) : null), ...right);
+const linkBox = h('input', { id: 'famLink', type: 'text', autocomplete: 'off', placeholder: '받은 초대 링크 붙여넣기' }); linkBox.setAttribute('aria-label', '받은 초대 링크');
+const nameBox = h('input', { id: 'myName', type: 'text', maxLength: 20, autocomplete: 'off' }); nameBox.setAttribute('aria-label', '지도에 보일 내 이름');
+let naming = false, appVer = '';
+fetch('apk/version.json').then(r => r.ok ? r.json() : null).then(v => { if (v?.versionName) { appVer = v.versionName; draw(); } }).catch(() => {});
+function useLink() { // 앱에서는 초대 링크가 브라우저로 열리므로, 받은 링크를 여기에 붙여 넣어 들어옵니다
+  const m = linkBox.value.match(/#?join-([0-9a-f]{32})-([0-9a-f]{32})/); if (!m) { msg = '초대 링크를 찾지 못했습니다. 받은 링크를 그대로 붙여 넣어 주세요.'; return; }
+  linkBox.value = ''; history.replaceState(null, '', location.pathname + '#join-' + m[1] + '-' + m[2]);
+}
+async function rename() { const n = nameBox.value.trim().slice(0, 20); if (!n) return; await set(`families/${fid}/members/${user.uid}/name`, n); naming = false; }
+const account = () => [sec('계정'), line('Google 계정', user.email || user.displayName || '로그인됨', icb(btn('', () => A.signOut(auth)), 'out', '로그아웃'))];
+function about() { // 앱 안에서는 새 버전을 앱이 알아서 받습니다. 브라우저에서는 설치 파일을 받을 수 있게 합니다
+  const apk = window.APP_CONFIG.androidApp, v = appVer ? '최신 버전 ' + appVer : '';
+  if (APP) return [sec('앱'), line('WhereUat 앱', [v, '새 버전이 나오면 알려 드립니다'].filter(Boolean).join(' · '))];
+  return apk ? [sec('앱'), line('Android 앱', v || '화면이 꺼져도 위치를 보냅니다', h('a', { className: 'btn', href: apk, textContent: '앱 받기' }))] : [];
+}
 function draw() {
   tellApp();
-  if ($f.contains(document.activeElement) && document.activeElement === prompt_) return familySync();
-  const out = [h('h2', { textContent: '가족 위치' })];
+  if ($f.contains(document.activeElement) && [prompt_, linkBox, nameBox].includes(document.activeElement)) return familySync(); // 글을 적는 중에는 다시 그리지 않습니다
+  const out = [h('h2', { textContent: '설정' })];
   if (!cfg) out.push(h('p', { textContent: 'Firebase 연결을 준비하고 있습니다.' }));
   else if (!ready) out.push(h('p', { textContent: msg || '불러오는 중입니다.' }));
   else if (!user) {
-    out.push(h('p', { textContent: invite() ? '가족 그룹에 초대받았습니다. 로그인하면 들어갈 수 있습니다.' : '로그인한 가족끼리만 서로의 위치를 봅니다.' }));
+    out.push(sec('계정'), h('p', { textContent: invite() ? '가족 그룹에 초대받았습니다. 로그인하면 들어갈 수 있습니다.' : '로그인한 가족끼리만 서로의 위치를 봅니다.' }));
     if (/KAKAOTALK|NAVER|Instagram|FBAN/i.test(navigator.userAgent)) out.push(h('p', { className: 'fwarn', textContent: '앱 안의 브라우저에서는 Google 로그인이 막힙니다. Safari나 Chrome에서 이 주소를 열어 주세요.' }));
     out.push(h('div', { className: 'ctl' }, pri(btn('Google로 로그인', login))));
-    if (APP) out.push(h('div', { className: 'ctl quiet' }, appBtn()));
+    if (APP) out.push(sec('위치'), line('위치 권한 · 배터리', '화면이 꺼져도 보내려면 "항상 허용"으로', appBtn()));
   } else if (!fid || invite() && invite().f !== fid) {
     const v = invite(); if (!prompt_.value) prompt_.value = (user.displayName || '').slice(0, 20);
-    out.push(h('p', { textContent: v ? '초대받은 가족 그룹에 들어갑니다. 지도에 보일 이름을 적어 주세요.' : '가족 그룹을 만들고 초대 링크를 보내세요. 이미 그룹이 있으면 받은 링크로 다시 열어 주세요.' }),
-      h('div', { className: 'ctl' }, h('label', { htmlFor: 'famName', textContent: '표시 이름' }), prompt_, v ? pri(btn('가족 그룹 들어가기', () => join(v))) : pri(btn('가족 그룹 만들기', create))), h('div', { className: 'ctl quiet' }, icb(btn('', () => A.signOut(auth)), 'out', '로그아웃'), appBtn()));
+    out.push(...account(), sec('가족'), h('p', { textContent: v ? '초대받은 가족 그룹에 들어갑니다. 지도에 보일 이름을 적어 주세요.' : '가족 그룹을 만들고 초대 링크를 보내세요. 초대를 받았다면 아래에 링크를 붙여 넣으세요.' }),
+      h('div', { className: 'ctl' }, h('label', { htmlFor: 'famName', textContent: '표시 이름' }), prompt_, v ? pri(btn('가족 그룹 들어가기', () => join(v))) : pri(btn('가족 그룹 만들기', create))));
+    if (!v) out.push(h('div', { className: 'ctl' }, linkBox, btn('초대 링크로 들어가기', useLink)));
+    if (APP) out.push(sec('위치'), line('위치 권한 · 배터리', '화면이 꺼져도 보내려면 "항상 허용"으로', appBtn()));
   } else if (!fam) out.push(h('p', { textContent: '가족 정보를 불러오는 중입니다.' }));
   else {
     const me = fam.members[user.uid], own = fam.owner === user.uid, on = !!me?.token && sharing === true;
-    const sw = h('button', { className: 'sw', disabled: busy, onclick: async () => { busy = true; msg = ''; draw(); try { await (on ? shareOff() : shareOn()); } catch (e) { console.error(e); msg = '바꾸지 못했습니다: ' + (e.code || e.message); } busy = false; draw(); } },
-      h('span', {}, h('b', { textContent: '내 위치 공유' }), h('small', { textContent: shareNote(on) })), h('span', { className: 'k' }));
-    sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', on); out.push(sw);
-    out.push(h('ul', { className: 'flist' }, ...list().map(m => {
+    out.push(...account());
+    out.push(sec('가족'), h('ul', { className: 'flist' }, ...list().map(m => {
       const to = m.loc && eta(m.loc), dot = h('i', { textContent: [...m.name][0] || '' }); dot.style.setProperty('--c', m.color);
       const li = h('li', { className: (m.loc ? '' : 'off') + (sel === m.u ? ' open' : '') }), id = 'fm-' + m.u;
       const more = !m.loc || to || own && m.u !== user.uid; // 보여 줄 것이 있을 때만 아래로 펼칩니다
       const head = h('button', { className: 'fm', onclick: () => { // 누르면 바로 그 위치로 갑니다. 다시 그리지 않고 클래스만 바꿔야 움직임이 이어집니다
         const go = m.loc && (sel !== m.u || !more); sel = sel === m.u && more ? null : m.u; for (const x of li.parentNode.children) { const on = x === li && sel === m.u; x.classList.toggle('open', on); if (x.firstChild.hasAttribute('aria-expanded')) x.firstChild.setAttribute('aria-expanded', on); }
-        if (go) window.kk?.person([m.loc.lat, m.loc.lon], m.u);
+        if (go) { window.tab?.('map'); window.kk?.person([m.loc.lat, m.loc.lon], m.u); }
       } }, dot, h('b', { textContent: label(m) }), m.loc?.batt >= 0 ? battery(m.loc.batt) : h('span'),
         dotOr(!m.loc && m.u === user.uid && on ? '위치 기다리는 중' : state(m.loc)));
       li.style.setProperty('--c', m.color);
@@ -175,16 +193,25 @@ function draw() {
         h('div', { className: 'ctl' }, own && m.u !== user.uid ? ask('내보내기', () => leave(m.u), 'kick') : null))));
       return li;
     })));
-    out.push(h('div', { className: 'ctl' },
-      icb(btn('', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); okMsg = msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; }), 'link', '초대 링크 복사', true),
-      on && !APP && !here() && locs[me.token]?.by !== 'app' ? btn('이 기기에서 보내기', sendHere) : null,
-      on && !APP ? (b => { b.setAttribute('aria-expanded', setup); return b; })(icb(btn('', () => { setup = !setup; }), 'phone', '화면이 꺼져도 공유')) : null));
+    const copy = icb(btn('', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); okMsg = msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; }), 'link', '링크 복사'); copy.setAttribute('aria-label', '초대 링크 복사');
+    out.push(line('가족 초대', '초대 링크를 가족에게만 보내세요', copy));
+    if (naming) out.push(h('div', { className: 'ctl' }, nameBox, pri(btn('저장', rename)), btn('취소', () => { naming = false; })));
+    else out.push(line('내 이름', me?.name || '', btn('바꾸기', () => { naming = true; nameBox.value = me?.name || ''; })));
+    out.push(h('div', { className: 'ctl quiet' }, ask('그룹 나가기', () => leave(user.uid), 'out', true)));
+    out.push(sec('위치'));
+    const sw = h('button', { className: 'sw', disabled: busy, onclick: async () => { busy = true; msg = ''; draw(); try { await (on ? shareOff() : shareOn()); } catch (e) { console.error(e); msg = '바꾸지 못했습니다: ' + (e.code || e.message); } busy = false; draw(); } },
+      h('span', {}, h('b', { textContent: '내 위치 공유' }), h('small', { textContent: shareNote(on) })), h('span', { className: 'k' }));
+    sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', on); out.push(sw);
+    if (APP) out.push(line('위치 권한 · 배터리', '화면이 꺼져도 보내려면 "항상 허용"으로', appBtn()));
+    else if (on) out.push(h('div', { className: 'ctl' },
+      !here() && locs[me.token]?.by !== 'app' ? btn('이 기기에서 보내기', sendHere) : null,
+      (b => { b.setAttribute('aria-expanded', setup); return b; })(icb(btn('', () => { setup = !setup; }), 'phone', '화면이 꺼져도 공유'))));
     if (msg) { out.push(note()); }
-    if (on && setup) out.push(guide(me.token));
-    out.push(h('div', { className: 'ctl quiet' }, ask('그룹 나가기', () => leave(user.uid), 'out', true), icb(btn('', () => A.signOut(auth)), 'out', '로그아웃'), appBtn()));
+    if (on && setup && !APP) out.push(guide(me.token));
     out.push(h('small', { textContent: '마지막 위치 하나만 저장하고 이동 기록은 남기지 않습니다. 공유를 끄면 저장된 위치도 지워집니다.' }));
   }
   if (msg && ready && !fam) out.push(note());
+  if (cfg && ready) out.push(...about());
   $f.replaceChildren(...out); familySync();
 }
 draw();

@@ -25,9 +25,9 @@ function render() {
   const fast = ks.slice().sort(VIEW.order(res))[0], rk = R[S.route] ? S.route : fast, x = res[rk], open = !!x && S.open && rk === S.route;
   if (x && S.route) remember(rk, x.st, x.exp); else mem = null;
   LIVE = x ? { rk, st: x.st, exp: x.exp, t0: x.t, done: x.st.leg >= R[rk].legs.length } : null;
-  $('list').hidden = open; $('detail').hidden = !open;
+  $('list').hidden = open; $('detail').hidden = !open; $('app').dataset.open = open ? 'on' : 'off';
   keepFocus(() => { if (open) VIEW.detail(rk, x.st, x.exp, x.t); else VIEW.list(res, fast, by, { busy, err }); });
-  VIEW.geo(x?.st, gpsMsg, gpsOff); window.kk?.sync(); window.familyEta?.();
+  VIEW.geo(x?.st, gpsMsg, gpsOff); drawAsk(); if (!open) keepCard(rk); window.kk?.sync(); window.familyEta?.();
 }
 
 // ---------- 실시간 갱신: 화면에 보이고, 40분 안에 탈 차만
@@ -70,17 +70,50 @@ function setTrip(a, b) {
   routeMode(true); window.kk?.reset(); find().then(() => window.kk?.fit());
 }
 
-// ---------- 가족 위치가 먼저, 경로는 "경로 탐색"을 눌렀을 때만
+// ---------- 가족 위치가 먼저, 경로는 경로 탭에서 갈 곳을 골랐을 때만
 function routeMode(on) {
   S.on = on; $('app').dataset.route = on ? 'on' : 'off';
-  if (on) window.tab?.('route'); else { Object.assign(S, { route: null, open: false }); window.tab?.('fam'); }
+  if (on) { showSpot(null); window.tab?.('route'); } else { Object.assign(S, { route: null, open: false }); window.tab?.('map'); }
 }
-function routeOpen() { // 지난번 도착지가 있으면 바로 찾고, 처음이면 도착지부터 묻습니다
-  if (!chosen(trip.end)) return window.askPlace?.('end');
-  setTrip(gps && (!chosen(trip.start) || trip.start.n === '현재 위치') ? here() : trip.start, trip.end); // "현재 위치"는 지금 있는 곳으로 다시 잡습니다
-}
+function goTo(x) { setTrip(gps ? here() : trip.start, x); } // 지금 있는 곳에서 그곳까지. 위치를 모르면 지난번 출발지에서
 function routeClose() { routeMode(false); build(); mem = null; render(); window.kk?.home(); }
-$('routego').onclick = routeOpen; $('routeclose').onclick = $('routeclose2').onclick = routeClose;
+$('routeclose').onclick = $('routeclose2').onclick = routeClose;
+
+// 경로가 없을 때의 경로 탭: 갈 곳을 묻고, 지난번 도착지와 최근 검색은 한 번에 누를 수 있게 둡니다
+let asks = [], askKey = null;
+function drawAsk() {
+  const seen = new Set(), l = S.on ? [] : [chosen(trip.end) && trip.end, ...(window.recentPlaces?.() || [])].filter(x => x && x.n !== '현재 위치' && !seen.has(x.n) && seen.add(x.n)).slice(0, 5);
+  const key = l.map(x => x.n + x.p).join('|'); if (key === askKey) return;
+  asks = l; askKey = key; $('askq').replaceChildren(...l.map((x, i) => { const b = document.createElement('button'); b.textContent = x.n; b.dataset.i = i; return b; }));
+}
+$('askgo').onclick = () => window.askPlace?.('end');
+$('askq').onclick = e => { const x = asks[e.target.closest('button')?.dataset.i]; if (x) goTo(x); };
+
+// 휴대폰에서는 경로 카드를 옆으로 넘깁니다. 넘겨서 멈춘 카드의 경로를 지도에 그립니다
+let swiped = 0, settle = 0;
+const cardAt = l => { const x = l.getBoundingClientRect().left, d = c => Math.abs(c.getBoundingClientRect().left - x); return [...l.querySelectorAll('.rt')].reduce((a, c) => !a || d(c) < d(a) ? c : a, null); };
+$('list').addEventListener('scroll', () => {
+  swiped = Date.now(); clearTimeout(settle);
+  settle = setTimeout(() => {
+    const l = $('list'), c = l.scrollWidth > l.clientWidth + 4 && cardAt(l);
+    if (c && LIVE && c.dataset.r !== LIVE.rk) { S.route = c.dataset.r; render(); window.kk?.fit(); poll(); }
+  }, 140);
+}, { passive: true });
+function keepCard(rk) { // 다시 그려도(순서가 바뀌어도) 보고 있던 카드에 머뭅니다
+  const l = $('list'); if (Date.now() - swiped < 400 || l.scrollWidth <= l.clientWidth + 4) return;
+  const c = l.querySelector(`.rt[data-r="${rk}"]`), now = cardAt(l); if (c && now && c !== now) l.scrollLeft += c.getBoundingClientRect().left - now.getBoundingClientRect().left;
+}
+
+// 지도에서 찾은 장소 하나: 지도에 표시하고 아래 카드에서 "여기로 경로"를 고릅니다
+let spot = null;
+function showSpot(x) {
+  spot = x || null; $('app').dataset.spot = spot ? 'on' : 'off'; $('spot').hidden = !spot;
+  if (spot) { const b = document.createElement('b'), a = document.createElement('small'); b.textContent = spot.n; a.textContent = spot.a || ''; $('spott').replaceChildren(b, a); window.tab?.('map'); }
+  window.kk?.spot(spot);
+}
+$('spotx').onclick = () => showSpot(null);
+$('spotgo').onclick = () => { const x = spot; showSpot(null); if (x) goTo(x); };
+$('seek').onclick = () => window.askPlace?.('place');
 function setAt(v, tom, mode = 'go') { // 출발·도착 시각이나 막차를 고름. v가 비면 지금
   S.mode = mode; S.at = v; S.tom = (!!v || mode === 'last') && !!tom; if (mode !== 'go') S.man = { leg: 0, f: 0 };
   $('panel').scrollTop = 0; render();
