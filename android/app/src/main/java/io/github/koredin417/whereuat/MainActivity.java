@@ -161,7 +161,8 @@ public class MainActivity extends Activity implements WebBridge.Host {
     private void tellApp() {
         if (!trusted()) return;
         try {
-            String j = new JSONObject().put("name", Updater.version(this)).put("code", Updater.installed(this)).put("allowed", Updater.allowed(this)).put("status", Updater.status(this)).toString();
+            String j = new JSONObject().put("name", Updater.version(this)).put("code", Updater.installed(this)).put("allowed", Updater.allowed(this)).put("status", Updater.status(this))
+                    .put("got", Alerts.prefs(this).getInt("got", 0)).put("blocked", Alerts.blocked(this)).toString();
             web.evaluateJavascript("window.whereuatApp&&window.whereuatApp(" + JSONObject.quote(j) + ")", null);
         } catch (org.json.JSONException e) { /* 알리지 못해도 앱은 그대로 */ }
     }

@@ -133,8 +133,7 @@ public class PushTest {
         assertEquals("집에 도착했어요", notes().get(0).extras.getString(Notification.EXTRA_TEXT));
     }
 
-    @Test public void push_isIgnoredInQuietHours_whenSharingIsOff_orWhenPhoneLooksItself() throws Exception {
-        Alerts.pushed(c, arrival());
+    @Test public void push_isIgnoredInQuietHours_whenSharingIsOff_orWhenAlertsAreOff() throws Exception {
         look();
         ShareService.prefs(c).edit().putBoolean("on", false).apply(); Alerts.pushed(c, arrival());
         String now = new java.text.SimpleDateFormat("HH", java.util.Locale.US).format(new java.util.Date(ServerClock.now()));
@@ -143,6 +142,25 @@ public class PushTest {
         assertTrue(notes().isEmpty());
         ShareService.prefs(c).edit().putString("quiet", "").apply(); Alerts.set(c, ""); Alerts.pushed(c, arrival());
         assertTrue(notes().isEmpty());
+    }
+
+    @Test public void push_isShownEvenIfThePhoneThinksItLooksItself_andAsksTheServerAgain() throws Exception {
+        look(); beat(600); pass(16); look(); // 서버가 멈춘 줄 알고 직접 보는 중
+        assertTrue(Alerts.on(c)); beat(20);
+        Alerts.pushed(c, arrival());
+        assertEquals("서버가 보낸 것을 버리지 않는다", 1, notes().size());
+        look(); assertEquals("15분을 기다리지 않고 다시 묻는다", 1, asked("GET /srv/beat")); assertFalse(Alerts.on(c));
+    }
+
+    @Test public void testPush_alwaysShows_andIsCounted() throws Exception {
+        look(); Map<String, String> m = arrival(); m.put("key", "9:test:");
+        int h = Integer.parseInt(new java.text.SimpleDateFormat("HH", java.util.Locale.US).format(new java.util.Date(ServerClock.now())));
+        ShareService.prefs(c).edit().putBoolean("on", false).putString("quiet", String.format("%02d:00-%02d:00", h, (h + 2) % 24)).apply();
+        Alerts.pushed(c, m); assertEquals("직접 누른 것이므로 초절전 시간에도 띄운다", 1, notes().size());
+        Alerts.pushed(c, m); assertEquals("화면이 닿은 것을 알 수 있다", 2, Alerts.prefs(c).getInt("got", 0));
+        assertFalse(Alerts.blocked(c));
+        shadowOf(c.getSystemService(NotificationManager.class)).setNotificationsEnabled(false);
+        assertTrue("알림이 꺼져 있음을 알 수 있다", Alerts.blocked(c));
     }
 
     @Test public void turnedOff_removesMeFromTheServer() throws Exception {

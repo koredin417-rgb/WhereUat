@@ -329,15 +329,21 @@ function about() { // 앱 안에서는 설치된 버전과 업데이트를 여�
   return apk ? [sec('앱'), card(line('Android 앱', v || '화면이 꺼져도 위치를 보냅니다', icb(h('a', { className: 'btn', href: apk }), 'down', '앱 받기', true)))] : [];
 }
 const KIND = { 0: '도착 알림', 1: '출발 알림', 2: '배터리 알림', 3: '위치 끊김 알림', 4: '도착 스케줄 알림', 5: '퇴근 스케줄 알림', 6: '탑승 알림', test: '시험 알림', on: '휴대폰이 서버에 맡겼습니다', off: '휴대폰이 서버에서 빠졌습니다', back: '서버가 멈췄다 다시 시작했습니다' };
-async function srvSheet() { // 알림 서버의 상태와 하루치 기록. 기록에는 누구인지와 어디인지가 없습니다
+let srvTurn = 0; async function srvSheet() { // 알림 서버의 상태와 하루치 기록. 기록에는 누구인지와 어디인지가 없습니다
   const st = h('div', { className: 'rates' }), list = h('ul', { className: 'slog' }), say = h('p', { className: 'say' }), cell = (t, v, c = '') => h('span', { className: c }, h('small', { textContent: t }), h('em', { textContent: v }));
-  const load = async post => { say.textContent = post ? '보내는 중입니다' : '불러오는 중입니다'; send.disabled = true;
+  const load = async post => { const had = appInfo?.got, turn = ++srvTurn; say.textContent = post ? '보내는 중입니다' : '불러오는 중입니다'; send.disabled = true;
     try { const r = await fetch(window.APP_CONFIG.alertApi, { method: post ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + await user.getIdToken() } }), j = await r.json(); if (!r.ok) throw Error(j.error || r.status);
       const ago = Math.max(0, Math.round(srv() / 1000 - j.beat)), up = ago < 180; send.disabled = !j.phones;
       st.replaceChildren(cell('서버', up ? '정상' : '멈춤', up ? 'good' : 'bad'), cell('마지막 확인', ago < 90 ? ago + '초 전' : ago < 5400 ? Math.round(ago / 60) + '분 전' : '오래전'), cell('맡긴 내 휴대폰', j.phones + '대'));
       list.replaceChildren(...j.log.map(x => { const d = new Date(x.t * 1000), bad = x.c != null && x.c !== 200; return h('li', { className: bad ? 'bad' : '' }, h('time', { textContent: d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) }), h('span', { textContent: (KIND[x.k] || '알림') + (bad ? ` 못 보냄 (${x.c || '연결 안 됨'})` : x.c ? ' 보냄' : '') })); }));
+      if (post && j.sent && had != null) return arrive(had, turn);
       say.textContent = post ? j.wait ? '30초 뒤에 다시 보낼 수 있습니다' : j.sent ? '보냈습니다. 곧 알림이 옵니다' : '보내지 못했습니다' : !j.phones ? '아직 맡긴 휴대폰이 없습니다. 가족 알림과 내 위치 공유를 켜고 5분쯤 기다려 주세요' : j.log.length ? '' : '하루 동안 보낸 알림이 없습니다'; say.hidden = !say.textContent;
     } catch (e) { console.warn(e); say.hidden = false; say.textContent = '기록을 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요'; } };
+  const arrive = async (had, turn) => { // 앱은 받은 시험 알림을 셉니다 (1.15부터). 보냈다는 것과 휴대폰에 닿은 것은 다릅니다
+    say.hidden = false; say.textContent = '보냈습니다. 휴대폰에 닿기를 기다리는 중입니다';
+    for (let i = 0; i < 15; i++) { await new Promise(r => setTimeout(r, 1000)); if (turn !== srvTurn || !say.isConnected) return; try { APP.appInfo(); } catch (e) { return; } if (appInfo.got > had) break; }
+    await new Promise(r => setTimeout(r, 100)); if (turn === srvTurn) say.textContent = appInfo.blocked ? '휴대폰 설정에서 WhereUat 알림이 꺼져 있습니다. 켜 주세요' : appInfo.got > had ? '휴대폰에 도착했습니다. 화면 위를 쓸어내리면 알림이 보입니다' : '서버는 보냈지만 휴대폰에 닿지 않았습니다. 인터넷을 확인하고 다시 눌러 주세요';
+  };
   const send = icb(pri(btn('', () => {})), 'bell', '시험 알림'), again = icb(plain('', () => load()), 'refresh', '새로 고침', true); send.onclick = () => load(true); send.type = 'button';
   sheet('알림 서버', '최근 하루 기록입니다. 이름과 장소는 적지 않습니다', st, say, list, h('div', { className: 'tf2' }, again, send)); load();
 }

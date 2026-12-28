@@ -276,7 +276,15 @@ final class Alerts {
     static void pushed(Context c, Map<String, String> d) {
         SharedPreferences p = prefs(c);
         String key = d.get("key"), name = d.get("name"), text = d.get("text");
-        if (!any(p) || !p.getBoolean("srv", false) || !ShareService.on(c) || ShareService.quiet(c) || key == null || name == null || text == null) return;
+        if (!p.contains("cfg") || key == null || name == null || text == null) return;
+        if (key.startsWith("9:")) { // 설정에서 직접 누른 시험 알림은 언제나 띄우고, 닿았다는 것을 화면이 알 수 있게 셉니다
+            c.getSystemService(NotificationManager.class).cancel(key, NOTE); // 떠 있던 것이 조용히 바뀌지 않고 새로 뜨게
+            note(c, key, name, text, false);
+            p.edit().putInt("got", p.getInt("got", 0) + 1).apply();
+            return;
+        }
+        if (!any(p) || !ShareService.on(c) || ShareService.quiet(c)) return;
+        if (!p.getBoolean("srv", false)) renew(); // 직접 보는 중에도 버리지 않습니다. 서버가 살아 있으니 다음 확인 때 다시 맡깁니다. 둘 다 알려도 key가 같아 하나로 보입니다
         note(c, key, name, text, "1".equals(d.get("update")));
     }
 
@@ -291,6 +299,13 @@ final class Alerts {
     }
 
     /** 제목은 사람 이름. 같은 사람의 같은 알림(종류, 장소)은 새것이 옛것을 덮고, 누르면 지도를 엽니다. */
+    /** 휴대폰 설정에서 이 앱의 알림이나 "가족 알림"이 꺼져 있는지. */
+    static boolean blocked(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        NotificationChannel ch = nm.getNotificationChannel(CHANNEL);
+        return !nm.areNotificationsEnabled() || ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE;
+    }
+
     private static void note(Context c, AlertRules.Event e) { note(c, e.key(), e.who.name, e.text(), e.update); }
 
     private static void note(Context c, String key, String name, String text, boolean update) {
