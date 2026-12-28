@@ -9,7 +9,7 @@ const drop = (e, y, ms, o) => play(e, [{ opacity: 0, transform: `translateY(${y}
 const shake = e => play(e, [0, -6, 5, -3, 0].map(x => ({ transform: `translateX(${x}px)` })), 340, { easing: 'linear' });
 
 // ---------- 누르기: 동그란 버튼은 톡 튀고, 목록 줄은 바탕이 밝아지고, 나머지 버튼은 누른 자리에서 물결이 퍼집니다
-const ROUND = '.mctl button,#area .find,#tclose,#spotx,#pclose,#pclear,#routeclose,#routeclose2', ROW = '.fm,.who,.pl,.wd button,.rt,.field';
+const ROUND = '.mctl button,#area .find,#tclose,#spotx,#pclose,#pclear,#routeclose,#routeclose2', ROW = '.fm,.who,.pl,.wd button,.rt,.field,.tap';
 const OWN = '#tabs button,.sw,.chips [aria-pressed],.swatch button,#tmode button,#swap,#again,.spin,.grip,#grab,.red,.arm'; // 저마다 다른 움직임이 있는 것
 function ripple(b, x, y) {
   if (calm.matches) return; const r = b.getBoundingClientRect(), box = document.createElement('span'), dot = document.createElement('u');
