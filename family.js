@@ -145,10 +145,14 @@ function trackLink(t) {
     auth: false, monitoring: 1, tid: user.uid.replace(/[^a-z0-9]/gi, '').slice(0, 2) || 'me', extendedData: false, cmd: false, remoteConfiguration: false, locatorInterval: 300, locatorDisplacement: 200 };
   return 'owntracks:///config?inline=' + encodeURIComponent(btoa(JSON.stringify(c)));
 }
-const ask = (t, fn, n, red, only) => { let armed = false; const base = red ? 'red' : '', set = (x, c, o) => { b.className = c; b.removeAttribute('aria-label'); b.removeAttribute('title'); icb(b, n, x, o); }; // only: 평소에는 아이콘만. 한 번 누르면 글로 되묻습니다
-  const b = h('button', { onclick: ev => { if (!armed) { armed = true; const x = '정말 ' + t + '?'; set(x, 'arm'); const w = icb(h('span', { className: 'wipe' }), n, x); w.setAttribute('aria-hidden', 'true'); b.append(w); // 같은 글을 뒤집은 색으로 겹쳐 두고, 누른 자리에서 동그랗게 드러냅니다
-    const q = w.getBoundingClientRect(), at = ev.detail ? [ev.clientX - q.left, ev.clientY - q.top] : [q.width / 2, q.height / 2], far = Math.hypot(Math.max(at[0], q.width - at[0]), Math.max(at[1], q.height - at[1])), ring = [0, far].map(v => ({ clipPath: `circle(${v}px at ${at[0]}px ${at[1]}px)` })), o = { easing: 'cubic-bezier(.45,.1,.5,1)' }; MO.play(w, ring, 250, o);
-    setTimeout(() => { armed = false; const back = MO.play(w, ring.reverse(), 250, { ...o, fill: 'forwards' }), end = () => { if (!armed) set(t, base, only); }; back ? back.onfinish = end : end(); }, 6000); return; } go.onclick(); } }); const go = btn('', fn); set(t, base, only); return b; };
+// 되묻는 버튼. 처음 누르면 x로 되물으며 false, 6초 안에 또 누르면 true. rest: 평소 모습으로 되돌리기, off(): 바로 되돌리기
+const sure = (b, n, x, rest, cls = 'arm') => { let on = 0; const go = ev => { if (on) return true;
+  b.className = cls; b.removeAttribute('aria-label'); b.removeAttribute('title'); icb(b, n, x); const w = icb(h('span', { className: 'wipe' }), n, x); w.setAttribute('aria-hidden', 'true'); b.append(w); // 같은 글을 뒤집은 색으로 겹쳐 두고, 누른 자리에서 동그랗게 드러냅니다
+  const q = w.getBoundingClientRect(), at = ev?.detail ? [ev.clientX - q.left, ev.clientY - q.top] : [q.width / 2, q.height / 2], far = Math.hypot(Math.max(at[0], q.width - at[0]), Math.max(at[1], q.height - at[1])), ring = [0, far].map(v => ({ clipPath: `circle(${v}px at ${at[0]}px ${at[1]}px)` })), o = { easing: 'cubic-bezier(.45,.1,.5,1)' }; MO.play(w, ring, 250, o);
+  on = setTimeout(() => { on = 0; const back = MO.play(w, ring.reverse(), 250, { ...o, fill: 'forwards' }), end = () => { if (!on && w.isConnected) rest(); }; back ? back.onfinish = end : end(); }, 6000); return false; };
+  go.off = () => { if (on) { clearTimeout(on); on = 0; rest(); } }; return go; };
+const ask = (t, fn, n, red, only) => { // only: 평소에는 아이콘만. 한 번 누르면 글로 되묻습니다
+  const go = btn('', fn), b = h('button', { onclick: ev => { if (yes(ev)) go.onclick(); } }), rest = () => { b.className = red ? 'red' : ''; icb(b, n, t, only); }, yes = sure(b, n, '정말 ' + t + '?', rest); rest(); return b; };
 
 function guide(t) {
   const apk = window.APP_CONFIG.androidApp;
@@ -199,7 +203,7 @@ function handSheet(m) {
   sheet(`${m.name}에게 그룹장을 넘길까요?`, `넘기면 가족 내보내기는 ${m.name}만 할 수 있습니다. 나는 그룹에 그대로 남습니다.`, two(icb(plain('', () => pop.close()), 'x', '취소'), icb(pri(plain('', async () => {
     pop.close(); msg = '';
     try { await set(`families/${fid}/owner`, m.u); okMsg = msg = `${m.name}에게 그룹장을 넘겼습니다.`; }
-    catch (e) { console.warn(e); msg = /permission/i.test(e.code + ' ' + e.message) ? '아직 넘길 수 없습니다. 서버 규칙을 먼저 새로 넣어야 합니다.' : '넘기지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; }
+    catch (e) { console.warn(e); msg = /permission/i.test(e.code + ' ' + e.message) ? '지금은 그룹장을 넘길 수 없습니다. 앱을 만든 사람에게 알려 주세요.' : '넘기지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; }
     draw();
   })), 'crown', '넘기기')));
 }
@@ -238,7 +242,7 @@ async function savePlans(l) { await put('dev/' + mine(), { plans: l.length ? l :
 // 스케줄과 탑승 알림 창이 같이 쓰는 것: 시간, 요일, 저장, 지우기. top: 위에 놓을 것, bad(): 저장할 수 없는 까닭, next(): 저장할 것, list(): 지금 목록, save(목록)
 function timedSheet(title, sub, d, old, { top, time, warn, say, bad, next, list, save }) {
   const done = async (l, b) => { try { if (!mine() || !sharing) throw Error('공유 꺼짐'); await save(l); if (b) MO.saved(b, () => pop.close()); else pop.close(); } catch (e) { console.error(e); say('저장하지 못했습니다. 내 위치 공유와 인터넷 연결을 확인해 주세요.'); } };
-  let armed = false; const del = old && icb(plain('', () => { if (armed) return done(list().filter(x => x.id !== d.id)); armed = true; del.removeAttribute('aria-label'); del.className = 'arm'; del.textContent = '정말 지우기?'; setTimeout(() => { armed = false; del.className = ''; icb(del, 'trash', '지우기', true); }, 6000); }), 'trash', '지우기', true); // 그룹 나가기처럼 6초 뒤에 되돌립니다
+  const del = old && plain('', ev => { if (yes(ev)) done(list().filter(x => x.id !== d.id)); }), rest = () => { del.className = ''; icb(del, 'trash', '지우기', true); }, yes = del && sure(del, 'trash', '정말 지우기?', rest); if (del) rest();
   sheet(title, sub, old ? card(flip('켜기', d.on, v => { d.on = v; })) : null, ...top, time,
     card(flip('주중만 (월–금)', d.wk, v => { d.wk = v; }), flip('공휴일은 빼기', d.hol, v => { d.hol = v; })), warn,
     h('div', { className: 'tf2' }, del, plain('취소', () => pop.close()), pri(plain('저장', e => {
@@ -347,32 +351,41 @@ function about() { // 앱 안에서는 설치된 버전과 업데이트를 여�
 }
 const KIND = { 0: '도착 알림', 1: '출발 알림', 2: '배터리 알림', 3: '위치 끊김 알림', 4: '도착 스케줄 알림', 5: '퇴근 스케줄 알림', 6: '탑승 알림', test: '시험 알림', fam: '가족 시험 알림', say: '가족에게 직접 쓴 알림', msg: '가족이 직접 쓴 알림', on: '휴대폰이 서버와 이어졌습니다', off: '휴대폰이 서버와 끊어졌습니다', back: '서버가 멈췄다 다시 시작했습니다' };
 const famNames = () => Object.fromEntries(list().map(m => [m.u, m.name]));
-let srvTurn = 0; async function srvSheet() { // 하루치 로그가 주이고, 아래에서 가족 모두에게 직접 적어 보냅니다. 로그에는 누구인지와 어디인지와 적은 말이 없습니다
-  const st = h('span', {}), dot = h('i', { className: 'led' }), list = h('ul', { className: 'slog long', tabIndex: 0 }), say = h('p', { className: 'say', role: 'status' }), names = famNames(), who = h('div', { className: 'to' });
-  const to = f => who.replaceChildren(...Object.entries(names).map(([u, n]) => { const x = f?.find(y => y.u === u); return h('span', { className: x ? x.sent ? 'good' : 'bad' : '' }, h('b', { textContent: n }), x ? ' ' + (x.sent ? '보냄' : x.phones ? `못 보냄 (${x.c || '연결 안 됨'})` : '연결 안 됨') : ''); })); // 연결 안 됨: 앱이 1.14보다 낮거나 공유를 켜지 않은 휴대폰
+// 못 보낸 까닭. 404: 앱이 지워졌거나 주소가 바뀜, 400과 403: 주소가 틀림, 나머지는 서버가 바쁘거나 이어지지 않음
+const gone = c => c === 404 ? 0 : c === 400 || c === 403 ? 1 : 2, failed = (c, k) => ['say', 'fam'].includes(k) ? '받을 수 있는 휴대폰이 없었습니다' : ['앱을 지웠거나 다시 설치한 휴대폰입니다', '알림 주소가 맞지 않는 휴대폰입니다', +k >= 0 ? '알림 서버가 바빠 잠시 뒤 다시 보냅니다' : '알림 서버가 바빴습니다'][gone(c)];
+const callSrv = async text => { // text가 있으면(빈 글이면 시험 알림) 가족 모두에게 보내고, 없으면 상태와 기록만 받습니다
+  const post = text != null, r = await fetch(window.APP_CONFIG.alertApi + (post ? '?all' : ''), { method: post ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + await user.getIdToken() }, ...(post ? { body: JSON.stringify({ text }) } : {}) }), j = await r.json(); if (!r.ok) throw Error(j.error || r.status); return j; };
+function logSheet() { // 하루치 로그. 누구인지와 어디인지와 적은 말은 없습니다
+  const st = h('span', {}), dot = h('i', { className: 'led' }), list = h('ul', { className: 'slog long', tabIndex: 0 }), again = icb(plain('', () => load()), 'refresh', '새로 고침', true);
+  const row = x => { const d = new Date(x.t * 1000), bad = x.c != null && x.c !== 200; return h('li', { className: bad ? 'bad' : '' }, h('time', { textContent: (d.toDateString() === new Date(srv()).toDateString() ? '' : '어제 ') + d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) }), h('span', { textContent: (KIND[x.k] || '알림') + (bad ? ' 못 보냄' : x.c ? ' 보냄' : '') }, bad ? h('small', { textContent: failed(x.c, x.k) }) : null)); };
+  const load = async () => { again.disabled = true; try { const j = await callSrv(), ago = Math.max(0, Math.round(srv() / 1000 - j.beat)), up = ago < 180; dot.className = up ? 'led good' : 'led bad';
+    st.textContent = [up ? '정상' : '멈춤', (ago < 90 ? ago + '초' : ago < 5400 ? Math.round(ago / 60) + '분' : '한참') + ' 전 확인', `내 휴대폰 ${j.phones}대`].join(' · ');
+    list.replaceChildren(...j.log.map(row)); if (!j.log.length) list.replaceChildren(h('li', {}, h('span', { textContent: j.phones ? '하루 동안 보낸 알림이 없습니다' : '아직 서버와 이어진 휴대폰이 없습니다. 가족 알림과 내 위치 공유를 켜고 5분쯤 기다려 주세요' })));
+  } catch (e) { console.warn(e); dot.className = 'led bad'; st.textContent = '로그를 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요'; } finally { again.disabled = false; } };
+  sheet('알림 서버 로그', '최근 하루 기록입니다. 이름, 장소, 보낸 말은 적지 않습니다', h('div', { className: 'stat' }, dot, st, again), list); load();
+}
+let srvTurn = 0; function saySheet() { // 가족 모두에게 직접 적어 보냅니다. 비워 두면 시험 알림
+  const say = h('p', { className: 'say', role: 'status' }), names = famNames(), who = h('div', { className: 'to' });
+  const to = f => who.replaceChildren(...Object.entries(names).map(([u, n]) => { const x = f?.find(y => y.u === u); return h('span', { className: x ? x.sent ? 'good' : 'bad' : '' }, h('b', { textContent: n }), x ? ' ' + (x.sent ? '보냄' : x.phones ? `못 보냄 (${['앱이 없음', '주소가 틀림', '서버가 바쁨'][gone(x.c)]})` : '연결 안 됨') : ''); })); // 연결 안 됨: 앱이 1.14보다 낮거나 공유를 켜지 않은 휴대폰
   const hint = () => { const n = [...box.value].length; tell(n >= 80 ? n + '/100' : n ? '초절전 중인 가족에게도 울립니다' : '비워 두면 시험 알림이 갑니다. 초절전 중에도 울립니다', true); }, tell = (t, soft) => { say.textContent = t; say.classList.toggle('soft', !!soft); };
-  let until = 0, busy = false; const face = () => { const left = Math.ceil((until - srv()) / 1000); send.disabled = busy || left > 0; label.textContent = left > 0 ? left + '초 뒤에 다시 보낼 수 있습니다' : box.value.trim() ? '모두에게 보내기' : '시험 알림 보내기'; if (left > 0 && send.isConnected) setTimeout(face, 1000 - (srv() % 1000) + 20); }; // 서버가 30초에 한 번만 받습니다
+  let until = 0, busy = false; const face = () => { const left = Math.ceil((until - srv()) / 1000); send.className = 'pri'; send.disabled = busy || left > 0; icb(send, 'bell', left > 0 ? left + '초 뒤에 다시 보낼 수 있습니다' : box.value.trim() ? '모두에게 보내기' : '시험 알림 보내기'); if (left > 0 && send.isConnected) setTimeout(face, 1000 - (srv() % 1000) + 20); }; // 서버가 30초에 한 번만 받습니다
   const box = h('input', { type: 'text', maxLength: 100, autocomplete: 'off', enterKeyHint: 'send' }); box.setAttribute('aria-label', '가족에게 보낼 말');
-  const row = x => { const d = new Date(x.t * 1000), bad = x.c != null && x.c !== 200; return h('li', { className: bad ? 'bad' : '' }, h('time', { textContent: (d.toDateString() === new Date(srv()).toDateString() ? '' : '어제 ') + d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) }), h('span', { textContent: (KIND[x.k] || '알림') + (bad ? ` 못 보냄 (${x.c || '연결 안 됨'})` : x.c ? ' 보냄' : '') })); };
-  const load = async post => { const had = appInfo?.got, turn = ++srvTurn; busy = again.disabled = true; face(); if (post) tell('보내는 중입니다', true); else hint(); to();
-    try { const r = await fetch(window.APP_CONFIG.alertApi + (post ? '?all' : ''), { method: post ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + await user.getIdToken() }, ...(post ? { body: JSON.stringify({ text: box.value }) } : {}) }), j = await r.json(); if (!r.ok) throw Error(j.error || r.status);
-      const ago = Math.max(0, Math.round(srv() / 1000 - j.beat)), up = ago < 180; dot.className = up ? 'led good' : 'led bad';
-      st.textContent = [up ? '정상' : '멈춤', (ago < 90 ? ago + '초' : ago < 5400 ? Math.round(ago / 60) + '분' : '한참') + ' 전 확인', `내 휴대폰 ${j.phones}대`].join(' · ');
-      list.replaceChildren(...j.log.map(row)); if (!j.log.length) list.replaceChildren(h('li', {}, h('span', { textContent: j.phones ? '하루 동안 보낸 알림이 없습니다' : '아직 서버와 이어진 휴대폰이 없습니다. 가족 알림과 내 위치 공유를 켜고 5분쯤 기다려 주세요' })));
+  const load = async post => { const had = appInfo?.got, turn = ++srvTurn; busy = true; face(); if (post) tell('보내는 중입니다', true); else hint(); to();
+    try { const j = await callSrv(post ? box.value : null);
       box.disabled = !j.say; box.placeholder = j.say ? '보낼 말' : '지금은 말을 적을 수 없습니다';
       const last = j.log.find(x => ['test', 'fam', 'say'].includes(x.k)); until = last ? (last.t + 30) * 1000 : 0; if (!post) return; if (j.wait) return tell('방금 보냈습니다. 적은 말은 그대로 두었습니다', true);
       const n = (j.fam || []).filter(x => x.sent).length, done = n ? `${n}명에게 보냈습니다` : '보낼 수 있는 휴대폰이 없습니다'; tell(done); if (n) box.value = '';
       to(j.fam);
       if (had != null && j.fam?.some(x => x.u === user.uid && x.sent)) arrive(had, turn, done);
-    } catch (e) { console.warn(e); tell(post ? '보내지 못했습니다. 잠시 뒤 다시 눌러 주세요' : '로그를 불러오지 못했습니다. 잠시 뒤 새로 고쳐 주세요'); } finally { if (turn === srvTurn) { busy = again.disabled = false; face(); } } };
+    } catch (e) { console.warn(e); tell(post ? '보내지 못했습니다. 잠시 뒤 다시 눌러 주세요' : '알림 서버와 이어지지 않았습니다. 잠시 뒤 다시 열어 주세요'); } finally { if (turn === srvTurn) { busy = false; face(); } } };
   const arrive = async (had, turn, done) => { // 앱은 직접 보낸 알림을 받으면 셉니다 (1.15부터). 보냈다는 것과 휴대폰에 닿은 것은 다릅니다
     for (let i = 0; i < 15 && !(appInfo.got > had); i++) { await new Promise(r => setTimeout(r, 1000)); if (turn !== srvTurn || !say.isConnected) return; try { APP.appInfo(); } catch (e) { return; } await new Promise(r => setTimeout(r, 100)); }
     if (turn === srvTurn) tell(done + (appInfo.blocked ? '. 이 휴대폰은 설정에서 WhereUat 알림이 꺼져 있습니다' : appInfo.got > had ? '. 내 휴대폰에는 도착했습니다' : '. 내 휴대폰에는 아직 닿지 않았습니다'));
   };
-  const send = icb(pri(btn('', () => load(true))), 'bell', '시험 알림 보내기'), again = icb(plain('', () => load()), 'refresh', '새로 고침', true), label = send.lastChild; // 누르면 물결이 뒤에 붙으므로 미리 잡아 둡니다
-  box.oninput = () => { hint(); face(); };
-  box.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && !send.disabled) { e.preventDefault(); load(true); } };
-  sheet('알림 서버 로그', '최근 하루 기록입니다. 이름, 장소, 보낸 말은 적지 않습니다', h('div', { className: 'stat' }, dot, st, again), list, h('b', { className: 'sendt', textContent: '가족 모두에게 보내기' }), who, box, say, h('div', { className: 'tf2' }, send)); load();
+  const send = plain('', ev => { if (box.value.trim() || yes(ev)) { yes.off(); load(true); } }), yes = sure(send, 'bell', '모두에게 울릴까요?', face, 'arm yes'); // 빈 말은 모두의 휴대폰을 울리는 시험이라 한 번 되묻습니다
+  box.oninput = () => { hint(); yes.off(); face(); };
+  box.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && !send.disabled) { e.preventDefault(); send.onclick(); } };
+  sheet('가족 모두에게 보내기', null, who, box, say, h('div', { className: 'tf2' }, send)); load();
 }
 function howSheet() { // 위치가 가족에게 닿고 알림이 오기까지를 위에서 아래로. 갈라진 두 칸은 지도에서 이어지는 일입니다
   const st = (icon, t, sub, ...more) => { const i = h('i'); i.innerHTML = ic(icon, 22); return h('li', { className: 'st' }, i, h('div', {}, h('b', { textContent: t }), h('small', { textContent: sub }), ...more)); };
@@ -439,7 +452,7 @@ function draw() {
       myPlans().length < MANY ? keyed('p+', line('스케줄 추가', '집에 다 왔거나 퇴근하면 가족에게 알립니다', icb(btn('', () => planSheet()), 'plus', '스케줄 추가', true))) : null);
     if (on && APP?.rides) bells.push(sub('경로'), ...rides.map(p => keyed('r' + p.id, line(p.name, planNote(p), icb(btn('', () => rideSheet(null, p)), 'pen', p.name + ' 바꾸기', true)))),
       keyed('r+', line('탑승 알림 추가', '경로를 열고 "탑승 알림"을 누르세요', icb(btn('', () => window.tab?.('route')), 'route', '경로 고르기', true))));
-    if (window.APP_CONFIG.alertApi) bells.push(sub('로그'), line('알림 서버 로그', '알림 기록을 보고 가족 모두에게 말을 보냅니다', icb(btn('', srvSheet), 'db', '로그 보기', true)));
+    if (window.APP_CONFIG.alertApi) bells.push(sub('보내기'), line('가족 모두에게 보내기', '초절전 중인 가족에게도 울립니다', icb(btn('', saySheet), 'say', '보낼 말 적기', true)), sub('로그'), line('알림 서버 로그', '최근 하루 알림 기록을 봅니다', icb(btn('', logSheet), 'db', '로그 보기', true)));
     if (bells.length) out.push(sec('알림'), card(...bells));
   }
   if (msg && ready && !fam) out.push(note());
