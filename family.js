@@ -387,7 +387,6 @@ function draw() {
   } else if (!fam) out.push(h('p', { textContent: '가족 정보를 불러오는 중입니다.' }));
   else {
     const me = fam.members[user.uid], own = fam.owner === user.uid, on = !!me?.token && sharing === true;
-    out.push(...account());
     const members = h('ul', { className: 'flist' }, ...list().map(m => {
       const to = m.loc && eta(m.loc), dot = h('i', { textContent: [...m.name][0] || '' }), self = m.u === user.uid; dot.style.setProperty('--c', m.color);
       const li = keyed('m' + m.u, h('li', { className: (m.loc ? '' : 'off') + (sel === m.u ? ' open' : '') })), id = 'fm-' + m.u;
@@ -413,22 +412,24 @@ function draw() {
     const sw = h('button', { className: 'sw', disabled: busy, onclick: async () => { busy = true; msg = ''; draw(); try { await (on ? shareOff() : shareOn()); } catch (e) { console.error(e); msg = '바꾸지 못했습니다: ' + (e.code || e.message); } busy = false; draw(); } },
       h('span', {}, h('b', { textContent: '내 위치 공유' }), h('small', { textContent: shareNote(on) })), h('span', { className: 'k' }));
     sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', on);
-    out.push(sec('위치'), card(sw, APP ? line('위치 권한 · 배터리', '화면이 꺼져도 보내려면 "항상 허용"으로', appBtn()) : !on ? null : h('div', { className: 'ctl' },
+    out.push(sec('내 위치'), card(sw, APP ? line('위치 권한 · 배터리', '화면이 꺼져도 보내려면 "항상 허용"으로', appBtn()) : !on ? null : h('div', { className: 'ctl' },
       !here() && locs[me.token]?.by !== 'app' ? btn('이 기기에서 보내기', sendHere) : null,
-      (b => { b.setAttribute('aria-expanded', setup); return b; })(icb(btn('', () => { setup = !setup; }), 'phone', '화면이 꺼져도 공유')))));
-    if (on) out.push(sec('도착·퇴근 스케줄'), card(...myPlans().map(p => keyed('p' + p.id, line(`${p.name} ${p.leave ? '퇴근' : '도착'}`, planNote(p), icb(btn('', () => planSheet(p)), 'pen', `${p.name} ${p.leave ? '퇴근' : '도착'} 바꾸기`, true)))),
-      myPlans().length < MANY ? keyed('p+', line('스케줄 추가', '구역에 들어오거나 나가면 가족에게 알립니다', icb(btn('', () => planSheet()), 'plus', '스케줄 추가', true))) : null));
-    if (on && APP?.rides) out.push(sec('탑승 알림'), card(...rides.map(p => keyed('r' + p.id, line(p.name, planNote(p), icb(btn('', () => rideSheet(null, p)), 'pen', p.name + ' 바꾸기', true)))),
-      keyed('r+', line('경로 고르기', '경로 탭에서 경로를 열고 "탑승 알림"을 누르세요', icb(btn('', () => window.tab?.('route')), 'route', '경로 고르기', true)))));
-    if (APP) out.push(sec('절전'), card(line('초절전 시간', !APP.quiet ? '앱을 새 버전으로 올리면 쓸 수 있습니다' : quiet.on ? span(quiet.hours) + ' · 알림 안 받음' : '꺼짐', APP.quiet ? icb(btn('', quietSheet), 'pen', '초절전 시간 설정', true) : null)));
-    if (msg) { out.push(note()); }
+      (b => { b.setAttribute('aria-expanded', setup); return b; })(icb(btn('', () => { setup = !setup; }), 'phone', '화면이 꺼져도 공유'))),
+      APP ? line('초절전 시간', !APP.quiet ? '앱을 새 버전으로 올리면 쓸 수 있습니다' : quiet.on ? span(quiet.hours) + ' · 알림 안 받음' : '꺼짐', APP.quiet ? icb(btn('', quietSheet), 'pen', '초절전 시간 설정', true) : null) : null));
+    if (msg) out.push(note());
     if (on && setup && !APP) out.push(guide(me.token));
     out.push(h('small', { textContent: '마지막 위치 하나만 저장하고 이동 기록은 남기지 않습니다. 공유를 끄면 저장된 위치도 지워집니다.' }));
+    const bells = [];
+    if (on) bells.push(...myPlans().map(p => keyed('p' + p.id, line(`${p.name} ${p.leave ? '퇴근' : '도착'}`, planNote(p), icb(btn('', () => planSheet(p)), 'pen', `${p.name} ${p.leave ? '퇴근' : '도착'} 바꾸기`, true)))),
+      myPlans().length < MANY ? keyed('p+', line('스케줄 추가', '집에 다 왔거나 퇴근하면 가족에게 알립니다', icb(btn('', () => planSheet()), 'plus', '스케줄 추가', true))) : null);
+    if (on && APP?.rides) bells.push(...rides.map(p => keyed('r' + p.id, line(p.name, planNote(p), icb(btn('', () => rideSheet(null, p)), 'pen', p.name + ' 바꾸기', true)))),
+      keyed('r+', line('탑승 알림 추가', '경로를 열고 "탑승 알림"을 누르세요', icb(btn('', () => window.tab?.('route')), 'route', '경로 고르기', true))));
+    if (window.APP_CONFIG.alertApi) bells.push(line('알림 서버 로그', '로그를 보고, 가족 모두에게 직접 보냅니다', icb(btn('', srvSheet), 'db', '로그 보기', true)));
+    if (bells.length) out.push(sec('알림'), card(...bells));
   }
   if (msg && ready && !fam) out.push(note());
-  if (cfg && ready) out.push(...about());
-  if (cfg && user && window.APP_CONFIG.alertApi) out.push(sec('알림 서버 로그'), card(line('오늘 보낸 알림', '로그를 보고, 가족 모두에게 직접 보냅니다', icb(btn('', srvSheet), 'db', '로그 보기', true))));
-  out.push(sec('소개'), card(line('WhereUat 작동 방식', '위치가 가족에게 닿기까지 그림으로 봅니다', icb(btn('', howSheet), 'info', '작동 방식 보기', true))));
+  const how = line('WhereUat 작동 방식', '위치가 가족에게 닿기까지 그림으로 봅니다', icb(btn('', howSheet), 'info', '작동 방식 보기', true)), app = cfg && ready ? about() : [];
+  if (app[1]) { app[1].append(how, ...(fam ? [account()[1].firstChild] : [])); out.push(...app); } else out.push(sec('앱'), card(how));
   const key = out.map(e => e?.outerHTML ?? e).join('') + JSON.stringify([fam, locs, rides]); // 버튼이 쓰는 값까지 같으면 그대로 둡니다. 누르는 중인 버튼과 "정말?" 물음이 지워지지 않습니다
   if (key !== shown || out.some(e => e?.contains?.(nameBox) || e?.contains?.(prompt_))) { shown = key; swapIn(out); }
   if (!msg || msg === okMsg) shook = ''; else if (msg !== shook) { shook = msg; MO.shake([...$f.querySelectorAll('.fwarn')].find(e => e.textContent === msg)); }
