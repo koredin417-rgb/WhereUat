@@ -62,7 +62,7 @@ https://koredin417-rgb.github.io/WhereUat/
 이 서버가 없거나 멈추면 Android 앱이 전처럼 1분마다 직접 가족 위치를 봅니다.
 
 1. Firebase 콘솔의 Realtime Database 규칙에 `database.rules.json`을 다시 넣습니다.
-2. Cloudflare에 `whereuat-alerts`라는 Worker를 하나 더 만들고, Settings → Builds → Connect에서 이 저장소를 고른 뒤 Root directory에 `worker`를 적습니다. main에 올릴 때마다 스스로 배포됩니다(`worker/wrangler.toml`). 연결하지 않으면 `worker/family-alerts.js` 내용을 직접 붙여넣습니다.
+2. Cloudflare에 `whereuat-alerts`라는 Worker를 하나 더 만들고, Settings → Builds → Connect에서 이 저장소를 고릅니다. main에 올릴 때마다 스스로 배포됩니다(`wrangler.toml`). 연결하지 않으면 `worker/family-alerts.js` 내용을 직접 붙여넣습니다.
 3. Firebase 콘솔의 프로젝트 설정 → 서비스 계정에서 새 비공개 키를 만들고, 받은 JSON 글을 Worker의 비밀 변수 `FIREBASE_KEY`에 넣습니다. **저장소에는 커밋하지 않습니다.**
 4. Worker의 Cron Trigger에 `* * * * *`(1분마다)를 넣습니다. Worker 주소를 열면 잘 도는지 나옵니다.
 5. Firebase에 등록한 Android 앱 번호를 `config.js`의 `androidAppId`에 적습니다.
