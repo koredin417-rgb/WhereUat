@@ -79,6 +79,17 @@ public class PushTest {
         assertEquals(1, asked("/srv/beat")); assertEquals(0, asked("POST /watch")); assertEquals(0, asked("GET /dev/"));
     }
 
+    @Test public void serverIsAskedWithTheFifteenMinuteBeat_evenIfItWakesALittleEarly() throws Exception { // 놓치면 통신 장치를 따로 한 번 더 켜게 됩니다
+        look(); ShadowSystemClock.advanceBy(Duration.ofMillis(15 * 60_000 - 800)); beat(20); look();
+        assertEquals(1, asked("/srv/beat"));
+    }
+
+    @Test public void push_isShownEvenAfterMyLoginWasRefused() throws Exception { // 서버는 내 로그인 없이도 보냅니다. 버리면 앱을 열 때까지 모든 알림이 조용히 사라집니다
+        look(); Alerts.prefs(c).edit().putBoolean("bad", true).apply();
+        Alerts.pushed(c, arrival());
+        assertEquals(1, notes().size());
+    }
+
     @Test public void serverStopped_phoneLooksAgain_andFirstLookOnlyRemembers() throws Exception {
         look(); pass(16); beat(900);
         net.put("/dev/" + DAD + ".json", 200, at(10));
