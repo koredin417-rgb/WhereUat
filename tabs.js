@@ -12,7 +12,19 @@
   };
   window.tab.back = () => { if (kept) show(kept); kept = null; };
   T.onclick = e => { const b = e.target.closest('button'); if (!b) return; window.seekClose?.(); tab(b.dataset.tab); }; // 탭을 옮기면 장소 검색은 그만둡니다
-  show('map');
+  // 앱은 뒤에서 계속 살아 있어 다시 열어도 옛 화면이 남습니다. 돌아왔을 때 사이트가 새 버전이면 스스로 새로 고치고 보던 탭으로 옵니다
+  const KEY = 'fresh', files = d => [...d.querySelectorAll('script[src],link[rel=stylesheet]')].map(e => e.getAttribute('src') || e.getAttribute('href')).filter(x => /^[\w.-]+\?v=/.test(x)).join();
+  let past = null, asked = 0; try { past = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) {}
+  const busy = () => document.hidden || S.route || A.dataset.seek === 'on' || document.querySelector('dialog[open]') || document.activeElement?.matches?.('input,textarea'); // 쓰던 중이면 다음에
+  const fresh = async () => {
+    if (busy() || Date.now() - asked < 1000) return; asked = Date.now();
+    try { const r = await fetch(location.pathname, { cache: 'no-store' }); if (!r.ok) return; const now = files(new DOMParser().parseFromString(await r.text(), 'text/html'));
+      if (!now || now === files(document) || past?.v === now || busy()) return; // past.v: 새로 고쳤는데도 옛 화면이 왔으면 되풀이하지 않습니다
+      sessionStorage.setItem(KEY, JSON.stringify({ v: now, tab: A.dataset.tab, at: Date.now() })); location.reload();
+    } catch (e) { /* 인터넷이 끊겼으면 다음에 */ }
+  };
+  document.addEventListener('visibilitychange', fresh);
+  show(past && Date.now() - past.at < 15000 && NAMES.includes(past.tab) ? past.tab : 'map');
   // 휴대폰이 밝은 모드인지 어두운 모드인지 앱에 알려, 위아래 막대 색을 화면과 맞춥니다
   const light = matchMedia('(prefers-color-scheme: light)'), tell = () => { try { window.WhereUatApp?.theme?.(light.matches ? 'light' : 'dark'); } catch (e) {} };
   light.addEventListener?.('change', tell); tell();
