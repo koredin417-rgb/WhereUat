@@ -127,7 +127,7 @@ function timeline(rk, st, exp, t, opened) {
   const lead = canWait ? `<br><strong class="lead">${fmt(t + nx.dep - nx.start)}까지 나서면 ${esc(nx.name)} 탑승</strong>` : ''; // 늦어도 이때 나서면 탈 수 있음
   const node = (n, i) => {
     const past = i < st.leg || i === st.leg && moving && !done, here = i === st.leg && !moving && !st.off && live(), tm = exp.times[i], change = isRide(legs[i - 1]) && legs.slice(i).some(isRide);
-    return `<li class="node${past ? ' past' : ''}"><time>${tm == null || i > exp.wait ? '' : fmt(tm)}</time><div class="rail"></div><div><b>${esc(n.n)}</b>${change ? '<span class="tf">환승</span>' : ''}${here ? '<span class="here">현재 위치</span>' : ''}</div></li>`;
+    return `<li class="node${past ? ' past' : ''}"><time>${tm == null || i > exp.wait ? '' : fmt(tm)}</time><div class="rail"></div><div><b>${esc(n.n)}</b>${change ? '<span class="tf">환승</span>' : ''}${here && n.n !== '현재 위치' ? '<span class="here">현재 위치</span>' : ''}</div></li>`;
   };
   const leg = (L, i) => {
     const o = exp.segs.find(s => s.i === i), on = i === st.leg && moving ? `<span class="here">${st.est ? '추정 위치' : '현재 위치'}</span>` : '', ride = isRide(L);
