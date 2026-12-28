@@ -44,9 +44,10 @@ const icon = d => { const i = make('i'); i.innerHTML = `<svg viewBox="0 0 24 24"
 const PIN = '<path fill-rule="evenodd" d="M12 22s7.5-7 7.5-12.5a7.5 7.5 0 0 0-15 0C4.5 15 12 22 12 22zm0-9.7a2.8 2.8 0 1 1 0-5.6 2.8 2.8 0 0 1 0 5.6z" fill="currentColor"/>', CLOCK = '<path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>', LENS = '<path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>', FILL = '<path d="M18 18L7 7M7 15V7h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
 function setPlace(w, q) {
   const v = okP(q); if (!v) return;
-  if (v.n !== '현재 위치') store(RK, [v, ...recent().filter(x => x.n !== v.n)].slice(0, 8));
+  if (v.n !== HERE) store(RK, [v, ...recent().filter(x => x.n !== v.n)].slice(0, 8));
   if (w === 'place') return showSpot(v); // 장소만 찾을 때는 지도에 보여 주기만 합니다
   if (w === 'pin') { const f = done; done = null; return f?.(v); } // 알림에 쓸 장소처럼, 고른 곳만 돌려줍니다
+  if (w === 'end' && trip.start.n === HERE) return goTo(v); // 출발지가 현재 위치면 지금 있는 곳으로 새로 잡습니다
   setTrip(w === 'start' ? v : trip.start, w === 'end' ? v : trip.end);
 }
 function mark(t, q) { // 검색어와 같은 부분을 강조합니다
@@ -102,17 +103,17 @@ function search() {
   });
 }
 function useHere() { // 현재 위치를 출발지나 도착지로
-  const w = which, my = ++seq, use = p => { if (my !== seq || !find.open) return; find.close(); setPlace(w, { n: '현재 위치', a: '', p }); }; // 기다리는 동안 창을 닫거나 다른 곳을 찾으면 그만둡니다
-  if (gps && Date.now() - gps.at < 6e4) return use([gps.lat, gps.lon]);
+  const w = which, my = ++seq, use = (lat, lon) => { if (my !== seq || !find.open) return; find.close(); setPlace(w, hereAt(lat, lon)); }; // 기다리는 동안 창을 닫거나 다른 곳을 찾으면 그만둡니다
+  if (gps && Date.now() - gps.at < 6e4) return use(gps.lat, gps.lon);
   if (!navigator.geolocation) return oops('이 기기는 위치 기능이 없습니다.');
   say('위치를 확인하는 중입니다.');
-  whereAmI(c => use([c.latitude, c.longitude]), e => { if (my === seq) oops(noGps(e)); }); // 실내에서는 대략 위치로, 안 되면 까닭에 맞는 말을 (app.js)
+  whereAmI(c => use(c.latitude, c.longitude), e => { if (my === seq) oops(noGps(e)); }); // 실내에서는 대략 위치로, 안 되면 까닭에 맞는 말을 (app.js)
 }
-const narrow = matchMedia('(max-width:639px),(max-width:899px) and (min-height:561px),(pointer:coarse),(pointer:none)'); let onMap = false; // onMap: 지도를 가리지 않고 위쪽에만 뜨는 검색창. 장소 검색, 그리고 휴대폰에서 출발·도착을 고를 때
+let onMap = false; // onMap: 지도를 가리지 않고 위쪽에만 뜨는 검색창. 장소 검색, 그리고 휴대폰에서 출발·도착을 고를 때
 window.askPlace = (w, cb) => { // 출발지(start)나 도착지(end)를 고르는 창, 지도 위에서 장소(place)를 찾는 검색창, 또는 고른 곳을 cb로 돌려주는 창(pin)을 엽니다
   if (find.open) find.close();
-  which = w; done = w === 'pin' ? cb : null; seq++; find.dataset.w = which; $('findt').textContent = { start: '출발', end: '도착', place: '장소', pin: '장소' }[which];
-  onMap = w === 'place' || w !== 'pin' && narrow.matches; find.dataset.sheet = onMap ? 'on' : 'off';
+  which = w; done = w === 'pin' ? cb : null; clearTimeout(typing); seq++; find.dataset.w = which; $('findt').textContent = { start: '출발', end: '도착', place: '장소', pin: '장소' }[which];
+  onMap = w === 'place' || w !== 'pin' && PHONE.matches; find.dataset.sheet = onMap ? 'on' : 'off';
   box.value = ''; suggest();
   if (onMap) { find.show(); $('app').dataset.seek = 'on'; } else find.showModal(); // 지도를 가리지 않고, 지도도 그대로 움직일 수 있습니다. 결과는 큰 지도에 번호로 찍힙니다
   box.focus();
@@ -120,7 +121,7 @@ window.askPlace = (w, cb) => { // 출발지(start)나 도착지(end)를 고르�
 window.seekClose = () => { if (find.open && onMap) find.close(); };
 find.addEventListener('keydown', e => { if (e.key === 'Escape' && onMap) find.close(); });
 for (const b of document.querySelectorAll('.field')) b.onclick = () => askPlace(b.dataset.w);
-find.addEventListener('close', () => { clearTimeout(typing); seq++; $('app').dataset.seek = 'off'; window.kk?.results([]); });
+find.addEventListener('close', () => { if (find.open) return; clearTimeout(typing); seq++; $('app').dataset.seek = 'off'; window.kk?.results([]); });
 box.oninput = () => { clearTimeout(typing); typing = setTimeout(search, 250); };
 $('pf').onsubmit = e => { e.preventDefault(); clearTimeout(typing); search(); };
 $('pclear').onclick = () => { clearTimeout(typing); seq++; box.value = ''; suggest(); box.focus(); };

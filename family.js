@@ -4,7 +4,8 @@ const $f = document.getElementById('fam'), cfg = window.APP_CONFIG?.firebase;
 const COLORS = ['#1a5fc4', '#2a9148', '#e0700f', '#8a3f9c', '#00838f', '#c2185b', '#6d4c41', '#455a64'];
 const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
-const btn = (t, fn) => h('button', { textContent: t, onclick: async () => { try { msg = shook = ''; await fn(); } catch (e) { console.error(e); msg = '처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; } draw(); } });
+const btn = (t, fn) => h('button', { textContent: t, onclick: async () => { try { msg = shook = ''; await fn(); } catch (e) { console.error(e); msg = why('처리하지 못했습니다', e); } draw(); } });
+const why = (t, e) => e.line ? e.message : t + '. 잠시 뒤 다시 눌러 주세요.';
 
 const icb = (b, n, t, only) => { b.innerHTML = ic(n); if (only) { b.classList.add('ico'); b.setAttribute('aria-label', t); b.title = t; } else b.append(h('span', { textContent: t })); return b; }; // 아이콘만, 또는 아이콘과 글
 const pri = b => { b.classList.add('pri'); return b; };
@@ -81,7 +82,7 @@ function push() { // 서버 시각으로 1분에 한 번. 앱과 같은 경계�
 }
 window.familyGps = push;
 async function sendHere() { // 이 기기가 맡습니다. 보내던 다른 기기는 by를 보고 멈춥니다
-  const t = mine(); await D.update(D.ref(db, 'dev/' + t), { by: DEV });
+  const t = mine(); await put('dev/' + t, { by: DEV });
   keep('famShare', t); last = { at: 0, tst: 0, p: null }; if (!gps) startGps(true); push();
 }
 const shareNote = on => !on ? '가족에게 오프라인으로 보입니다' : APP ? '화면이 꺼져도 이 앱이 보냅니다' : locs[mine()]?.by === 'app' ? '휴대폰 앱이 계속 보내고 있습니다'
@@ -96,7 +97,10 @@ function openFam(f) {
   if (f) stopFam = D.onValue(D.ref(db, 'families/' + f), s => { fam = s.val(); watchTokens(); draw(); },
     () => { fid = null; fam = null; watchTokens(); msg = '이 가족 그룹에서 나왔거나 볼 권한이 없습니다.'; draw(); });
 }
-const set = (p, v) => D.set(D.ref(db, p), v);
+// 인터넷이 끊기면 Firebase는 실패하지 않고 이어질 때까지 기다립니다. 버튼이 멈춰 있지 않게 8초까지만 기다리고 알려 줍니다
+const LOST = '인터넷이 끊겨 있습니다. 연결을 확인하고 다시 눌러 주세요.', soon = p => { let t; p.then(() => { if (msg === LOST) { msg = ''; draw(); } }, () => {}); // 늦게라도 이어져 끝나면 안내를 거둡니다
+  return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(Error(LOST), { line: true })), 8000); })]).finally(() => clearTimeout(t)); };
+const set = (p, v) => soon(D.set(D.ref(db, p), v)), put = (p, v) => soon(D.update(p ? D.ref(db, p) : D.ref(db), v)); // put은 여러 곳을 한꺼번에 고칩니다
 const myName = () => (prompt_.value.trim() || user.displayName || '가족').slice(0, 20);
 const prompt_ = h('input', { id: 'famName', maxLength: 20, autocomplete: 'off', placeholder: '예: 엄마' });
 
@@ -108,9 +112,11 @@ async function create() {
 }
 async function join(v) {
   await set(`families/${v.f}/members/${user.uid}`, { name: myName(), code: v.code });
-  await set('users/' + user.uid, v.f); history.replaceState(null, '', location.pathname); openFam(v.f);
+  if (fid && fid !== v.f) { if (!fam) throw Error('지금 그룹을 불러오는 중입니다'); await leave(user.uid); } // 옛 그룹에 이름과 마지막 위치를 남기지 않습니다
+  await set('users/' + user.uid, v.f); history.replaceState(null, '', location.pathname); openFam(v.f); msg = '';
 }
-async function dropToken(t) { if (t) { try { await set('dev/' + t, null); await set('tokens/' + t, null); } catch (e) { console.warn(e); } } }
+async function dropToken(t) { if (t) try { await wipe(t); } catch (e) { console.warn(e); } }
+const wipe = t => put('', { ['dev/' + t]: null, ['tokens/' + t]: null });
 // 끄면 서버에서 마지막 위치를 지우고 휴대폰이 보내는 위치도 받지 않습니다. 열쇠는 남겨 두어 다시 켤 때 앱 설정을 또 하지 않아도 됩니다.
 async function shareOn() {
   let t = mine(), fresh = !t; if (fresh) t = rnd(20);
@@ -122,7 +128,7 @@ async function shareOn() {
   sharing = true; subs[t]?.(); delete subs[t]; watchTokens(); push();
 }
 async function shareOff() {
-  const t = mine(); keep('famPlans', JSON.stringify(myPlans())); keep('famShare', null); await set('dev/' + t, null); await set('tokens/' + t, null);
+  const t = mine(); keep('famPlans', JSON.stringify(myPlans())); await wipe(t); keep('famShare', null);
   subs[t]?.(); delete subs[t]; delete locs[t]; sharing = false; setup = false;
 }
 async function leave(u) {
@@ -132,7 +138,7 @@ async function leave(u) {
     if (next) try { await set(`families/${f}/owner`, next); } catch (e) { console.warn(e); }
     await set(`families/${f}/members/${u}`, null); await set('users/' + u, null); openFam(null);
   }
-  else { await set(`families/${f}/members/${u}`, null); await set(`families/${f}/code`, rnd(16)); } // 내보낸 사람의 초대 링크를 무효로 만듭니다.
+  else await put('families/' + f, { ['members/' + u]: null, code: rnd(16) }); // 내보낸 사람의 초대 링크를 무효로 만듭니다.
 }
 function trackLink(t) {
   const c = { _type: 'configuration', mode: 3, url: `${cfg.databaseURL.replace(/\/$/, '')}/dev/${t}.json?x-http-method-override=PATCH&print=silent`,
@@ -219,7 +225,7 @@ function alertSheet(m) {
 }
 // ---------- 도착·퇴근 스케줄: 정한 시간대에 구역에 들어오거나 나가면 하루 한 번 가족에게 알립니다. 내 위치와 함께 서버에 두어 가족의 앱이 읽습니다
 const HRS = /^\d\d:\d\d-\d\d:\d\d$/, MANY = 10;
-const plansOf = l => (Array.isArray(l?.plans) ? l.plans : l?.home ? [{ ...l.home, id: 'home', name: '집', leave: false }] : []).filter(p => p && p.id && Number.isFinite(p.lat) && Number.isFinite(p.lon) && HRS.test(p.hours)); // 1.10은 하나만 home에 두었습니다
+const plansOf = l => (Array.isArray(l?.plans) ? l.plans : l?.home ? [{ ...l.home, id: 'home', name: '집', leave: false }] : []).filter(p => p && p.id && Number.isFinite(p.lat) && Number.isFinite(p.lon) && typeof p.hours === 'string' && HRS.test(p.hours)); // 1.10은 하나만 home에 두었습니다
 const keptPlans = () => { const v = jget('famPlans'), old = jget('famHome'); return plansOf({ plans: Array.isArray(v) ? v : undefined, home: old.lat != null ? old : null }); };
 const myPlans = () => { const l = locs[mine()]; return l && (l.plans || l.home || l.lat != null) ? plansOf(l) : keptPlans(); };
 const said = p => p.leave ? `${p.name || '회사'}에서 퇴근합니다` : `${p.name || '집'}에 거의 다 왔어요`;
@@ -228,16 +234,16 @@ const span = s => s.replace('-', '–'), inHours = s => { const [a, b] = s.split
 const flip = (t, on, fn) => { const b = h('button', { type: 'button', className: 'sw', onclick: () => { b.setAttribute('aria-checked', !on); on = !on; fn(on); } }, h('span', {}, h('b', { textContent: t })), h('span', { className: 'k' })); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!on); return b; };
 const hrs = v => { const [a, b] = v.split('-').map((x, i) => { const e = h('input', { type: 'time', value: x, required: true }); e.setAttribute('aria-label', i ? '끝 시각' : '시작 시각'); return e; }), box = h('div', { className: 'hrs' }, a, h('span', { textContent: '~' }), b); box.read = () => { const s = a.value.slice(0, 5) + '-' + b.value.slice(0, 5); return HRS.test(s) && a.value !== b.value ? s : ''; }; return box; };
 const planNote = p => !p.on ? '꺼짐' : `${p.wk ? '주중' : '매일'} ${span(p.hours)}${p.hol ? ' · 공휴일 제외' : ''}`;
-async function savePlans(l) { await D.update(D.ref(db, 'dev/' + mine()), { plans: l.length ? l : null, home: null }); keep('famPlans', JSON.stringify(l)); keep('famHome', null); draw(); }
+async function savePlans(l) { await put('dev/' + mine(), { plans: l.length ? l : null, home: null }); keep('famPlans', JSON.stringify(l)); keep('famHome', null); draw(); }
 // 스케줄과 탑승 알림 창이 같이 쓰는 것: 시간, 요일, 저장, 지우기. top: 위에 놓을 것, bad(): 저장할 수 없는 까닭, next(): 저장할 것, list(): 지금 목록, save(목록)
 function timedSheet(title, sub, d, old, { top, time, warn, say, bad, next, list, save }) {
-  const put = async (l, b) => { try { if (!mine() || !sharing) throw Error('공유 꺼짐'); await save(l); if (b) MO.saved(b, () => pop.close()); else pop.close(); } catch (e) { console.error(e); say('저장하지 못했습니다. 내 위치 공유와 인터넷 연결을 확인해 주세요.'); } };
-  let armed = false; const del = old && icb(plain('', () => { if (armed) return put(list().filter(x => x.id !== d.id)); armed = true; del.removeAttribute('aria-label'); del.className = 'arm'; del.textContent = '정말 지우기?'; }), 'trash', '지우기', true);
+  const done = async (l, b) => { try { if (!mine() || !sharing) throw Error('공유 꺼짐'); await save(l); if (b) MO.saved(b, () => pop.close()); else pop.close(); } catch (e) { console.error(e); say('저장하지 못했습니다. 내 위치 공유와 인터넷 연결을 확인해 주세요.'); } };
+  let armed = false; const del = old && icb(plain('', () => { if (armed) return done(list().filter(x => x.id !== d.id)); armed = true; del.removeAttribute('aria-label'); del.className = 'arm'; del.textContent = '정말 지우기?'; }), 'trash', '지우기', true);
   sheet(title, sub, old ? card(flip('켜기', d.on, v => { d.on = v; })) : null, ...top, time,
     card(flip('주중만 (월–금)', d.wk, v => { d.wk = v; }), flip('공휴일은 빼기', d.hol, v => { d.hol = v; })), warn,
     h('div', { className: 'tf2' }, del, plain('취소', () => pop.close()), pri(plain('저장', e => {
       const b = e.currentTarget, t = time.read(), no = !t ? '시작과 끝 시각을 다르게 골라 주세요.' : bad(); if (no) return say(no);
-      const n = { ...next(), hours: t }, l = list(); put(l.some(x => x.id === n.id) ? l.map(x => x.id === n.id ? n : x) : [...l, n], b); }))));
+      const n = { ...next(), hours: t }, l = list(); done(l.some(x => x.id === n.id) ? l.map(x => x.id === n.id ? n : x) : [...l, n], b); }))));
 }
 const warnLine = () => { const warn = h('p', { className: 'fwarn', role: 'status', hidden: true }); return { warn, say: t => { warn.textContent = t; warn.hidden = false; MO.shake(warn); } }; };
 function planSheet(p, d = p ? { ...p } : { id: rnd(4), on: true, leave: false, name: '', lat: null, lon: null, r: 800, hours: '17:00-22:00', wk: true, hol: true }) { // p: 고칠 스케줄. 없으면 새로 만듭니다
@@ -256,7 +262,7 @@ function planSheet(p, d = p ? { ...p } : { id: rnd(4), on: true, leave: false, n
 let rides = (v => Array.isArray(v) ? v.filter(r => r?.id && HRS.test(r.hours) && Array.isArray(r.legs)) : [])(jget('famRides')), toldR = null;
 const when_ = ({ id, on, hours, wk, hol }) => ({ id, on, hours, wk, hol }), holidays = () => Object.entries(window.APP_CONFIG.holidays || {}).flatMap(([y, d]) => d.split(' ').map(x => y + '-' + x));
 function tellRides() { const l = rides.filter(r => r.on), q = l.length ? JSON.stringify({ api: window.APP_CONFIG.routeApi || '', hol: holidays(), rides: l }) : ''; if (!APP?.rides || q === toldR) return; toldR = q; try { APP.rides(q); } catch (e) { console.warn(e); } }
-async function saveRides(l) { await D.update(D.ref(db, 'dev/' + mine()), { rides: l.length ? l.map(when_) : null }); rides = l; keep('famRides', JSON.stringify(l)); draw(); }
+async function saveRides(l) { await put('dev/' + mine(), { rides: l.length ? l.map(when_) : null }); rides = l; keep('famRides', JSON.stringify(l)); draw(); }
 function thin(pts, tol = .03) { // 선에서 30m 안쪽으로 벗어나는 점은 뺍니다
   const q = pts.map(XY), on = new Set([0, pts.length - 1]), todo = [[0, pts.length - 1]];
   while (todo.length) { const [a, b] = todo.pop(), dx = q[b][0] - q[a][0], dy = q[b][1] - q[a][1], l = dx * dx + dy * dy; let far = tol, at = -1;
@@ -383,7 +389,7 @@ function draw() {
   if (!showing('fam')) { late = true; return familySync(); } // 설정이 보이지 않으면 만들지 않고, 열 때 한 번 만듭니다 (familyShow)
   late = false; const out = [h('h2', { textContent: '설정' })];
   if (!cfg) out.push(h('p', { textContent: '서버에 연결할 준비를 하고 있습니다.' }));
-  else if (!ready) out.push(h('p', { textContent: msg || '불러오는 중입니다.' }));
+  else if (!ready || user && !known) out.push(h('p', { textContent: msg || '불러오는 중입니다.' }));
   else if (!user) {
     out.push(sec('계정'), card(h('p', { textContent: invite() ? '가족 그룹에 초대받았습니다. 로그인하면 들어갈 수 있습니다.' : '로그인한 가족끼리만 서로의 위치를 봅니다.' }),
       /KAKAOTALK|NAVER|Instagram|FBAN/i.test(navigator.userAgent) ? h('p', { className: 'fwarn', textContent: '앱 안의 브라우저에서는 Google 로그인이 막힙니다. Safari나 Chrome에서 이 주소를 열어 주세요.' }) : null,
@@ -391,7 +397,7 @@ function draw() {
     if (APP) out.push(sec('위치'), card(line('위치 권한 · 배터리', '화면이 꺼져도 보내려면 "항상 허용"으로', appBtn())));
   } else if (!fid || invite() && invite().f !== fid) {
     const v = invite(); if (!prompt_.value) prompt_.value = (user.displayName || '').slice(0, 20);
-    out.push(...account(), sec('가족'), card(h('p', { textContent: v ? '초대받은 가족 그룹에 들어갑니다. 지도에 보일 이름을 적어 주세요.' : '가족 그룹을 만들고 초대 링크를 보내세요. 초대를 받았다면 아래에 링크를 붙여 넣으세요.' }),
+    out.push(...account(), sec('가족'), card(h('p', { textContent: v && fid ? '초대받은 가족 그룹으로 옮깁니다. 지금 그룹에서는 나갑니다. 지도에 보일 이름을 적어 주세요.' : v ? '초대받은 가족 그룹에 들어갑니다. 지도에 보일 이름을 적어 주세요.' : '가족 그룹을 만들고 초대 링크를 보내세요. 초대를 받았다면 아래에 링크를 붙여 넣으세요.' }),
       h('div', { className: 'ctl' }, h('label', { htmlFor: 'famName', textContent: '표시 이름' }), prompt_, v ? icb(pri(btn('', () => join(v))), 'enter', '가족 그룹 들어가기') : icb(pri(btn('', create)), 'join', '가족 그룹 만들기')),
       v ? null : h('div', { className: 'ctl' }, linkBox, icb(btn('', useLink), 'enter', '초대 링크로 들어가기'))));
     if (APP) out.push(sec('위치'), card(line('위치 권한 · 배터리', '화면이 꺼져도 보내려면 "항상 허용"으로', appBtn())));
@@ -418,7 +424,7 @@ function draw() {
     const copy = icb(btn('', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); okMsg = msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; finish('copy'); }), did === 'copy' ? 'check' : 'link', did === 'copy' ? '복사했습니다' : '초대 링크 복사', true); if (did === 'copy') doneBtn(copy);
     out.push(sec('가족'), card(members, line('가족 초대', '초대 링크를 가족에게만 보내세요', copy),
       naming ? h('div', { className: 'ctl' }, nameBox, icb(pri(btn('', rename)), 'check', '저장', true), icb(btn('', () => { naming = false; }), 'x', '취소', true)) : line('내 이름', me?.name || '', did === 'name' ? doneBtn(icb(btn('', () => {}), 'check', '저장했습니다', true)) : icb(btn('', () => { naming = true; nameBox.value = me?.name || ''; }), 'pen', '바꾸기', true))));
-    const sw = h('button', { className: 'sw', disabled: busy, onclick: async () => { busy = true; msg = ''; draw(); try { await (on ? shareOff() : shareOn()); } catch (e) { console.error(e); msg = '바꾸지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; } busy = false; draw(); } },
+    const sw = h('button', { className: 'sw', disabled: busy || !!me?.token && sharing == null, onclick: async () => { busy = true; msg = ''; draw(); try { await (on ? shareOff() : shareOn()); } catch (e) { console.error(e); msg = why('바꾸지 못했습니다', e); } busy = false; draw(); } },
       h('span', {}, h('b', { textContent: '내 위치 공유' }), h('small', { textContent: shareNote(on) })), h('span', { className: 'k' }));
     sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', on);
     out.push(sec('내 위치'), card(sw, APP ? line('위치 권한 · 배터리', '화면이 꺼져도 보내려면 "항상 허용"으로', appBtn()) : !on ? null : h('div', { className: 'ctl' },
@@ -460,10 +466,13 @@ if (cfg) try {
   const [app, a, d] = await Promise.all(['app', 'auth', 'database'].map(x => import(`${CDN}firebase-${x}.js`)));
   A = a; D = d; const inst = app.initializeApp(cfg); auth = A.getAuth(inst); db = D.getDatabase(inst); auth.languageCode = 'ko';
   D.onValue(D.ref(db, '.info/serverTimeOffset'), s => { skew = s.val() || 0; push(); draw(); });
-  A.onAuthStateChanged(auth, async u => {
-    user = u; msg = ''; sharing = null; known = false; openFam(null);
-    if (u) try { openFam((await D.get(D.ref(db, 'users/' + u.uid))).val()); known = true; } catch (e) { console.error(e); msg = '가족 정보를 읽지 못했습니다.'; }
-    ready = true; draw();
+  let stopMe = null;
+  A.onAuthStateChanged(auth, u => { // 내 그룹은 계속 지켜봅니다. 다른 기기에서 들어가거나 나가면 이 화면도 따라갑니다
+    stopMe?.(); stopMe = null; user = u; msg = ''; sharing = null; known = false; openFam(null);
+    if (!u) { ready = true; return draw(); }
+    const was = kept('famUid'); if (was !== u.uid) { if (was) { for (const k of ['famPlans', 'famHome', 'famRides']) keep(k, null); rides = []; prompt_.value = ''; naming = false; } keep('famUid', u.uid); } // 앞 사람의 스케줄과 이름을 이어받지 않습니다
+    stopMe = D.onValue(D.ref(db, 'users/' + u.uid), s => { const f = s.val(); if (!known || f !== fid) openFam(f); known = ready = true; draw(); },
+      e => { console.error(e); msg = '가족 정보를 읽지 못했습니다.'; ready = true; draw(); });
   });
   // 앱에서는 위치 전송과 알림을 앱이 맡으므로, 화면이 20초 넘게 보이지 않으면 서버 연결을 끊어 둡니다 (배터리).
   // 로그인 창처럼 잠깐 가려질 때는 그대로 두고, 다시 보이면 곧바로 잇습니다. 브라우저에서는 이 화면이 위치를 보내므로 끊지 않습니다

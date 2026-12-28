@@ -58,7 +58,7 @@ function strip(rk, exp) { // 노선도처럼 얇은 선. 위에는 무엇인지(
   const cells = exp.segs.map(o => {
     const L = legs[o.i]; if (!isRide(L)) return cell(o.end - o.start, 'w', svg(WALK));
     const q = o.riding ? 0 : o.dep - o.start - cut; cut = 0;
-    return cell(q, 'q', svg(WAIT)) + cell(o.riding ? o.end - o.start : L.ride, 'r', esc(o.name || L.names[0]), cv(L));
+    return cell(q, 'q', svg(WAIT)) + cell(o.end - (o.riding ? o.start : o.dep), 'r', esc(o.name || L.names[0]), cv(L));
   });
   return `<div class="strip${few ? '' : ' many'}" aria-hidden="true">${cells.join('')}</div>`;
 }
@@ -113,7 +113,7 @@ function board(L, o, t, first) { // 정류장에 닿은 뒤 탈 수 있는 차�
 function rideBody(L, i, o, t, exp, on, opened) {
   if (i >= exp.wait) return `${badge(L, L.names.join(', '))} ${CALC}<p class="span">${dur(L.ride)} 이동</p>`;
   const mid = (L.stops || []).slice(1, -1), top = o && !o.riding ? board(L, o, t, exp.segs.find(s => s.dep != null) === o) : badge(L, L.names.join(', '));
-  const span = `${o ? `${o.riding ? '' : `<b>${fmt(o.dep)}</b> 출발, `}<b>${fmt(o.end)}</b> 도착, ` : ''}${dur(o?.riding ? o.end - o.start : L.ride)} ${o?.riding ? '남음' : '이동'}`;
+  const span = `${o ? `${o.riding ? '' : `<b>${fmt(o.dep)}</b> 출발, `}<b>${fmt(o.end)}</b> 도착, ` : ''}${dur(o ? o.end - (o.riding ? o.start : o.dep) : L.ride)} ${o?.riding ? '남음' : '이동'}`;
   const stops = mid.length ? `<details data-i="${i}"${opened.includes('' + i) ? ' open' : ''}><summary>${mid.length + 1}개 ${L.sub ? '역' : '정류장'} 이동</summary>${mid.map(esc).join('<br>')}</details>` : '';
   return `${top}${on}<p class="span">${span}</p>${stops}`;
 }
