@@ -33,7 +33,7 @@ function battery(v, key, st) { // key: 누구의 것인지. 앞서 그린 값과
 function dotOr(st) { // 온라인은 채운 점, 오프라인은 빈 점, 절전 중은 초승달, 나머지는 마지막 시간을 글로
   const e = document.createElement('small'); if (st === '절전 중') { e.className = 'moon'; e.innerHTML = ic('moon', 16); e.setAttribute('role', 'img'); e.setAttribute('aria-label', st); e.title = st; return e; }
   if (st !== '온라인' && st !== '오프라인') { e.textContent = st; return e; }
-  e.className = 'onl' + (st === '온라인' ? ' on' : ''); e.setAttribute('role', 'img'); e.setAttribute('aria-label', st); e.title = st; return e;
+  e.className = 'onl' + (st === '온라인' ? ' on' : ''); if (st === '온라인') queueMicrotask(() => e.style.setProperty('--at', -(performance.now() % 2500) + 'ms')); e.setAttribute('role', 'img'); e.setAttribute('aria-label', st); e.title = st; return e;
 }
 
 const VIEW = (() => {
