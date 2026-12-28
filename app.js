@@ -153,7 +153,8 @@ $('spotx').onclick = () => showSpot(null);
 $('spotgo').onclick = () => { const x = spot; showSpot(null); if (x) goTo(x); };
 $('seek').onclick = () => window.askPlace?.('place');
 function setAt(v, tom, mode = 'go') { // 출발·도착 시각이나 막차를 고름. v가 비면 지금
-  S.mode = mode; S.at = v; S.tom = false; S.tom = (!!v || mode === 'last') && !!tom || !!v && clock() < TT.now() - 1; // 이미 지난 시각이면 내일 if (mode !== 'go') S.man = { leg: 0, f: 0 };
+  S.mode = mode; S.at = v; S.tom = false; S.tom = (!!v || mode === 'last') && !!tom || !!v && clock() < TT.now() - 1; // 이미 지난 시각이면 내일
+  if (mode !== 'go') S.man = { leg: 0, f: 0 };
   $('panel').scrollTop = 0; render();
 }
 
@@ -166,7 +167,7 @@ const ACT = {
   find: () => find(true),
   gps: () => startGps(true),
   ride: () => LIVE && window.rideSheet?.(R[LIVE.rk]), // family.js. 탑승 알림을 받을 수 있는 앱에서만 있습니다
-  fromhere: () => { if (gps) setTrip(here(), trip.end); }
+  fromhere: () => goTo(trip.end)
 };
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
