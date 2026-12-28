@@ -41,7 +41,7 @@ const list = () => Object.entries(fam?.members || {}).sort().map(([u, m], i) => 
 const famState = () => !ready ? '불러오는 중입니다.' : !user ? '로그인하면 가족이 보입니다.' : !fid ? '가족 그룹을 만들거나 초대 링크로 들어오세요.' : '가족을 불러오는 중입니다.';
 const label = m => m.name + (m.u === user?.uid && m.name !== '나' ? ' (나)' : '');
 let etas = ''; window.familyEta = () => { const k = list().map(m => m.loc ? eta(m.loc) : '').join(); if (k !== etas) { etas = k; draw(); } }; // 경로를 고르거나 나가면 도착 예상을 바로 고칩니다
-window.familySync = () => window.kk?.family?.(list().map(m => ({ id: m.u, batt: m.loc?.batt >= 0 ? Math.min(100, Math.round(m.loc.batt)) : null, eta: m.loc ? eta(m.loc) : '', name: label(m), me: m.u === user?.uid, color: m.color, p: m.loc ? [m.loc.lat, m.loc.lon] : null, ago: m.loc ? ago(m.loc.tst) : '', st: state(m.loc), on: fresh(m.loc), old: m.loc && srv() / 1000 - m.loc.tst > 3600 })), famState());
+window.familySync = () => window.kk?.family?.(list().map(m => ({ id: m.u, batt: m.loc?.batt >= 0 ? Math.min(100, Math.round(m.loc.batt)) : null, eta: m.loc ? eta(m.loc) : '', name: label(m), me: m.u === user?.uid, color: m.color, p: m.loc ? [m.loc.lat, m.loc.lon] : null, ago: m.loc ? ago(m.loc.tst) : '', late: !!m.loc && srv() / 1000 - m.loc.tst >= 300, st: state(m.loc), on: fresh(m.loc), old: m.loc && srv() / 1000 - m.loc.tst > 3600 })), famState());
 
 const mine = () => fam?.members?.[user?.uid]?.token;
 
@@ -167,10 +167,10 @@ const HUES = ['파랑', '초록', '주황', '보라', '청록', '분홍', '갈�
 function lookSheet(m) { // 내 화면에서만 그 사람의 이름과 색을 바꿉니다. 내 줄에서는 색만 (이름은 "내 이름"에서 모두에게 바뀝니다)
   const self = m.u === user.uid; let c = m.color;
   const box = h('input', { id: 'nick', type: 'text', maxLength: 20, autocomplete: 'off', placeholder: m.real, value: self ? '' : look[m.u]?.n || '' }); box.setAttribute('aria-label', '별명');
-  const pin = h('div', { className: 'kf' }, h('b'), h('small', { textContent: m.loc ? ago(m.loc.tst) : '방금' })), pill = h('span', { className: 'pvp' }, h('i'), h('span'));
+  const pin = h('div', { className: 'kf' }, h('i'), h('b'), h('small', { textContent: m.loc ? ago(m.loc.tst) : '방금' })), pill = h('span', { className: 'pvp' }, h('i'), h('span'));
   const sw = COLORS.map((x, i) => { const b = plain('', () => { c = x; paint(); }); b.style.setProperty('--c', x); b.setAttribute('role', 'radio'); b.setAttribute('aria-label', HUES[i]); return b; });
   const paint = () => {
-    pin.firstChild.textContent = pill.lastChild.textContent = label({ ...m, name: box.value.trim() || m.real });
+    pin.children[1].textContent = pill.lastChild.textContent = label({ ...m, name: box.value.trim() || m.real });
     for (const e of [pin, pill]) e.style.setProperty('--c', c); sw.forEach((b, i) => b.setAttribute('aria-checked', COLORS[i] === c));
   };
   const save = (v, b) => { if (v && (v.n || v.c)) look[m.u] = v; else delete look[m.u]; saveLook(); draw(); if (b) MO.saved(b, () => pop.close()); else pop.close(); };
@@ -178,6 +178,14 @@ function lookSheet(m) { // 내 화면에서만 그 사람의 이름과 색을 �
   box.oninput = paint; paint();
   sheet(self ? '내 색' : `${m.real} · 별명과 색`, '내 화면에서만 이렇게 보입니다', self ? null : box, hues, h('div', { className: 'pvw' }, pin, pill),
     two(icb(plain('', () => save(null)), 'undo', '원래대로', true), icb(pri(plain('', e => { const n = self ? '' : box.value.trim().slice(0, 20); save({ ...(n && n !== m.real ? { n } : {}), ...(c !== m.base ? { c } : {}) }, e.currentTarget); })), 'check', '저장', true)));
+}
+let tag = +kept('famTag') || 95; // 지도 이름표의 비침(%). 이 기기에서만
+const showTag = (e, v) => e.style.setProperty('--tag', v / 100); showTag(document.documentElement, tag);
+function tagSheet() {
+  const mk = (name, c, t) => { const e = h('div', { className: 'kf' }, h('i'), h('b', { textContent: name }), t ? h('small', { textContent: t }) : null); e.style.setProperty('--c', c); return e; }, l = list(), box = h('div', { className: 'pvw pvm' }, ...(l.length ? l.slice(0, 3) : [{ name: '이름', color: COLORS[0] }]).map((m, i) => mk(m.name, m.color, i ? '7분 전' : '')));
+  const num = h('output'), s = h('input', { type: 'range', id: 'tagr', min: 20, max: 100, step: 5 }), see = () => { num.textContent = s.value + '%'; showTag(box, s.value); }; s.value = tag; s.oninput = see; see(); s.setAttribute('aria-label', '이름표 진하기');
+  sheet('지도 이름표', '낮출수록 뒤의 지도가 비쳐 보입니다. 이 휴대폰에서만 바뀝니다.', box, h('div', {}, h('p', { className: 'rng' }, h('span', { textContent: '진하기' }), num), s),
+    two(plain('취소', () => pop.close()), pri(plain('저장', e => { tag = +s.value; keep('famTag', tag); showTag(document.documentElement, tag); draw(); MO.saved(e.currentTarget, () => pop.close()); }))));
 }
 function handSheet(m) {
   sheet(`${m.name}에게 그룹장을 넘길까요?`, `넘기면 가족 내보내기는 ${m.name}만 할 수 있습니다. 나는 그룹에 그대로 남습니다.`, two(icb(plain('', () => pop.close()), 'x', '취소'), icb(pri(plain('', async () => {
@@ -316,7 +324,8 @@ function useLink() { // 앱에서는 초대 링크가 브라우저로 열리므�
   linkBox.value = ''; history.replaceState(null, '', location.pathname + '#join-' + m[1] + '-' + m[2]);
 }
 async function rename() { const n = nameBox.value.trim().slice(0, 20); if (!n) return; await set(`families/${fid}/members/${user.uid}/name`, n); naming = false; finish('name'); }
-const account = () => [sec('계정'), card(line('Google 계정', user.email || user.displayName || '로그인됨', icb(btn('', () => A.signOut(auth)), 'out', '로그아웃')))];
+const stat = st => { const e = dotOr(st); return e.matches('.onl') ? h('small', { className: 'stt' }, st, h('i', { className: e.className })) : e; }; // 가족 줄에는 점과 함께 글로도
+const account = () => [sec('계정'), card(line('Google 계정', user.email || user.displayName || '로그인됨', (b => { b.classList.add('red'); return b; })(icb(btn('', () => A.signOut(auth)), 'out', '로그아웃'))))];
 function about() { // 앱 안에서는 설치된 버전과 업데이트를 여기서 바로 봅니다. 브라우저에서는 설치 파일을 받을 수 있게 합니다
   const apk = window.APP_CONFIG.androidApp, v = appVer ? '최신 버전 ' + appVer : '';
   if (APP && !APP.appInfo) return [sec('앱'), card(appCode > 7 // 1.6까지의 앱은 버전을 알려 주지 못하고, 업데이트는 앱 설정 화면에만 있습니다
@@ -393,7 +402,7 @@ function draw() {
       const head = h('button', { className: 'fm', onclick: () => { // 누르면 그 줄만 펼칩니다(탭은 그대로). 다시 그리지 않고 클래스만 바꿔야 움직임이 이어집니다
         sel = sel === m.u ? null : m.u; for (const x of li.parentNode.children) { const on = x === li && sel === m.u; x.classList.toggle('open', on); x.firstChild.setAttribute('aria-expanded', on); }
       } }, dot, h('b', {}, h('span', { textContent: label(m) }), fam.owner === m.u ? crown() : null), m.loc?.batt >= 0 ? battery(m.loc.batt, 'set' + m.u, state(m.loc)) : h('span'),
-        dotOr(!m.loc && m.u === user.uid && on ? '위치 기다리는 중' : state(m.loc)));
+        stat(!m.loc && self && on ? '위치 기다리는 중' : state(m.loc)));
       li.style.setProperty('--c', m.color);
       head.setAttribute('aria-expanded', sel === m.u); head.setAttribute('aria-controls', id);
       const row = (k, v) => h('p', {}, h('small', { textContent: k }), h('b', { textContent: v }));
@@ -407,8 +416,7 @@ function draw() {
     }));
     const copy = icb(btn('', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); okMsg = msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; finish('copy'); }), did === 'copy' ? 'check' : 'link', did === 'copy' ? '복사했습니다' : '링크 복사'); if (did === 'copy') doneBtn(copy); else copy.setAttribute('aria-label', '초대 링크 복사');
     out.push(sec('가족'), card(members, line('가족 초대', '초대 링크를 가족에게만 보내세요', copy),
-      naming ? h('div', { className: 'ctl' }, nameBox, icb(pri(btn('', rename)), 'check', '저장', true), icb(btn('', () => { naming = false; }), 'x', '취소', true)) : line('내 이름', me?.name || '', did === 'name' ? doneBtn(icb(btn('', () => {}), 'check', '저장했습니다')) : icb(btn('', () => { naming = true; nameBox.value = me?.name || ''; }), 'pen', '바꾸기')),
-      h('div', { className: 'ctl quiet' }, ask('그룹 나가기', () => leave(user.uid), 'out', true))));
+      naming ? h('div', { className: 'ctl' }, nameBox, icb(pri(btn('', rename)), 'check', '저장', true), icb(btn('', () => { naming = false; }), 'x', '취소', true)) : line('내 이름', me?.name || '', did === 'name' ? doneBtn(icb(btn('', () => {}), 'check', '저장했습니다')) : icb(btn('', () => { naming = true; nameBox.value = me?.name || ''; }), 'pen', '바꾸기'))));
     const sw = h('button', { className: 'sw', disabled: busy, onclick: async () => { busy = true; msg = ''; draw(); try { await (on ? shareOff() : shareOn()); } catch (e) { console.error(e); msg = '바꾸지 못했습니다: ' + (e.code || e.message); } busy = false; draw(); } },
       h('span', {}, h('b', { textContent: '내 위치 공유' }), h('small', { textContent: shareNote(on) })), h('span', { className: 'k' }));
     sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', on);
@@ -419,17 +427,19 @@ function draw() {
     if (msg) out.push(note());
     if (on && setup && !APP) out.push(guide(me.token));
     out.push(h('small', { textContent: '마지막 위치 하나만 저장하고 이동 기록은 남기지 않습니다. 공유를 끄면 저장된 위치도 지워집니다.' }));
-    const bells = [];
-    if (on) bells.push(...myPlans().map(p => keyed('p' + p.id, line(`${p.name} ${p.leave ? '퇴근' : '도착'}`, planNote(p), icb(btn('', () => planSheet(p)), 'pen', `${p.name} ${p.leave ? '퇴근' : '도착'} 바꾸기`, true)))),
+    const bells = [], sub = t => h('h4', { textContent: t }); // 알림 칸 하나 안에서 작은 제목으로 나눕니다
+    if (on) bells.push(sub('구역'), ...myPlans().map(p => keyed('p' + p.id, line(`${p.name} ${p.leave ? '퇴근' : '도착'}`, planNote(p), icb(btn('', () => planSheet(p)), 'pen', `${p.name} ${p.leave ? '퇴근' : '도착'} 바꾸기`, true)))),
       myPlans().length < MANY ? keyed('p+', line('스케줄 추가', '집에 다 왔거나 퇴근하면 가족에게 알립니다', icb(btn('', () => planSheet()), 'plus', '스케줄 추가', true))) : null);
-    if (on && APP?.rides) bells.push(...rides.map(p => keyed('r' + p.id, line(p.name, planNote(p), icb(btn('', () => rideSheet(null, p)), 'pen', p.name + ' 바꾸기', true)))),
+    if (on && APP?.rides) bells.push(sub('경로'), ...rides.map(p => keyed('r' + p.id, line(p.name, planNote(p), icb(btn('', () => rideSheet(null, p)), 'pen', p.name + ' 바꾸기', true)))),
       keyed('r+', line('탑승 알림 추가', '경로를 열고 "탑승 알림"을 누르세요', icb(btn('', () => window.tab?.('route')), 'route', '경로 고르기', true))));
-    if (window.APP_CONFIG.alertApi) bells.push(line('알림 서버 로그', '로그를 보고, 가족 모두에게 직접 보냅니다', icb(btn('', srvSheet), 'db', '로그 보기', true)));
+    if (window.APP_CONFIG.alertApi) bells.push(sub('로그'), line('알림 서버 로그', '로그를 보고, 가족 모두에게 직접 보냅니다', icb(btn('', srvSheet), 'db', '로그 보기', true)));
     if (bells.length) out.push(sec('알림'), card(...bells));
   }
   if (msg && ready && !fam) out.push(note());
   const how = line('WhereUat 작동 방식', '위치가 가족에게 닿기까지 그림으로 봅니다', icb(btn('', howSheet), 'info', '작동 방식 보기', true)), app = cfg && ready ? about() : [];
-  if (app[1]) { app[1].append(how, ...(fam ? [account()[1].firstChild] : [])); out.push(...app); } else out.push(sec('앱'), card(how));
+  const see = fam ? line('지도 이름표', `진하기 ${tag}%`, icb(btn('', tagSheet), 'pen', '이름표 비침 정하기', true)) : null;
+  if (app[1]) { app[1].append(...[see, how].filter(Boolean)); out.push(...app); } else out.push(sec('앱'), card(see, how));
+  if (fam) out.push(sec('탈퇴'), card(line('가족 그룹', '나가면 서로의 위치를 볼 수 없습니다', ask('그룹 나가기', () => leave(user.uid), 'out', true)), account()[1].firstChild));
   const key = out.map(e => e?.outerHTML ?? e).join('') + JSON.stringify([fam, locs, rides]); // 버튼이 쓰는 값까지 같으면 그대로 둡니다. 누르는 중인 버튼과 "정말?" 물음이 지워지지 않습니다
   if (key !== shown || out.some(e => e?.contains?.(nameBox) || e?.contains?.(prompt_))) { shown = key; swapIn(out); }
   if (!msg || msg === okMsg) shook = ''; else if (msg !== shook) { shook = msg; MO.shake([...$f.querySelectorAll('.fwarn')].find(e => e.textContent === msg)); }

@@ -316,7 +316,7 @@ function showPlace(x) { // 검색해서 고른 장소 하나를 지도에 표시
 }
 
 // ---------- 가족: 경로 지도 위에 사람마다 다른 색으로 표시합니다
-let fam = { list: [], state: '' }, famPins = new Map(), drawnFam = '', famOn = false, first = true, sel = null; // sel: 목록에서 펼친 구성원
+let fam = { list: [], state: '' }, famPins = new Map(), famTags = new Map(), drawnFam = '', famOn = false, first = true, sel = null; // sel: 목록에서 펼친 구성원
 const people = $('people'), seen = () => fam.list.filter(m => m.p);
 function choose(id) { // 누른 구성원만 펼칩니다
   sel = id; const all = [...people.querySelectorAll('[data-u]')], wide = () => all.map(b => b.getBoundingClientRect().width), was = wide(), open = all.map(b => b.classList.contains('open'));
@@ -324,6 +324,7 @@ function choose(id) { // 누른 구성원만 펼칩니다
   const now = wide(), b = all.find(x => x.dataset.u === id);
   if (b && phone.matches) { const left = b.offsetLeft - (people.clientWidth - b.offsetWidth) / 2, go = () => { if (sel === id && b.isConnected) people.scrollTo({ left, behavior: 'smooth' }); }; setTimeout(go, 30); setTimeout(go, 280); } // 휴대폰은 알약 줄을 옆으로. 줄이 다 늘어난 뒤에 한 번 더
   else if (b) setTimeout(() => people.scrollTo({ top: b.offsetTop + b.offsetHeight - people.clientHeight, behavior: 'smooth' }), 280); // 넓은 화면은 목록을 아래로
+  drawPins();
   if (phone.matches) all.forEach((b, i) => { // 알약이 늘어나고 줄어듭니다. 줄어드는 동안은 글을 남겨 둡니다
     if (Math.abs(was[i] - now[i]) < 2) return; const a = b.anim = MO.play(b, [{ width: was[i] + 'px' }, { width: now[i] + 'px' }], 240); if (!a) return;
     if (open[i] && b.dataset.u !== id) b.classList.add('shut'); a.onfinish = () => b.classList.remove('shut');
@@ -332,24 +333,34 @@ function choose(id) { // 누른 구성원만 펼칩니다
 function seeAll() { setFollow(false); auto = false; fit(map, seen().map(m => m.p), phone.matches ? [80, 70, people.offsetHeight + 50, 50] : box.clientHeight > 400 ? [90, 70, 90, 330] : [70, 72, 34, 320], box.clientWidth > 340); }
 function go(p) { setFollow(false); auto = false; glide(p, 4, () => { if (phone.matches) map.panBy(0, Math.round(people.offsetHeight / 2)); else if (box.clientWidth < 640) map.panBy(-104, 0); }); } // 목록에 가리지 않게 비킵니다 (휴대폰은 아래, 좁은 화면은 왼쪽)
 // 이름표: 크기 없는 점을 그 위치에 두고 이름표는 그 위에 띄웁니다. 지도 종류와 상관없이 자리가 같습니다.
-// k: 같은 곳에 여럿이 있으면 겹치지 않게 위로 쌓는 칸 수
 function slide(e, from, to) { // 이름표가 옛 자리에서 새 자리로 미끄러집니다
   const [a, b] = [from, to].map(p => map.getProjection?.().containerPointFromCoords?.(LL(p))), d = a && b && Math.hypot(a.x - b.x, a.y - b.y);
   if (d > 1 && d < 2000) MO.play(e, [{ transform: `translate(${a.x - b.x}px,${a.y - b.y}px)` }, { transform: 'none' }], 800);
 }
-function drawPins() { // 사람마다 이름표 하나를 두고 달라진 것만 고칩니다
-  const on = famOn ? seen().filter(m => !(m.me && gps)) : [], near = .26 * 2 ** (map.getLevel() - 1) * 80 / 1000, ks = [], left = new Map(famPins); // 내 위치는 파란 점이 이미 보여 줍니다. near: 이름표가 닿을 만큼 가까운 거리(km)
-  on.forEach((m, i) => {
-    const used = new Set(on.slice(0, i).map((o, j) => km(o.p, m.p) < near ? ks[j] : -1)); let k = 0; while (used.has(k)) k++; ks.push(k); left.delete(m.id);
-    const html = `<div class="kf${m.old ? ' old' : ''}${k ? ' up' : ''}"><b>${esc(m.name)}</b><small>${esc(m.ago)}</small></div>`; let f = famPins.get(m.id); const born = !f;
-    if (!f) { const e = el('kfa'); famPins.set(m.id, f = { e, o: new K.CustomOverlay({ map, position: LL(m.p), content: e, yAnchor: 1, zIndex: 10 + k }), p: m.p, k }); }
-    if (f.html !== html) f.e.innerHTML = f.html = html;
-    if (born) MO.pop(f.e.firstChild, 'translateX(-50%) scale(0)', 'translateX(-50%) scale(1)');
-    setProps(f.e, { '--c': m.color, '--k': k });
-    if (f.k !== k) f.o.setZIndex(10 + (f.k = k));
-    if (f.p[0] !== m.p[0] || f.p[1] !== m.p[1]) { slide(f.e, f.p, m.p); f.o.setPosition(LL(f.p = m.p)); }
-  });
-  for (const [id, f] of left) { f.o.setMap(null); famPins.delete(id); }
+const tagHtml = l => { // 한 줄 이름표: 색 점, 이름, 5분이 넘었거나 고른 사람이면 시간. 여럿의 시간이 다르면 사람마다 적습니다
+  const time = m => m.late || sel === m.id, same = new Set(l.map(m => m.ago)).size === 1, any = l.some(time), few = l.slice(0, 3), t = m => `<small>${esc(m.ago)}</small>`, name = x => `<b>${x}</b>`;
+  return l.map(m => `<i style="--c:${m.color}"></i>`).join('') + (any && !same && l.length < 4 ? l.map(m => name(esc(m.name)) + t(m)).join('') : name(esc(few.map(m => m.name).join(', ')) + (l.length > 3 ? ` 외 ${l.length - 3}` : '')) + (any && same ? t(l[0]) : ''));
+};
+function drawPins() { // 사람마다 그 자리에 점을 찍고, 이름표는 가까운 사람끼리 하나로 묶습니다. 달라진 것만 고칩니다
+  const on = famOn ? seen().filter(m => !(m.me && gps)) : [], px = .26 * 2 ** (map.getLevel() - 1) / 1000, groups = []; // 내 위치는 파란 점이 이미 보여 줍니다. px: 화면 1px의 거리(km)
+  const near = (a, b) => km(a.p, [a.p[0], b.p[1]]) < 100 * px && km(a.p, [b.p[0], a.p[1]]) < 40 * px; // 이름표가 닿을 만큼
+  for (const m of on) { const hit = groups.filter(g => g.some(o => near(o, m))); for (const g of hit) groups.splice(groups.indexOf(g), 1); groups.push([...hit.flat(), m]); }
+  const put = (all, key, p, z, make) => { let f = all.get(key); const born = !f; if (!f) { const e = make(); all.set(key, f = { e, o: new K.CustomOverlay({ map, position: LL(p), content: e, yAnchor: 1, zIndex: z }), p }); } if (f.p[0] !== p[0] || f.p[1] !== p[1]) { slide(f.e, f.p, p); f.o.setPosition(LL(f.p = p)); } f.born = born; return f; };
+  const clear = (all, keys) => { for (const [k, f] of all) if (!keys.has(k)) { f.o.setMap(null); all.delete(k); } };
+  for (const m of on) { const f = put(famPins, m.id, m.p, 10, () => { const e = el('kfd'); e.innerHTML = '<span></span>'; return e; }); setProps(f.e, { '--c': m.color }); f.e.classList.toggle('old', !!m.old); }
+  const ids = g => g.map(m => m.id).join(' '), keys = new Set(groups.map(ids));
+  for (const g of groups) { // 합쳐지거나 나뉘어도 같은 사람이 있던 이름표를 이어 씁니다
+    const key = ids(g), was = famTags.has(key) ? null : [...famTags].find(([k]) => !keys.has(k) && k.split(' ').some(id => g.some(m => m.id === id))); if (was) { famTags.delete(was[0]); famTags.set(key, was[1]); }
+    const set = []; for (const m of [...g].sort((a, b) => a.p[1] - b.p[1])) { // 점끼리 겹칠 때만 11px씩 옆으로 비켜 놓습니다
+      const x0 = m.p[1] * 111.32 * Math.cos(m.p[0] * Math.PI / 180) / px, y = m.p[0] * 111.32 / px; let x = x0; for (const o of set) if (Math.abs(o.y - y) < 11 && x - o.x < 11) x = o.x + 11;
+      set.push({ x, y }); setProps(famPins.get(m.id).e, { '--dx': (x - x0).toFixed(1) + 'px' }); }
+    const mid = k => (Math.min(...g.map(m => m.p[k])) + Math.max(...g.map(m => m.p[k]))) / 2, top = Math.max(...g.map(m => m.p[0])), f = put(famTags, key, [top, mid(1)], 12, () => { const e = el('kfa'), b = document.createElement('button'); b.type = 'button'; e.replaceChildren(b); return e; }), b = f.e.firstChild, html = tagHtml(g), mine = g.find(m => m.id === sel);
+    if (f.html !== html) b.innerHTML = f.html = html;
+    b.className = 'kf' + (g.every(m => m.old) ? ' old' : '') + (mine ? ' on' : ''); b.setAttribute('aria-label', g.map(m => `${m.name} ${m.ago}`).join(', ')); setProps(f.e, { '--c': (mine || g[0]).color }); f.o.setZIndex(mine ? 14 : 12);
+    b.onclick = e => { e.stopPropagation(); const k = g.findIndex(m => m.id === sel); choose(g[k + 1]?.id ?? (g.length > 1 ? g[0].id : null)); }; // 묶인 이름표는 누를 때마다 다음 사람
+    if (f.born) MO.pop(b, 'translateX(-50%) scale(0)', 'translateX(-50%) scale(1)');
+  }
+  clear(famPins, new Set(on.map(m => m.id))); clear(famTags, keys);
 }
 K.event.addListener(map, 'zoom_changed', drawPins); // 확대하면 쌓였던 이름표가 풀립니다
 function person(m) { // 목록 한 줄
