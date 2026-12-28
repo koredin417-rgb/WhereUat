@@ -344,6 +344,22 @@ public class AppScreenTest {
         assertFalse(a.isFinishing());
     }
 
+    // 뒤로 가기: 먼저 화면에 묻고(appBack), 화면이 닫을 것이 없을 때만 앱을 닫습니다
+    @org.robolectric.annotation.Implements(android.webkit.WebView.class)
+    public static class Pages extends org.robolectric.shadows.ShadowWebView {
+        static String answer = "true", asked;
+        @org.robolectric.annotation.Implementation protected void evaluateJavascript(String js, android.webkit.ValueCallback<String> to) { asked = js; if (to != null) to.onReceiveValue(answer); }
+    }
+
+    @Config(sdk = 34, shadows = Pages.class) @Test public void back_closesWhatIsOpenOnThePageFirst() {
+        MainActivity a = open();
+        Pages.answer = "true"; a.onBackPressed();
+        assertTrue(Pages.asked, Pages.asked.contains("appBack"));
+        assertFalse(a.isFinishing());
+        Pages.answer = "false"; a.onBackPressed();
+        assertTrue(a.isFinishing());
+    }
+
     @Test public void settings_opensFromNotification() {
         MainActivity a = Robolectric.buildActivity(MainActivity.class, new Intent().putExtra("settings", true)).setup().get();
         assertNotNull(label(a, "버전 " + Updater.version(c)));

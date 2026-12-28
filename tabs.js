@@ -11,6 +11,12 @@
     show(n);
   };
   window.tab.back = () => { if (kept) show(kept); kept = null; };
+  // 휴대폰의 뒤로 가기: 맨 위에 뜬 것부터 하나씩 닫습니다. 지도만 남았으면 false를 돌려주어 앱이 닫힙니다 (MainActivity.onBackPressed)
+  window.appBack = () => {
+    const d = [...document.querySelectorAll('dialog[open]')].at(-1), at = A.dataset.tab;
+    if (d) d.close(); else if (!$('hint').hidden) $('hint').lastElementChild.click(); else if (at === 'route' && S.open) sheetOpen(false); else if (at === 'route' && S.on) routeClose(); else if (at !== 'map') tab('map'); else if (spot) showSpot(null); else return false;
+    return true;
+  };
   T.onclick = e => { const b = e.target.closest('button'); if (!b) return; window.seekClose?.(); tab(b.dataset.tab); }; // 탭을 옮기면 장소 검색은 그만둡니다
   // 앱은 뒤에서 계속 살아 있어 다시 열어도 옛 화면이 남습니다. 돌아왔을 때 사이트가 새 버전이면 스스로 새로 고치고 보던 탭으로 옵니다
   const KEY = 'fresh', files = d => [...d.querySelectorAll('script[src],link[rel=stylesheet]')].map(e => e.getAttribute('src') || e.getAttribute('href')).filter(x => /^[\w.-]+\?v=/.test(x)).join();

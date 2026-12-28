@@ -238,7 +238,7 @@ async function savePlans(l) { await put('dev/' + mine(), { plans: l.length ? l :
 // 스케줄과 탑승 알림 창이 같이 쓰는 것: 시간, 요일, 저장, 지우기. top: 위에 놓을 것, bad(): 저장할 수 없는 까닭, next(): 저장할 것, list(): 지금 목록, save(목록)
 function timedSheet(title, sub, d, old, { top, time, warn, say, bad, next, list, save }) {
   const done = async (l, b) => { try { if (!mine() || !sharing) throw Error('공유 꺼짐'); await save(l); if (b) MO.saved(b, () => pop.close()); else pop.close(); } catch (e) { console.error(e); say('저장하지 못했습니다. 내 위치 공유와 인터넷 연결을 확인해 주세요.'); } };
-  let armed = false; const del = old && icb(plain('', () => { if (armed) return done(list().filter(x => x.id !== d.id)); armed = true; del.removeAttribute('aria-label'); del.className = 'arm'; del.textContent = '정말 지우기?'; }), 'trash', '지우기', true);
+  let armed = false; const del = old && icb(plain('', () => { if (armed) return done(list().filter(x => x.id !== d.id)); armed = true; del.removeAttribute('aria-label'); del.className = 'arm'; del.textContent = '정말 지우기?'; setTimeout(() => { armed = false; del.className = ''; icb(del, 'trash', '지우기', true); }, 6000); }), 'trash', '지우기', true); // 그룹 나가기처럼 6초 뒤에 되돌립니다
   sheet(title, sub, old ? card(flip('켜기', d.on, v => { d.on = v; })) : null, ...top, time,
     card(flip('주중만 (월–금)', d.wk, v => { d.wk = v; }), flip('공휴일은 빼기', d.hol, v => { d.hol = v; })), warn,
     h('div', { className: 'tf2' }, del, plain('취소', () => pop.close()), pri(plain('저장', e => {

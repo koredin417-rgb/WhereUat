@@ -101,9 +101,10 @@ function refit() { // 노선을 고르면 곧 탈 차가 보이게 맞추고, �
   const a = !wide && area(); near = !!a; if (!a) return fitRoute();
   auto = true; fit(map, a, ...cover()); if (map.getLevel() < 4) map.setLevel(4);
 }
+let late = 0; // 이때까지는 늦게 온 가족도 보이게 다시 맞춥니다. 지도를 만지면 0
 let panned = null; // 따라가며 마지막으로 옮긴 곳
 function setFollow(v) { follow = v; panned = null; $('locme').setAttribute('aria-pressed', v); }
-for (const e of ['pointerdown', 'wheel']) box.addEventListener(e, () => { auto = false; clearTimeout(flight); }, { capture: true, passive: true });
+for (const e of ['pointerdown', 'wheel']) box.addEventListener(e, () => { auto = false; late = 0; clearTimeout(flight); }, { capture: true, passive: true });
 let resized = 0; const sized = new ResizeObserver(() => { clearTimeout(resized); resized = setTimeout(() => { if (auto && !follow && box.clientHeight > 160 && (S.on || !phone.matches)) refit(); }, 260); }); sized.observe(box); sized.observe($('sheet')); // 아래 카드가 커지거나 작아져도 다시 맞춥니다
 
 // ---------- 내 위치
@@ -317,7 +318,7 @@ function showPlace(x) { // 검색해서 고른 장소 하나를 지도에 표시
 }
 
 // ---------- 가족: 경로 지도 위에 사람마다 다른 색으로 표시합니다
-let fam = { list: [], state: '' }, famPins = new Map(), famTags = new Map(), drawnFam = '', famOn = false, first = true, sel = null; // sel: 목록에서 펼친 구성원
+let fam = { list: [], state: '' }, famPins = new Map(), famTags = new Map(), drawnFam = '', famOn = false, first = true, shown = 0, sel = null; // sel: 목록에서 펼친 구성원
 const people = $('people'), seen = () => fam.list.filter(m => m.p);
 function choose(id) { // 누른 구성원만 펼칩니다
   sel = id; const all = [...people.querySelectorAll('[data-u]')], wide = () => all.map(b => b.getBoundingClientRect().width), was = wide(), open = all.map(b => b.classList.contains('open'));
@@ -376,7 +377,7 @@ function kept(id, k, make) { let o = pills.get(id); if (o?.k !== k) pills.set(id
 function drawFam() {
   people.hidden = !famOn; drawPins(); if (!famOn) return;
   const on = seen(), key = JSON.stringify([fam, phone.matches]);
-  if (first && on.length) { first = false; seeAll(); }
+  if (sel || S.on) late = 0; if (first && on.length || Date.now() < late && on.length > shown) { if (first) late = Date.now() + 15000; first = false; shown = on.length; seeAll(); }
   if (key === drawnFam) return; drawnFam = key; // 달라진 것이 없으면 누르고 있던 버튼을 지우지 않습니다
   const out = fam.list.map(m => { const e = kept('m' + m.id, JSON.stringify([m.name, m.color, m.batt, m.st, m.p && m.eta, !m.p]), () => person(m)); e.at = m.p; return e; });
   if (!fam.list.length) out.push(kept('state', fam.state, () => { const b = document.createElement('button'); b.className = 'state'; b.textContent = fam.state; b.onclick = () => window.tab?.('fam'); return b; })); // 로그인과 가족 그룹은 설정 탭에 있습니다

@@ -109,9 +109,10 @@ public class MainActivity extends Activity implements WebBridge.Host {
     @Override protected void onDestroy() { root.removeCallbacks(still); web.destroy(); super.onDestroy(); }
     @Override public void onBackPressed() {
         if (settings.getVisibility() == View.VISIBLE) show(false);
-        else if (web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        else if (trusted()) web.evaluateJavascript("!!(window.appBack&&window.appBack())", v -> { if (!"true".equals(v)) leave(); }); // 떠 있는 창이나 경로부터 닫습니다 (tabs.js)
+        else leave();
     }
+    private void leave() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) {
         if (geoAnswer != null) { geoAnswer.invoke(geoOrigin, ShareService.canLocate(this), false); geoAnswer = null; }
         if (r == Alerts.ASK && p.length > 0) Alerts.prefs(this).edit().putBoolean("asked", true).apply(); // 다른 권한 창에 밀려 뜨지 못했으면 다음에 다시 묻습니다
