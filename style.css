@@ -349,7 +349,7 @@ h2{font-size:18px;font-weight:600}
 .dg{display:inline-block;overflow:hidden;vertical-align:top}.dg>span{display:inline-block;position:relative}.dg>span::before{content:attr(data-o);position:absolute;left:0;bottom:100%}
 /* 끝낸 일의 체크, 다시 물을 때의 붉은 번짐, 연결된 점 */
 .did.did.did{color:var(--accent)}.did.pri.did{color:var(--onaccent)}.did svg path{stroke-dasharray:20;animation:drawn .32s var(--out)}@keyframes drawn{from{stroke-dashoffset:20}}
-.arm{animation:armed .6s var(--out)}.arm:has(.wipe){position:relative;animation:none}.wipe{position:absolute;inset:-1px;display:flex;align-items:center;justify-content:center;gap:inherit;border-radius:inherit;background:var(--warn);color:var(--bg);animation:wipe .45s ease-in-out}@keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}@keyframes armed{from{background-color:color-mix(in srgb,var(--warn) 50%,transparent)}}
+.arm{animation:armed .6s var(--out)}.arm:has(.wipe){position:relative;animation:none}.wipe{position:absolute;inset:-1px;display:flex;align-items:center;justify-content:center;gap:inherit;border-radius:inherit;background:var(--warn);color:var(--bg)}@keyframes armed{from{background-color:color-mix(in srgb,var(--warn) 50%,transparent)}}
 .onl.on{animation:dim 2.5s linear var(--at,0s) infinite}/* 배터리와 같은 박자 */
 #again.busy svg{animation:spin .7s linear infinite}
 :is(#famName,#famLink,#myName,#pop input){transition:border-color .22s var(--out)}
@@ -379,7 +379,7 @@ dialog::backdrop{background-color:#080a0d00;transition:background-color .22s,dis
 @media(max-width:639px),(max-width:899px) and (min-height:561px),(pointer:coarse),(pointer:none){@supports(animation-timeline:scroll()){
  #people,#askq{-webkit-mask:linear-gradient(90deg,#0000,#000 var(--fa),#000 calc(100% - var(--fb)),#0000);mask:linear-gradient(90deg,#0000,#000 var(--fa),#000 calc(100% - var(--fb)),#0000);animation:edgea linear both,edgeb linear both;animation-timeline:scroll(self x),scroll(self x);animation-range:0 40px,calc(100% - 40px) 100%}
 }}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop,::details-content{transition:none!important}.flow>.st::after,#people,.arm,.wipe,.onl.on,#fam .face .on::before,.did svg path,#again.busy svg,#boot :is(path,circle),.msg.busy::before,.strip.load::before{animation:none}.kv.soon .car::after{display:none}:is(button,.btn):not(:disabled):active{opacity:.55}} /* 움직임 대신 누르는 동안 흐려집니다 */
+@media(prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop,::details-content{transition:none!important}.flow>.st::after,#people,.arm,.onl.on,#fam .face .on::before,.did svg path,#again.busy svg,#boot :is(path,circle),.msg.busy::before,.strip.load::before{animation:none}.kv.soon .car::after{display:none}:is(button,.btn):not(:disabled):active{opacity:.55}} /* 움직임 대신 누르는 동안 흐려집니다 */
 
 /* 휴대폰이 밝은 모드일 때. 지도는 그대로이고 패널, 지도 위 버튼과 알약, 탭, 설정이 밝아집니다. 글자 대비는 어두운 화면과 같은 기준(본문 7:1, 나머지 4.5:1)으로 골랐습니다 */
 @media(prefers-color-scheme:light){

@@ -140,8 +140,9 @@ function trackLink(t) {
   return 'owntracks:///config?inline=' + encodeURIComponent(btoa(JSON.stringify(c)));
 }
 const ask = (t, fn, n, red, only) => { let armed = false; const base = red ? 'red' : '', set = (x, c, o) => { b.className = c; b.removeAttribute('aria-label'); b.removeAttribute('title'); icb(b, n, x, o); }; // only: 평소에는 아이콘만. 한 번 누르면 글로 되묻습니다
-  const b = h('button', { onclick: () => { if (!armed) { armed = true; const x = '정말 ' + t + '?'; set(x, 'arm'); const w = icb(h('span', { className: 'wipe' }), n, x); w.setAttribute('aria-hidden', 'true'); b.append(w); // 같은 글을 뒤집은 색으로 겹쳐 두고 왼쪽부터 드러냅니다
-    setTimeout(() => { armed = false; const back = MO.play(w, [{ clipPath: 'inset(0)' }, { clipPath: 'inset(0 100% 0 0)' }], 300, { fill: 'forwards' }), end = () => { if (!armed) set(t, base, only); }; back ? back.onfinish = end : end(); }, 6000); return; } go.onclick(); } }); const go = btn('', fn); set(t, base, only); return b; };
+  const b = h('button', { onclick: ev => { if (!armed) { armed = true; const x = '정말 ' + t + '?'; set(x, 'arm'); const w = icb(h('span', { className: 'wipe' }), n, x); w.setAttribute('aria-hidden', 'true'); b.append(w); // 같은 글을 뒤집은 색으로 겹쳐 두고, 누른 자리에서 동그랗게 드러냅니다
+    const q = w.getBoundingClientRect(), at = ev.detail ? [ev.clientX - q.left, ev.clientY - q.top] : [q.width / 2, q.height / 2], far = Math.hypot(Math.max(at[0], q.width - at[0]), Math.max(at[1], q.height - at[1])), ring = [0, far].map(v => ({ clipPath: `circle(${v}px at ${at[0]}px ${at[1]}px)` })), o = { easing: 'cubic-bezier(.45,.1,.5,1)' }; MO.play(w, ring, 250, o);
+    setTimeout(() => { armed = false; const back = MO.play(w, ring.reverse(), 250, { ...o, fill: 'forwards' }), end = () => { if (!armed) set(t, base, only); }; back ? back.onfinish = end : end(); }, 6000); return; } go.onclick(); } }); const go = btn('', fn); set(t, base, only); return b; };
 
 function guide(t) {
   const apk = window.APP_CONFIG.androidApp;
