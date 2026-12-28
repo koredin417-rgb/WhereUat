@@ -41,6 +41,7 @@ final class Alerts {
     private static final AtomicBoolean busy = new AtomicBoolean();
     private static final Object LOCK = new Object();
     private static volatile long last; // 마지막으로 확인을 시작한 때
+    private static volatile long seen; // 그때의 서버 시각
     // 아래 셋은 LOCK을 잡고 씁니다
     private static int gen;            // 설정이 바뀔 때마다 올립니다. 그 전에 시작한 확인의 결과는 버립니다
     private static String idToken;     // 메모리에만 둡니다
@@ -81,6 +82,9 @@ final class Alerts {
         return cfg != null;
     }
 
+    /** 서버 시각으로 이번 분에 아직 안 봤는지. 분마다 가장 먼저 깨는 때, 곧 내 위치를 보낼 때 함께 보아서 통신 장치를 한 번만 켭니다. */
+    static boolean turn(long seen, long now) { return now / EVERY != seen / EVERY; }
+
     /**
      * 공유 서비스가 위치를 받을 때와 2분마다 부릅니다. 1분에 한 번만 보고, 설정이 없으면 아무것도 하지 않습니다.
      * 여기서 무슨 일이 나도 위치 전송에는 영향을 주지 않습니다.
@@ -89,14 +93,15 @@ final class Alerts {
         boolean mine = false;
         try {
             long now = SystemClock.elapsedRealtime();
-            if (last != 0 && now - last < EVERY) return;
+            long server = ServerClock.now();
+            if (last != 0 && !turn(seen, server)) return;
             SharedPreferences p = prefs(c);
             if (!any(p)) return;
             if (ShareService.quiet(c)) { if (!p.getBoolean("muted", false)) p.edit().putBoolean("muted", true).apply(); return; } // 초절전 시간에 생긴 일은 앱을 열어야 보입니다
             if (last != 0 && now - last < IDLE && !on(c)) return;
             if (!busy.compareAndSet(false, true)) return;
             mine = true;
-            last = now;
+            last = now; seen = server;
             Context app = c.getApplicationContext();
             bg.execute(() -> {
                 try { run(app, TOKEN, ShareService.DB); }

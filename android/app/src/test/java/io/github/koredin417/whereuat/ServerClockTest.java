@@ -8,6 +8,18 @@ import org.junit.Test;
 
 /** 가족 모두가 서버 시각의 같은 때에 보내게 하는 계산. */
 public class ServerClockTest {
+    // 움직이는 동안: 매분 1초에 위치를 보내러 깨고(조금씩 이르거나 늦음), 그와 별개로 33초쯤 위치가 옵니다
+    @Test public void familyCheck_sharesTheMomentOfSending() {
+        long start = 5_700_000L * 60_000, seen = start - 60_000; int checks = 0, apart = 0; java.util.Random r = new java.util.Random(7);
+        for (int m = 0; m < 60; m++) {
+            long beat = start + m * 60_000L + 1_000 + r.nextInt(400), fix = start + m * 60_000L + 33_000 + r.nextInt(3_000);
+            if (Alerts.turn(seen, beat)) { seen = beat; checks++; }
+            if (Alerts.turn(seen, fix)) { seen = fix; checks++; apart++; }
+        }
+        assertEquals("보낼 때가 아닌 순간에 따로 통신한 횟수", 0, apart);
+        assertEquals("그래도 1분마다 본다", 60, checks);
+    }
+
     private static final long MIN = 60_000, T = 100 * 5 * MIN; // 서버 시각 5분 경계
 
     @Test public void movedPhone_isDueOncePerServerMinute() {
