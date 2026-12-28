@@ -167,7 +167,7 @@ const ACT = {
   find: () => find(true),
   gps: () => startGps(true),
   ride: () => LIVE && window.rideSheet?.(R[LIVE.rk]), // family.js. 탑승 알림을 받을 수 있는 앱에서만 있습니다
-  fromhere: () => { if (gps) setTrip(here(), trip.end); }
+  fromhere: () => goTo(trip.end)
 };
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
