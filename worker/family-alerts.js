@@ -91,13 +91,18 @@ export function look(u, watch, mem, all, now) {
 // ---------- Firebase
 const b64 = v => btoa(typeof v === 'string' ? v : String.fromCharCode(...new Uint8Array(v))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 let pass = null; // { v, until }
+/** 서비스 계정 열쇠에서 쓸 것만 꺼냅니다. 휴대폰에서 복사하면 따옴표나 줄바꿈이 바뀌기 쉬워서 글 모양은 따지지 않습니다. */
+export function account(v) {
+  const t = typeof v === 'string' ? v : JSON.stringify(v ?? ''), mail = /[\w.-]+@([\w-]+)\.iam\.gserviceaccount\.com/.exec(t), key = /BEGIN PRIVATE KEY([\s\S]*?)END PRIVATE KEY/.exec(t);
+  return { mail: mail?.[0], project: mail?.[1], key: key?.[1].replace(/\\+[nr]/g, '').replace(/[^A-Za-z0-9+/=]/g, ''), size: t.length };
+}
 async function login(env, get) {
   if (pass && pass.until > Date.now()) return pass.v;
-  const k = JSON.parse(env.FIREBASE_KEY), n = Math.floor(Date.now() / 1000), url = env.TOKEN_URL || 'https://oauth2.googleapis.com/token';
-  const body = b64(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + b64(JSON.stringify({ iss: k.client_email, scope: 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: n, exp: n + 3600 }));
-  const key = await crypto.subtle.importKey('pkcs8', Uint8Array.from(atob(k.private_key.replace(/-----[^-]+-----|\s/g, '')), c => c.charCodeAt(0)), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const k = account(env.FIREBASE_KEY), n = Math.floor(Date.now() / 1000), url = env.TOKEN_URL || 'https://oauth2.googleapis.com/token';
+  const body = b64(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + b64(JSON.stringify({ iss: k.mail, scope: 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: n, exp: n + 3600 }));
+  const key = await crypto.subtle.importKey('pkcs8', Uint8Array.from(atob(k.key), c => c.charCodeAt(0)), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
   const r = await get(url, { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: body + '.' + b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(body))) }) });
-  if (!r.ok) throw Error('login ' + r.status); const j = await r.json(); pass = { v: j.access_token, until: Date.now() + (j.expires_in - 300) * 1000, project: k.project_id }; return pass.v;
+  if (!r.ok) throw Error('login ' + r.status); const j = await r.json(); pass = { v: j.access_token, until: Date.now() + (j.expires_in - 300) * 1000, project: k.project }; return pass.v;
 }
 export async function run(env, now = Date.now(), get = fetch) {
   const auth = { Authorization: 'Bearer ' + await login(env, get) }, db = env.DB_URL || DB, q = env.DB_QUERY || '';
@@ -129,7 +134,7 @@ export default {
   async fetch(request, env) { // 설치 확인용. 주소를 열면 열쇠가 맞는지와 몇 초 전에 돌았는지만 알려 줍니다
     const say = (ok, text) => new Response(`WhereUat 가족 알림 서버\n${ok ? '정상' : '아직 안 됨'}: ${text}\n`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
     if (!env.FIREBASE_KEY) return say(false, '비밀 변수 FIREBASE_KEY가 없습니다');
-    try { JSON.parse(env.FIREBASE_KEY).private_key.length; } catch (e) { return say(false, 'FIREBASE_KEY 글이 잘렸거나 다릅니다'); }
+    const k = account(env.FIREBASE_KEY), no = [k.mail ? '' : 'client_email', k.key ? '' : 'private_key'].filter(Boolean); if (no.length) return say(false, `FIREBASE_KEY에 ${no.join(', ')} 부분이 없습니다 (넣은 글 ${k.size}자, 보통 2300자쯤)`);
     try {
       const r = await fetch(`${env.DB_URL || DB}srv/beat.json${env.DB_QUERY || ''}`, { headers: { Authorization: 'Bearer ' + await login(env, fetch) } }); if (!r.ok) throw Error('db ' + r.status);
       const ago = Math.round(Date.now() / 1000 - await r.json()); return ago < 180 ? say(true, `${Math.max(0, ago)}초 전에 확인했습니다`) : say(false, '1분마다 실행(Cron Trigger)이 아직 돌지 않았습니다');
