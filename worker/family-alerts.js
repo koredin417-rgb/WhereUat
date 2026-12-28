@@ -1,6 +1,6 @@
 // WhereUat 가족 알림 서버 (Cloudflare Workers, 1분마다 실행)
 // 휴대폰마다 1분에 한 번씩 가족 위치를 확인하던 일을 대신하고, 알릴 일이 있을 때만 그 휴대폰에 푸시를 보냅니다.
-// 위치는 Firebase에 있는 마지막 것만 읽고, 지난 위치나 로그를 남기지 않습니다. 규칙은 앱의 AlertRules.java와 같아야 합니다.
+// 위치는 Firebase에 있는 마지막 것만 읽고, 지난 위치를 남기지 않습니다. 앱에서 볼 기록에는 언제 어떤 종류를 보냈는지만 하루 동안 두고, 누구인지와 어디인지는 적지 않습니다. 규칙은 앱의 AlertRules.java와 같아야 합니다.
 //   FIREBASE_KEY  Firebase 서비스 계정 열쇠(JSON 글 그대로). 비밀 변수에만 넣습니다 (필수)
 const DB = 'https://whereuat-37e0d-default-rtdb.asia-southeast1.firebasedatabase.app/';
 const MIN = 60000, LEAD = 10 * MIN, LATE = 30 * MIN, STALE = 180 * MIN, LOW = 20, CHARGED = 25, FAR = 1.3, BAD = 500, ARRIVE_ACC = 200, LEAVE_ACC = 300, MANY = 20, GONE = 900, SENDS = 35; // 무료 한도: 한 번에 요청 50개
@@ -104,11 +104,15 @@ async function login(env, get) {
   const r = await get(url, { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: body + '.' + b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(body))) }) });
   if (!r.ok) throw Error('login ' + r.status); const j = await r.json(); pass = { v: j.access_token, until: Date.now() + (j.expires_in - 300) * 1000, project: k.project }; return pass.v;
 }
+const LOGS = 30, DAY = 86400; // 앱에서 보는 기록: 사람마다 30줄, 하루
+const send = (env, get, auth, push, e) => get(env.SEND_URL || `https://fcm.googleapis.com/v1/projects/${pass.project}/messages:send`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { token: push, data: { key: e.key, name: e.name, text: e.text, update: e.update ? '1' : '' }, android: { priority: e.update ? 'NORMAL' : 'HIGH', ttl: '1800s' } } }) }).catch(() => null);
+const recent = (l, now) => arr(l).filter(x => x && now / 1000 - x.t < DAY).slice(0, LOGS);
 export async function run(env, now = Date.now(), get = fetch) {
   const auth = { Authorization: 'Bearer ' + await login(env, get) }, db = env.DB_URL || DB, q = env.DB_QUERY || '';
   const read = async p => { const r = await get(`${db}${p}.json${q}`, { headers: auth }); if (!r.ok) throw Error(`${p} ${r.status}`); return obj(await r.json()); };
   const flat = o => Object.fromEntries(Object.entries(o).flatMap(([u, ds]) => Object.entries(obj(ds)).map(([d, v]) => [u + '/' + d, v]))); // 한 사람이 휴대폰을 여럿 쓸 수 있습니다: 사람/휴대폰
-  const [w1, srv] = await Promise.all(['watch', 'srv'].map(read)), watch = flat(w1), mem = flat(obj(srv.mem)), out = { 'srv/beat': Math.floor(now / 1000) }; let sent = 0, left = 0;
+  const [w1, srv] = await Promise.all(['watch', 'srv'].map(read)), watch = flat(w1), mem = flat(obj(srv.mem)), out = { 'srv/beat': Math.floor(now / 1000) }, fresh = {}; let sent = 0, left = 0;
+  const note = (u, k, c) => (fresh[u.split('/')[0]] ||= []).unshift({ t: Math.floor(now / 1000), k, ...(c == null ? {} : { c }) }); // k: 알림 종류(0~6) 또는 on, off, back. c: 보낸 결과
   if (Object.keys(watch).length || Object.keys(mem).length) { // 맡긴 휴대폰이 없으면 가족의 위치는 읽지 않습니다
     const [dev, tokens, families] = await Promise.all(['dev', 'tokens', 'families'].map(read)), jobs = [];
     const back = now / 1000 - num(srv.beat, 0) > GONE; // 한동안 멈췄다가 돌아왔으면 그 사이 일은 휴대폰이 직접 알렸으므로 기준만 다시 잡습니다
@@ -116,22 +120,43 @@ export async function run(env, now = Date.now(), get = fetch) {
       const r = look(u.split('/')[0], watch[u], back ? { ...obj(mem[u]), m: true } : mem[u], { dev, tokens, families }, now);
       if (jobs.length + r.events.length > SENDS) { left++; continue; } // 다음 분에 이어서 합니다. 기억을 그대로 두므로 빠지지 않습니다
       if (JSON.stringify(r.mem) !== JSON.stringify(mem[u] ?? null)) out['srv/mem/' + u] = r.mem;
+      if (r.mem && !mem[u]) note(u, 'on'); else if (!r.mem && mem[u]) note(u, 'off'); else if (back && r.mem) note(u, 'back');
       for (const e of r.events) jobs.push({ u, e });
     }
     await Promise.all(jobs.map(async ({ u, e }) => {
-      const r = await get(env.SEND_URL || `https://fcm.googleapis.com/v1/projects/${pass.project}/messages:send`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { token: watch[u].push, data: { key: e.key, name: e.name, text: e.text, update: e.update ? '1' : '' }, android: { priority: e.update ? 'NORMAL' : 'HIGH', ttl: '1800s' } } }) }).catch(() => null);
+      const r = await send(env, get, auth, watch[u].push, e); note(u, e.key[0], r?.status || 0);
       if (r?.ok) sent++; else if (r?.status === 404) out['watch/' + u] = out['srv/mem/' + u] = null; // 앱을 지웠거나 주소가 바뀐 휴대폰. 앱이 살아 있으면 15분 안에 다시 적습니다
       else delete out['srv/mem/' + u]; // 못 보냈으면 다음 분에 다시
     }));
   }
+  const logs = obj(srv.log); for (const u of new Set([...Object.keys(logs), ...Object.keys(fresh)])) { const l = recent([...(fresh[u] || []), ...arr(logs[u])], now); if (fresh[u] || l.length !== arr(logs[u]).length) out['srv/log/' + u] = l.length ? l : null; }
   const w = await get(`${db}.json${q ? q + '&' : '?'}print=silent`, { method: 'PATCH', headers: auth, body: JSON.stringify(out) }); if (!w.ok) throw Error('write ' + w.status);
   return { sent, left };
 }
 export const forget = () => { pass = null; }; // 시험용
 
+/** 앱이 묻는 것: GET은 내 기록, POST는 내 휴대폰으로 시험 알림. 누구인지는 그 로그인으로 Firebase에서 내 것을 읽을 수 있는지로 확인합니다. */
+async function mine(request, env, tok) {
+  const json = (o, status = 200) => Response.json(o, { status, headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } }), db = env.DB_URL || DB, q = env.DB_QUERY ? env.DB_QUERY + '&' : '?', now = Date.now();
+  let u = ''; try { u = JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).user_id; } catch (e) { /* 아래에서 거절 */ }
+  if (!/^[\w-]{1,128}$/.test(str(u)) || !(await fetch(`${db}users/${u}.json${q}auth=${encodeURIComponent(tok)}`)).ok) return json({ error: 'login' }, 401);
+  try {
+    const auth = { Authorization: 'Bearer ' + await login(env, fetch) }, read = async p => { const r = await fetch(`${db}${p}.json${env.DB_QUERY || ''}`, { headers: auth }); if (!r.ok) throw Error('db ' + r.status); return r.json(); };
+    const [beat, log, watch] = await Promise.all(['srv/beat', 'srv/log/' + u, 'watch/' + u].map(read)), to = Object.values(obj(watch)).filter(x => str(x?.push)).slice(0, 5), out = { beat, phones: to.length, log: recent(log, now) };
+    if (request.method !== 'POST') return json(out);
+    if (out.log.some(x => x.k === 'test' && now / 1000 - x.t < 30)) return json({ ...out, sent: 0, wait: true });
+    const res = await Promise.all(to.map(x => send(env, fetch, auth, x.push, { key: '9:test:', name: 'WhereUat', text: '시험 알림입니다. 서버에서 잘 왔어요' })));
+    out.sent = res.filter(r => r?.ok).length; if (res.length) { out.log = [...res.map(r => ({ t: Math.floor(now / 1000), k: 'test', c: r?.status || 0 })), ...out.log].slice(0, LOGS); await fetch(`${db}srv/log/${u}.json${q}print=silent`, { method: 'PUT', headers: auth, body: JSON.stringify(out.log) }); }
+    return json(out);
+  } catch (e) { return json({ error: e.message }, 502); }
+}
+
 export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(run(env).catch(e => console.error('가족 알림 실패:', e.message))); }, // 오류 글에 위치나 열쇠를 적지 않습니다
-  async fetch(request, env) { // 설치 확인용. 주소를 열면 열쇠가 맞는지와 몇 초 전에 돌았는지만 알려 줍니다
+  async fetch(request, env) {
+    if (request?.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization', 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Max-Age': '86400' } });
+    const tok = /^Bearer (\S+)$/.exec(request?.headers.get('Authorization') || '')?.[1]; if (tok) return mine(request, env, tok);
+    // 설치 확인용. 주소를 열면 열쇠가 맞는지와 몇 초 전에 돌았는지만 알려 줍니다
     const say = (ok, text) => new Response(`WhereUat 가족 알림 서버\n${ok ? '정상' : '아직 안 됨'}: ${text}\n`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
     if (!env.FIREBASE_KEY) return say(false, '비밀 변수 FIREBASE_KEY가 없습니다');
     const k = account(env.FIREBASE_KEY), no = [k.mail ? '' : 'client_email', k.key ? '' : 'private_key'].filter(Boolean); if (no.length) return say(false, `FIREBASE_KEY에 ${no.join(', ')} 부분이 없습니다 (넣은 글 ${k.size}자, 보통 2300자쯤)`);

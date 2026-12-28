@@ -2,6 +2,7 @@
 window.APP_CONFIG = {
   kakaoKey: '1ce205b5555b3bdcd4f9c973464fad48', // 카카오 JavaScript 키(공개용). 카카오에 등록한 도메인에서만 동작합니다.
   routeApi: 'https://whereuat.koredin417.workers.dev/',      // 길찾기 중계 서버(worker/route-proxy.js) 주소. 비어 있으면 기본 노선만 계산합니다.
+  alertApi: 'https://whereuat-alerts.koredin417.workers.dev/', // 가족 알림 서버(worker/family-alerts.js) 주소. 설정에서 기록을 보고 시험 알림을 보낼 때 씁니다
   androidApp: 'apk/WhereUat.apk', // 화면이 꺼져도 위치를 보내는 Android 앱의 설치 파일. 비어 있으면 OwnTracks 안내가 나옵니다.
   // 귀가 알림에서 빼는 공휴일(대체공휴일 포함). 임시공휴일과 선거일은 정해지면 여기에 더하면 됩니다.
   holidays: {
