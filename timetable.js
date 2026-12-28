@@ -22,21 +22,23 @@ window.TT = (() => {
   // ---- 전국 버스·지하철 시간표: Transitous (국가교통DB 자료, 키 없음)
   const mem = new Map();
   const mins = s => (Date.parse(s) - day0()) / 6e4;
-  async function board(where, t, radius, n, early) { // where: 좌표 또는 정류장 ID, early: 그 시각 이전의 차
-    const q = new URLSearchParams({ ...(Array.isArray(where) ? { center: where.map(x => (+x).toFixed(6)).join() } : { stopId: where }), radius, n, time: new Date(day0() + Math.floor(t) * 6e4).toISOString(), ...(early && { direction: 'EARLIER' }) });
+  async function board(where, t, radius, n, early, rail) { // where: 좌표 또는 정류장 ID, early: 그 시각 이전의 차, rail: 지하철만 (큰 역에서는 둘레의 버스만으로 n이 차서 열차가 몇 분 치밖에 안 옵니다)
+    const q = new URLSearchParams({ ...(Array.isArray(where) ? { center: where.map(x => (+x).toFixed(6)).join() } : { stopId: where }), radius, n, time: new Date(day0() + Math.floor(t) * 6e4).toISOString(), ...(early && { direction: 'EARLIER' }), ...(rail && { mode: 'SUBWAY' }) });
     const r = await fetch('https://api.transitous.org/api/v5/stoptimes?' + q, { signal: AbortSignal.timeout?.(12000) }); // 답이 없으면 어림값으로 넘어갑니다
     if (!r.ok) throw Error('시간표 ' + r.status);
     return (await r.json()).stopTimes || [];
   }
   async function fetchLeg(s, t, early) {
     const hit = x => s.names.some(n => s.sub ? x.routeShortName === n || x.routeShortName.endsWith(n) : x.routeShortName === n), at = x => x.place.lat + ',' + x.place.lon;
-    const [A, B] = await Promise.all([board(s.fp, t, s.sub ? 200 : 60, s.sub && !early ? 300 : 600, early), board(s.tp, t + s.min * (early ? 1.8 : .4), s.sub ? 200 : 90, 600, early)]);
+    const both = rail => Promise.all([board(s.fp, t, s.sub ? 200 : 60, s.sub && !early ? 300 : 600, early, rail), board(s.tp, t + s.min * (early ? 1.8 : .4), s.sub ? 200 : 90, 600, early, rail)]);
+    let [A, B] = await both(s.sub); if (s.sub && !A.some(hit)) [A, B] = await both(); // 지하철로 적혀 있지 않은 노선(경전철 등)은 예전처럼 모두에서 찾습니다
     const arr = new Map(B.filter(hit).map(x => [x.tripId, mins(x.place.scheduledArrival || x.place.arrival)]));
-    let own = A.filter(x => hit(x) && x.place.scheduledDeparture);
+    let own = A.filter(x => hit(x) && x.place.scheduledDeparture), no; // no: 이 역에 서지만 내릴 역까지는 가지 않는 행선지 (지하철)
     // 내리는 곳에 같은 차가 알맞은 시각에 서는지로 방향을 가립니다. true 맞음, false 반대쪽, null 모름
     const way = x => { const a = arr.get(x.tripId), d = a - mins(x.place.scheduledDeparture); return a == null ? null : d > s.min * .5 && d < s.min * 1.8 + 4; };
     if (s.sub) {
       const heads = new Map(); for (const x of own) { const w = way(x), h = heads.get(x.headsign) || [0, 0]; if (w != null) h[w ? 0 : 1]++; heads.set(x.headsign, h); }
+      no = [...heads].filter(([, [yes]]) => !yes).map(([h]) => stn(h));
       own = own.filter(x => way(x) ?? (heads.get(x.headsign)[0] > 0 && !heads.get(x.headsign)[1]));
     } else if (own.length) {
       // 버스는 정류장이 곧 방향입니다. 하차 정류장이 자료에 없는 새 정류장이면 가장 가까운 정류장을 고릅니다.
@@ -49,10 +51,10 @@ window.TT = (() => {
       const far = x => (x.place.lat - s.tp[0]) ** 2 + ((x.place.lon - s.tp[1]) * .8) ** 2, C = B.filter(x => hit(x) && x.place.scheduledDeparture);
       if (C.length) { const pick = C.reduce((a, b) => far(b) < far(a) ? b : a); own = C.filter(x => at(x) === at(pick)); back = s.min; }
     }
-    const seen = new Set(), list = own.map(x => ({ e: back ? 1 : 0, t: mins(x.place.scheduledDeparture) - back, n: s.sub ? s.names[0] : x.routeShortName, h: x.headsign, id: x.tripId })).sort((a, b) => a.t - b.t).filter(r => { const k = r.n + Math.round(r.t); return !seen.has(k) && seen.add(k); });
+    const seen = new Set(), list = own.map(x => ({ e: back ? 1 : 0, t: mins(x.place.scheduledDeparture) - back, n: s.sub ? s.names[0] : x.routeShortName, h: x.headsign, id: x.tripId, r: s.sub && way(x) ? arr.get(x.tripId) - mins(x.place.scheduledDeparture) : null })).sort((a, b) => a.t - b.t).filter(r => { const k = r.n + Math.round(r.t); return !seen.has(k) && seen.add(k); });
     const ids = back ? [] : [...new Set(own.map(x => String(x.place.stopId).match(/_(\d{9})$/)?.[1]).filter(Boolean))].slice(0, 3); // 경기버스 실시간 조회에 쓰는 정류장 번호
     if (early) { const ok = list.filter(x => x.t <= t + .25), low = Math.min(...A.map(x => mins(x.place.scheduledDeparture || x.place.departure)).filter(Number.isFinite)); return { list: ok, ids, low }; }
-    return list.length ? { list, ids, from: t } : null;
+    return list.length ? { list, ids, from: t, no } : null;
   }
   // ---- 차가 타는 정류장까지 오는 길: [위도, 경도, 타는 시각보다 몇 분 전]을 먼저 지나는 순서대로 돌려줍니다
   const AT = { 운정중앙: [37.71615, 126.72829], 킨텍스: [37.67, 126.748], 대곡: [37.6316, 126.811], 연신내: [37.619, 126.921], 서울역: [37.55542, 126.97259], 수서: [37.4856, 127.1044], 성남: [37.3947, 127.1207], 구성: [37.2989, 127.1057], 동탄: [37.2001, 127.0957] };
@@ -108,7 +110,7 @@ window.TT = (() => {
     if (!r.ok) throw Error('실시간 ' + r.status); return (await r.json()).list || [];
   };
   async function ready() {
-    if (!can && api()) can = fetch(api(), { signal: AbortSignal.timeout?.(10000) }).then(r => r.json()).then(j => j.live || {}).catch(() => { can = null; return {}; });
+    if (!can && api()) can = fetch(api(), { signal: AbortSignal.timeout?.(10000) }).then(r => r.json()).then(j => j.live || {}).catch(() => { setTimeout(() => { can = null; }, 6e4); return {}; }); // 못 받으면 1분 뒤에 다시 묻습니다. 그릴 때마다 묻지 않습니다
     return (await can) || {};
   }
   async function live(s) {

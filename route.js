@@ -2,6 +2,7 @@
 // 여기서는 요청과 변환만 합니다. 경로 조립은 app.js의 build()가 합니다.
 window.ROUTES = (() => {
   const CACHE = 'route-v2', DAYS = 7;
+  let held = {}; // 저장이 막힌 브라우저에서도 이번에 받은 답은 보여 줍니다
   const read = () => { try { return JSON.parse(localStorage.getItem(CACHE)) || {}; } catch (e) { return {}; } };
   const id = (a, b) => [...a, ...b].map(x => (+x).toFixed(4)).join(',');
   const dist = (a, b) => Math.hypot((a[0] - b[0]) * 111, (a[1] - b[1]) * 88.5);
@@ -40,7 +41,7 @@ window.ROUTES = (() => {
 
   return {
     ready: () => !!window.APP_CONFIG?.routeApi,
-    get(a, b) { const v = read()[id(a, b)]; return v && v.at > Date.now() - DAYS * 864e5 ? v : null; },
+    get(a, b) { const k = id(a, b), v = read()[k] || held[k]; return v && v.at > Date.now() - DAYS * 864e5 ? v : null; },
     async find(a, b) {
       const j = await ask(a, b), paths = j.status === 'OK' ? convert(j) : [], v = { at: Date.now(), paths };
       if (!paths.length) {
@@ -48,9 +49,8 @@ window.ROUTES = (() => {
         v.walk = true;
       }
       const url = j.properties?.landingURL; if (/^https:\/\/map\.kakao\.com\//.test(url || '')) v.url = url;
-      const c = read(); c[id(a, b)] = v; Object.keys(c).sort((x, y) => c[y].at - c[x].at).slice(6).forEach(k => delete c[k]);
-      try { localStorage.setItem(CACHE, JSON.stringify(c)); } catch (e) { throw Error('브라우저 저장 공간이 막혀 있어 경로를 저장하지 못했습니다.'); }
-      return v;
+      const c = read(), k = id(a, b); c[k] = v; held = { [k]: v }; Object.keys(c).sort((x, y) => c[y].at - c[x].at).slice(6).forEach(x => delete c[x]);
+      try { localStorage.setItem(CACHE, JSON.stringify(c)); } catch (e) { console.warn(e); }
     }
   };
 })();

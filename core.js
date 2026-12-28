@@ -111,11 +111,16 @@ function nearer(rk) { // 첫 버스의 시간표를 받은 뒤 경로마다 한 
 }
 
 // ---------- 다음 차: 실시간 > 시간표 > 어림
-function clock(n) { const [h, m] = S.at.split(':').map(Number), t = h * 60 + m + (S.tom ? 1440 : 0); return t < n - 1 ? t + 1440 : t; } // 고른 시각. 지났으면 내일로 봅니다
-const t0 = () => S.at ? clock(TT.now()) : TT.now();
+function clock() { const [h, m] = S.at.split(':').map(Number); return h * 60 + m + (S.tom ? 1440 : 0); } // 고른 시각. 이미 지난 시각을 고르면 setAt이 내일로 정합니다
+const t0 = () => S.at ? clock() : TT.now();
 const planned = L => L.gtx || (S.mode === 'go' ? L.tt : L.bk)?.list || [];
+function running(L) { // 실시간으로 오는 차. 지하철은 내릴 역 전에 끝나거나 다른 가지로 가는 열차(시간표에서 확인된 행선지)를 빼고, 타는 시간(r)은 시간표에서 행선지가 같은 가장 가까운 열차의 것을 씁니다
+  if (!L.tt?.no) return L.live.list;
+  const h = x => x.h && TT.stn(x.h), loop = x => L.names[0] === '2호선' && h(x) === '성수'; // 순환 열차는 성수를 지나 계속 돕니다
+  return L.live.list.filter(x => loop(x) || !L.tt.no.includes(h(x))).map(x => ({ ...x, r: L.tt.list.reduce((a, y) => h(y) !== h(x) || a && Math.abs(a.t - x.t) <= Math.abs(y.t - x.t) ? a : y, null)?.r }));
+}
 function known(L, past) { // 이 구간에 대해 아는 출발 시각 전부. past: 이미 떠난 차도 넣습니다
-  const now = live() && L.live && TT.now() - L.live.at < 3 ? L.live.list.map(x => ({ ...x, src: 'live' })) : [], all = planned(L), out = [...now];
+  const now = live() && L.live && TT.now() - L.live.at < 3 ? running(L).map(x => ({ ...x, src: 'live' })) : [], all = planned(L), out = [...now];
   const last = {}, first = now[0]?.t; for (const x of now) last[x.n] = Math.max(last[x.n] ?? -Infinity, x.t);
   const until = {}, soon = TT.now() + 5; // 실시간이 되는 정류장인데 5분 안에 온다는 차가 실시간에 없으면 오지 않는 차로 봅니다
   // 실시간으로 이미 보이는 차가 시간표로 한 번 더 나오지 않게, 번호마다 마지막 실시간 차에서 배차 간격의 절반까지는 뺍니다
@@ -144,6 +149,7 @@ function want(L, t) { // 시간표가 없거나 그 시각을 덮지 못하면 �
   if (v && v !== 'wait') L.tt = v; else if (L.tt && t < L.tt.from) L.tt = null; // 다른 시각대의 시간표로 계산하지 않습니다
   return v === 'wait';
 }
+const rideOf = (L, x) => x?.r ?? L.ride; // 그 차를 타고 가는 시간(분). 완행과 급행이 섞인 노선은 열차마다 다릅니다
 const headway = L => L.c === 'gtx' ? 10 : L.sub ? 6 : 15; // 자료가 없을 때 어림하는 배차 간격
 function plan(rk, st, t) { // st에서 t에 떠났을 때의 구간별 시각. wait: 시간표를 받는 중인 첫 구간. 그 뒤 시각은 임시값이라 화면에 내지 않습니다
   const r = R[rk], segs = [], times = Array(r.nodes.length).fill(null); let wait = Infinity;
@@ -154,13 +160,14 @@ function plan(rk, st, t) { // st에서 t에 떠났을 때의 구간별 시각. w
     else if (f > 0) { o.riding = true; o.dep = t - f * L.ride; t += L.ride * (1 - f); }
     else {
       const w = want(L, t); o.up = known(L).filter(x => x.t >= t - .25).slice(0, 4);
+      const end = x => x.t + rideOf(L, x); o.up = o.up.slice(o.up.reduce((a, x, k) => end(x) < end(o.up[a]) - .5 ? k : a, 0)); // 먼저 온 완행보다 뒤의 급행이 일찍 닿으면 급행을 탑니다
       if (i === 1 && L.tt && S.mode === 'go' && canMove(r)) nearer(rk);
       if (w && !o.up.length && wait > i) wait = i;
       if (o.up.length) { o.dep = Math.max(t, o.up[0].t); o.src = o.up[0].src; o.name = o.up[0].n; }
       else { // 자료가 없을 때만 어림합니다. 낮 05:30~24:30 운행으로 봅니다
         const d = mod(t, 1440); o.src = 'guess'; o.hw = headway(L); o.dep = t + (d < 330 && d > 30 ? 330 - d : o.hw / 2); o.name = L.names[0];
       }
-      t = o.dep + L.ride;
+      t = o.dep + rideOf(L, o.up[0]);
     }
     o.end = t; segs.push(o); times[i + 1] = t;
   }
@@ -178,14 +185,14 @@ function back(rk, by) {
       const v = ask(L.early ||= new Map(), Math.ceil(last), () => TT.before(L.s, last)); if (v === 'wait') return { t, wait: true };
       L.bk = v;
     }
-    const up = planned(L).filter(x => x.t <= last + .25), hw = headway(L);
-    if (up.length) t = Math.min(last, up.at(-1).t);
+    const by = t, up = planned(L).filter(x => x.t + rideOf(L, x) <= by + .25), hw = headway(L);
+    if (up.length) t = Math.min(by - rideOf(L, up.at(-1)), up.at(-1).t);
     else { const d = mod(last - hw / 2, 1440); t = last - hw / 2 - (d > 30 && d < 330 ? d - 30 : 0); }
   }
   return { t, wait: false };
 }
 function goal() { // 도착 기준: 고른 시각. 막차: 새벽 4시까지 닿는 마지막 차
-  const n = TT.now(); if (S.mode === 'arr') return clock(n);
+  const n = TT.now(); if (S.mode === 'arr') return clock();
   if (!S.tom && n < 240 && Object.keys(R).map(k => back(k, 240)).some(x => x.wait || x.t >= n - 1)) return 240; // 자정이 지났어도 아직 막차가 남아 있으면 그 차를 찾습니다
   return 1680 + (S.tom ? 1440 : 0);
 }
