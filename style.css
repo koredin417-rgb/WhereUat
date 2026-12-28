@@ -77,8 +77,8 @@ h2{font-size:18px;font-weight:600}
 /* 배터리: 되풀이하는 움직임은 opacity와 transform만 씁니다(화면을 다시 그리지 않아 배터리를 덜 씁니다) */
 .bat{position:relative;flex:none;width:28px;height:14px;margin-right:3px;color:var(--accent)}.bat.mid{color:var(--take)}.bat.low{color:var(--warn)}
 .bat svg{position:absolute;inset:0;width:31px;height:14px;overflow:visible}.frame{color:color-mix(in srgb,var(--ink) 40%,transparent)}/* 틀과 막대를 같은 칸에 그립니다: 따로 두면 화면 배율에 따라 서로 다르게 반올림되어 막대가 치우칩니다 */
-.fill{position:absolute;inset:0}.live .fill::before{content:"";position:absolute;left:2.750px;top:2.750px;width:var(--w);height:8.500px;border-radius:2px;box-shadow:0 0 7px color-mix(in srgb,currentColor 75%,transparent)}
-.live .fill{animation:dim 4.8s ease-in-out var(--at,0s) infinite}@keyframes dim{50%{opacity:.42}}
+.fill{position:absolute;inset:0}.live .fill::before{content:"";position:absolute;left:2.750px;top:2.750px;width:var(--w);height:8.500px;border-radius:2px;box-shadow:0 0 19px 5px color-mix(in srgb,currentColor 20%,transparent)}
+.live .fill{animation:dim 2.5s linear var(--at,0s) infinite}@keyframes dim{0%,10%,90%,to{opacity:1}35%,65%{opacity:.8}}/* 사용자가 슬라이더로 고른 값 */
 .btt{line-height:14px}.flist .btt{translate:0 -.7px}/* 한글 이름은 줄 가운데보다 조금 위에 놓입니다 */.num{min-width:40px;text-align:right}.low .num{color:var(--warn)}.btt.old{opacity:.55}
 @media(prefers-reduced-motion:reduce){.live .fill{animation:none}}
 #people button:disabled{color:var(--soft);cursor:default}#people button:disabled i{background:none;border:2px solid var(--soft)}

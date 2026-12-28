@@ -23,7 +23,7 @@ function battery(v, key, st) { // key: 누구의 것인지. 앞서 그린 값과
   const fill = el('fill'), e = el('bat ' + tone(n)), t = el('num', n + '%'), w = el(`btt ${tone(n)}${st === '온라인' ? ' live' : st && st !== '절전 중' ? ' old' : ''}`, e, t), was = batWas.get(key);
   e.innerHTML = '<svg class="frame" viewBox="0 0 31 14" aria-hidden="true"><rect x=".625" y=".625" width="26.750" height="12.750" rx="3.900" fill="none" stroke="currentColor" stroke-width="1.250"/><path d="M29.200 4.500h.3A1.500 1.500 0 0 1 31 6v2a1.500 1.500 0 0 1-1.500 1.500h-.3z" fill="currentColor"/></svg>';
   fill.innerHTML = `<svg viewBox="0 0 31 14" aria-hidden="true"><rect x="2.750" y="2.750" width="${size(n)}" height="8.500" rx="${Math.min(2, size(n) / 2)}" fill="currentColor"/></svg>`; e.append(fill);
-  fill.style.setProperty('--w', size(n) + 'px'); queueMicrotask(() => fill.style.setProperty('--at', -(performance.now() % 4800) + 'ms')); // 다시 그려도 끊기지 않고, 모두 함께 어두워집니다. 화면이 달라졌는지 견준 뒤에 적어야 헛그림이 없습니다
+  fill.style.setProperty('--w', size(n) + 'px'); queueMicrotask(() => fill.style.setProperty('--at', -(performance.now() % 2500) + 'ms')); // 다시 그려도 끊기지 않고, 모두 함께 어두워집니다. 화면이 달라졌는지 견준 뒤에 적어야 헛그림이 없습니다
   e.setAttribute('role', 'img'); e.setAttribute('aria-label', e.title = `배터리 ${n}%`); t.setAttribute('aria-hidden', 'true');
   if (key) batWas.set(key, n); if (key && was >= 0 && was !== n) queueMicrotask(() => { // 화면에 붙은 뒤에
     MO.play(fill.querySelector('rect'), [{ width: size(was) + 'px' }, { width: size(n) + 'px' }], 520); MO.play(e, [{ color: `var(--${{ low: 'warn', mid: 'take', hi: 'accent' }[tone(was)]})`, offset: 0 }], 520);
