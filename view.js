@@ -118,7 +118,7 @@ function rideBody(L, i, o, t, exp, on, opened) {
 }
 function walkBody(L, o, on, lead) {
   const note = L.deep ? '깊은 GTX 승강장까지 오르내리는 시간을 넣었습니다' : L.guess ? '직선거리로 어림한 시간입니다' : '';
-  return `${L.m ? `${L.m}m 걷기` : '갈아타기'} ${dur(o ? o.end - o.start : L.min)}${on}${lead}${note ? `<br><small>${note}</small>` : ''}`;
+  return `${L.m ? `${L.m < 1000 ? L.m + 'm' : (L.m / 1000).toFixed(1) + 'km'} 걷기` : '갈아타기'} ${dur(o ? o.end - o.start : L.min)}${on}${lead}${note ? `<br><small>${note}</small>` : ''}`;
 }
 function timeline(rk, st, exp, t, opened) {
   const { nodes, legs } = R[rk], done = st.leg >= legs.length, moving = st.f >= .04, nx = exp.segs.find(o => isRide(legs[o.i]) && !o.riding);
