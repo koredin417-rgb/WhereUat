@@ -108,7 +108,7 @@ function useHere() { // 현재 위치를 출발지나 도착지로
   say('위치를 확인하는 중입니다.');
   whereAmI(c => use([c.latitude, c.longitude]), e => { if (my === seq) oops(noGps(e)); }); // 실내에서는 대략 위치로, 안 되면 까닭에 맞는 말을 (app.js)
 }
-const narrow = matchMedia('(max-width:639px),(max-width:899px) and (min-height:561px)'); let onMap = false; // onMap: 지도를 가리지 않고 위쪽에만 뜨는 검색창. 장소 검색, 그리고 휴대폰에서 출발·도착을 고를 때
+const narrow = matchMedia('(max-width:639px),(max-width:899px) and (min-height:561px),(pointer:coarse),(pointer:none)'); let onMap = false; // onMap: 지도를 가리지 않고 위쪽에만 뜨는 검색창. 장소 검색, 그리고 휴대폰에서 출발·도착을 고를 때
 window.askPlace = (w, cb) => { // 출발지(start)나 도착지(end)를 고르는 창, 지도 위에서 장소(place)를 찾는 검색창, 또는 고른 곳을 cb로 돌려주는 창(pin)을 엽니다
   if (find.open) find.close();
   which = w; done = w === 'pin' ? cb : null; seq++; find.dataset.w = which; $('findt').textContent = { start: '출발', end: '도착', place: '장소', pin: '장소' }[which];
