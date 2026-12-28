@@ -460,11 +460,12 @@ public class AlertsTest {
     /** 받은 요청(첫 줄, 머리글, 본문)을 적어 두고 정해 둔 답을 주는 작은 서버. */
     static final class Net implements AutoCloseable {
         private final ServerSocket server = new ServerSocket(0);
+        private final Thread t;
         private final Map<String, Object[]> pages = new HashMap<>();
         final List<String> seen = Collections.synchronizedList(new ArrayList<>());
 
         Net() throws IOException {
-            Thread t = new Thread(() -> {
+            t = new Thread(() -> {
                 while (!server.isClosed()) try (Socket s = server.accept()) { answer(s); } catch (IOException e) { /* 닫힘 */ }
             });
             t.setDaemon(true);
@@ -492,6 +493,6 @@ public class AlertsTest {
             o.flush();
         }
 
-        @Override public void close() throws IOException { server.close(); }
+        @Override public void close() throws IOException { server.close(); try { t.join(2000); } catch (InterruptedException e) { /* 그만 기다림 */ } } // 닫은 뒤에 하나 더 답하는 일이 없게
     }
 }

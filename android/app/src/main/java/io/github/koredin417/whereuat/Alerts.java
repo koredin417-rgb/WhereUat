@@ -144,7 +144,7 @@ final class Alerts {
             if (a.code != 200) continue; // 이 사람의 위치는 볼 수 없습니다 (공유를 껐거나 가족에서 나감)
             AlertRules.Reading at = AlertConfig.reading(a.body);
             if (at != null) { who.zones.clear(); who.zones.addAll(AlertConfig.zones(a.body)); who.rides.clear(); who.rides.addAll(AlertConfig.rides(a.body)); } // 공유를 잠깐 껐을 때는 알던 것을 둡니다
-            AlertRules.Result r = AlertRules.step(all.get(who.id), at, who, cfg.places, System.currentTimeMillis(), cfg.holidays);
+            AlertRules.Result r = AlertRules.step(all.get(who.id), at, who, cfg.places, ServerClock.now(), cfg.holidays);
             if (r.state != null) all.put(who.id, r.state);
             events.addAll(r.events);
         }
