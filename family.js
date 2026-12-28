@@ -407,10 +407,10 @@ function draw() {
       const row = (k, v) => h('p', {}, h('small', { textContent: k }), h('b', { textContent: v }));
       li.append(head, h('div', { className: 'drop', id }, h('div', {},
         m.loc ? row('마지막 위치', ago(m.loc.tst)) : h('p', { className: 'q', textContent: '지금은 위치를 볼 수 없습니다.' }), to ? row('도착 예상', to) : null,
-        h('div', { className: 'ctl' }, m.loc ? icb(btn('', () => { window.tab?.('map'); window.kk?.person([m.loc.lat, m.loc.lon], m.u); }), 'pin', '지도에서 보기') : null, // 지도로 가는 것은 이 버튼을 눌렀을 때만
+        h('div', { className: 'quad' }, m.loc ? (b => { b.setAttribute('aria-label', '지도에서 보기'); return b; })(icb(btn('', () => { window.tab?.('map'); window.kk?.person([m.loc.lat, m.loc.lon], m.u); }), 'pin', '지도')) : null, // 지도로 가는 것은 이 버튼을 눌렀을 때만
           m.loc && !self ? icb(btn('', () => window.goTo?.({ n: m.name, a: '가족 위치', p: [m.loc.lat, m.loc.lon] })), 'route', '가는 길') : null, // 그 사람이 지금 있는 곳까지 (app.js의 FAMILY_AT과 같은 표시)
           icb(btn('', () => lookSheet(m)), 'pen', self ? '색' : '별명·색'), self ? null : icb(btn('', () => alertSheet(m)), 'bell', '알림')),
-        own && !self ? h('div', { className: 'ctl quiet' }, (b => { b.className = 'acc'; return b; })(icb(btn('', () => handSheet(m)), 'crown', '그룹장 넘기기')), ask('내보내기', () => leave(m.u), 'kick', true, true)) : null)));
+        own && !self ? h('div', { className: 'adm' }, (b => { b.className = 'acc'; return b; })(icb(btn('', () => handSheet(m)), 'crown', '그룹장 넘기기')), ask('내보내기', () => leave(m.u), 'kick', true)) : null)));
       return li;
     }));
     const copy = icb(btn('', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); okMsg = msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; finish('copy'); }), did === 'copy' ? 'check' : 'link', did === 'copy' ? '복사했습니다' : '초대 링크 복사', true); if (did === 'copy') doneBtn(copy);
