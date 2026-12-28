@@ -242,9 +242,9 @@ hintStop.onclick = () => { const f = areaDone; picking = null; areaOff(); hint('
 const $area = $('area'), [ring, areaMsg, areaBar] = $area.children, grip = ring.firstElementChild, [areaFind, areaOk] = areaBar.children; let areaDone = null, ringR = 100;
 const perPx = () => { const b = map.getBounds(), c = map.getCenter().getLat(); return km([c, b.getSouthWest().getLng()], [c, b.getNorthEast().getLng()]) * 1000 / box.clientWidth; }; // 화면 1픽셀이 몇 m인지
 const ringMax = () => Math.min(box.clientWidth, box.clientHeight) / 2 - 28;
-function drawRing(r) {
-  ringR = Math.max(36, Math.min(ringMax(), r)); ring.style.width = ring.style.height = ringR * 2 + 'px';
-  const m = ringR * perPx(), t = m < 200 ? '너무 좁습니다. 조금 넓혀 주세요' : m > 5000 ? '너무 넓습니다. 조금 좁혀 주세요' : ''; areaMsg.textContent = t; areaMsg.hidden = !t; areaOk.disabled = !!t;
+function drawRing(r) { // 재는 것을 먼저 하고 고칩니다. 거꾸로면 끄는 내내 배치를 두 번씩 셈합니다
+  const px = perPx(); ringR = Math.max(36, Math.min(ringMax(), r)); ring.style.width = ring.style.height = ringR * 2 + 'px';
+  const m = ringR * px, t = m < 200 ? '너무 좁습니다. 조금 넓혀 주세요' : m > 5000 ? '너무 넓습니다. 조금 좁혀 주세요' : ''; areaMsg.textContent = t; areaMsg.hidden = !t; areaOk.disabled = !!t;
 }
 function areaOff() { areaDone = null; $area.hidden = true; }
 function pickArea(z, cb) { // z: 전에 정한 구역 { lat, lon, r }. cb에는 새 구역이나, 취소하면 null을 줍니다
@@ -367,18 +367,23 @@ function person(m) { // 목록 한 줄
   const mk = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; }, b = mk('button', 'who', mk('i', ''), mk('b', '', m.name), m.batt == null ? mk('span', '') : battery(m.batt, 'map' + m.id, m.st), dotOr(m.st));
   if (m.p && m.eta) b.append(mk('span', 'drop', mk('span', 'one', '도착 예상', mk('b', '', m.eta))));
   b.style.setProperty('--c', m.color); b.dataset.u = m.id; b.disabled = !m.p; b.classList.toggle('open', sel === m.id); b.setAttribute('aria-expanded', sel === m.id);
-  b.onclick = () => { if (sel === m.id) return choose(null); choose(m.id); go(m.p); };
+  b.at = m.p; b.onclick = () => { if (sel === m.id) return choose(null); choose(m.id); go(b.at); };
   return b;
 }
+const pills = new Map(); // 그려 둔 줄: 열쇠마다 { e, k }
+function kept(id, k, make) { let o = pills.get(id); if (o?.k !== k) pills.set(id, o = { e: make(), k }); return o.e; } // 보이는 값(k)이 그대로면 있던 줄을 씁니다
 function drawFam() {
   people.hidden = !famOn; drawPins(); if (!famOn) return;
   const on = seen(), key = JSON.stringify([fam, phone.matches]);
   if (first && on.length) { first = false; seeAll(); }
   if (key === drawnFam) return; drawnFam = key; // 달라진 것이 없으면 누르고 있던 버튼을 지우지 않습니다
-  const out = fam.list.map(person);
-  if (!fam.list.length) { const b = document.createElement('button'); b.className = 'state'; b.textContent = fam.state; b.onclick = () => window.tab?.('fam'); out.push(b); } // 로그인과 가족 그룹은 설정 탭에 있습니다
-  else if (on.length > 1) { const b = document.createElement('button'); b.className = 'all'; if (phone.matches) { b.innerHTML = ic('people', 20); b.setAttribute('aria-label', '모두 보기'); b.title = '모두 보기'; } else b.textContent = '모두 보기'; b.onclick = () => { choose(null); seeAll(); }; out.unshift(b); }
-  const f = [...people.children].indexOf(document.activeElement), y = people.scrollTop, x = people.scrollLeft; people.replaceChildren(...out); people.scrollTop = y; people.scrollLeft = x; people.children[f]?.focus(); // 다시 그려도 스크롤과 키보드 위치를 지킵니다
+  const out = fam.list.map(m => { const e = kept('m' + m.id, JSON.stringify([m.name, m.color, m.batt, m.st, m.p && m.eta, !m.p]), () => person(m)); e.at = m.p; return e; });
+  if (!fam.list.length) out.push(kept('state', fam.state, () => { const b = document.createElement('button'); b.className = 'state'; b.textContent = fam.state; b.onclick = () => window.tab?.('fam'); return b; })); // 로그인과 가족 그룹은 설정 탭에 있습니다
+  else if (on.length > 1) out.unshift(kept('all', phone.matches, () => { const b = document.createElement('button'); b.className = 'all'; if (phone.matches) { b.innerHTML = ic('people', 20); b.setAttribute('aria-label', '모두 보기'); b.title = '모두 보기'; } else b.textContent = '모두 보기'; b.onclick = () => { choose(null); seeAll(); }; return b; }));
+  const had = [...people.children], f = had.indexOf(document.activeElement); for (const [k, o] of pills) if (!out.includes(o.e)) pills.delete(k);
+  if (had.length === out.length && out.every((e, i) => e === had[i] || !had.includes(e))) out.forEach((e, i) => { if (e !== had[i]) had[i].replaceWith(e); }); // 달라진 줄만 바꿉니다. 넘기던 손길과 다른 줄의 움직임이 끊기지 않습니다
+  else { const y = people.scrollTop, x = people.scrollLeft; people.replaceChildren(...out); people.scrollTop = y; people.scrollLeft = x; }
+  if (f >= 0 && people.children[f] !== document.activeElement) people.children[f]?.focus(); // 다시 그려도 스크롤과 키보드 위치를 지킵니다
 }
 function showFam(v) { famOn = v; $('famtoggle').setAttribute('aria-pressed', v); drawFam(); }
 $('famtoggle').onclick = () => { first = true; showFam(!famOn); };

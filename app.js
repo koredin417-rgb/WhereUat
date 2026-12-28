@@ -99,8 +99,8 @@ $('list').addEventListener('scroll', () => {
     if (c && LIVE && c.dataset.r !== LIVE.rk) { S.route = c.dataset.r; render(); window.kk?.fit(); poll(); }
   }, 140);
 }, { passive: true });
-function keepCard(rk) { // 다시 그려도(순서가 바뀌어도) 보고 있던 카드에 머뭅니다
-  const l = $('list'); if (Date.now() - swiped < 400 || l.scrollWidth <= l.clientWidth + 4) return;
+function keepCard(rk) { // 다시 그려도(순서가 바뀌어도) 보고 있던 카드에 머뭅니다. 카드가 보일 때만 잽니다: 재는 동안 화면 전체의 배치를 새로 셈합니다
+  const l = $('list'); if (!rk || !PHONE.matches || $('app').dataset.tab !== 'route' || Date.now() - swiped < 400 || l.scrollWidth <= l.clientWidth + 4) return;
   const c = l.querySelector(`.rt[data-r="${rk}"]`), now = cardAt(l); if (c && now && c !== now) l.scrollLeft += c.getBoundingClientRect().left - now.getBoundingClientRect().left;
 }
 
