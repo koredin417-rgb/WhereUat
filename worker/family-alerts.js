@@ -3,9 +3,9 @@
 // 위치는 Firebase에 있는 마지막 것만 읽고, 지난 위치를 남기지 않습니다. 앱에서 볼 기록에는 언제 어떤 종류를 보냈는지만 하루 동안 두고, 누구인지와 어디인지는 적지 않습니다. 규칙은 앱의 AlertRules.java와 같아야 합니다.
 //   FIREBASE_KEY  Firebase 서비스 계정 열쇠(JSON 글 그대로). 비밀 변수에만 넣습니다 (필수)
 const DB = 'https://whereuat-37e0d-default-rtdb.asia-southeast1.firebasedatabase.app/';
-const MIN = 60000, LEAD = 10 * MIN, LATE = 30 * MIN, STALE = 180 * MIN, LOW = 20, CHARGED = 25, FAR = 1.3, BAD = 500, ARRIVE_ACC = 200, LEAVE_ACC = 300, MANY = 20, GONE = 900, SENDS = 35; // 무료 한도: 한 번에 요청 50개
+const MIN = 60000, LEAD = 10 * MIN, LATE = 30 * MIN, STALE = 180 * MIN, LOW = 20, CHARGED = 25, FAR = 1.3, BAD = 500, ARRIVE_ACC = 200, LEAVE_ACC = 300, MANY = 20, GONE = 900, SENDS = 35, PHONES = 10; // 무료 한도: 한 번에 요청 50개
 const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}, arr = v => Array.isArray(v) ? v : Object.values(obj(v)), str = v => typeof v === 'string' ? v : '';
-const goodId = s => str(s).length > 0 && s.length <= 64 && !/[\0-\x1f]/.test(s), num = (v, or) => v == null || v === '' || !Number.isFinite(+v) ? or : +v, at = (o) => Math.abs(num(o.lat, NaN)) <= 90 && Math.abs(num(o.lon, NaN)) <= 180;
+const goodId = s => /^[\w-]{1,64}$/.test(str(s)), num = (v, or) => v == null || typeof v === 'object' || v === '' || !Number.isFinite(+v) ? or : +v, at = (o) => Math.abs(num(o.lat, NaN)) <= 90 && Math.abs(num(o.lon, NaN)) <= 180;
 const name = (v, or) => [...str(v).trim()].slice(0, 40).join('') || or, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---------- 시간대. 모두 한국 시각으로 봅니다
@@ -104,30 +104,34 @@ async function login(env, get) {
   const r = await get(url, { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: body + '.' + b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(body))) }) });
   if (!r.ok) throw Error('login ' + r.status); const j = await r.json(); pass = { v: j.access_token, until: Date.now() + (j.expires_in - 300) * 1000, project: k.project }; return pass.v;
 }
-const CODE = 4; // 바꿀 때마다 올립니다. 주소를 열면 어떤 코드가 돌고 있는지 보입니다
+const CODE = 5; // 바꿀 때마다 올립니다. 주소를 열면 어떤 코드가 돌고 있는지 보입니다
 const LOGS = 30, DAY = 86400; // 앱에서 보는 기록: 사람마다 30줄, 하루
 const send = (env, get, auth, push, e) => get(env.SEND_URL || `https://fcm.googleapis.com/v1/projects/${pass.project}/messages:send`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { token: push, data: { key: e.key, name: e.name, text: e.text, update: e.update ? '1' : '' }, android: { priority: e.update ? 'NORMAL' : 'HIGH', ttl: '1800s' } } }) }).catch(() => null);
 const recent = (l, now) => arr(l).filter(x => x && now / 1000 - x.t < DAY).slice(0, LOGS);
 export async function run(env, now = Date.now(), get = fetch) {
   const auth = { Authorization: 'Bearer ' + await login(env, get) }, db = env.DB_URL || DB, q = env.DB_QUERY || '';
   const read = async p => { const r = await get(`${db}${p}.json${q}`, { headers: auth }); if (!r.ok) throw Error(`${p} ${r.status}`); return obj(await r.json()); };
-  const flat = o => Object.fromEntries(Object.entries(o).flatMap(([u, ds]) => Object.entries(obj(ds)).map(([d, v]) => [u + '/' + d, v]))); // 한 사람이 휴대폰을 여럿 쓸 수 있습니다: 사람/휴대폰
+  const flat = o => Object.fromEntries(Object.entries(o).flatMap(([u, ds]) => Object.entries(obj(ds)).slice(0, PHONES).map(([d, v]) => [u + '/' + d, v]))); // 한 사람이 휴대폰을 여럿 쓸 수 있습니다: 사람/휴대폰
   const [w1, srv] = await Promise.all(['watch', 'srv'].map(read)), watch = flat(w1), mem = flat(obj(srv.mem)), out = { 'srv/beat': Math.floor(now / 1000) }, fresh = {}; let sent = 0, left = 0;
   const note = (u, k, c) => (fresh[u.split('/')[0]] ||= []).unshift({ t: Math.floor(now / 1000), k, ...(c == null ? {} : { c }) }); // k: 알림 종류(0~6) 또는 on, off, back. c: 보낸 결과
   if (Object.keys(watch).length || Object.keys(mem).length) { // 맡긴 휴대폰이 없으면 가족의 위치는 읽지 않습니다
-    const [dev, tokens, families] = await Promise.all(['dev', 'tokens', 'families'].map(read)), jobs = [];
+    const [dev, tokens, families] = await Promise.all(['dev', 'tokens', 'families'].map(read)), jobs = [], found = [], load = {};
     const back = now / 1000 - num(srv.beat, 0) > GONE; // 한동안 멈췄다가 돌아왔으면 그 사이 일은 휴대폰이 직접 알렸으므로 기준만 다시 잡습니다
     for (const u of new Set([...Object.keys(watch), ...Object.keys(mem)])) {
-      const r = look(u.split('/')[0], watch[u], back ? { ...obj(mem[u]), m: true } : mem[u], { dev, tokens, families }, now);
+      const who = u.split('/')[0]; let r; try { r = look(who, watch[u], back ? { ...obj(mem[u]), m: true } : mem[u], { dev, tokens, families }, now); } catch (e) { console.error('한 휴대폰을 건너뜁니다:', e.message); continue; } // 한 곳의 자료가 잘못돼도 나머지는 그대로 합니다
+      if (r.mem) { r.mem.on = 1; if (!r.mem.m) r.events.unshift(...arr(obj(mem[u]).again).filter(e => now - e.at < LATE)); delete r.mem.again; } // on: 볼 사람이 없어도 맡긴 휴대폰임을 기억합니다. again: 지난번에 못 보낸 것
+      found.push({ u, who, r }); load[who] = (load[who] || 0) + r.events.length;
+    }
+    for (const { u, r } of found.sort((a, b) => load[a.who] - load[b.who])) { // 보낼 것이 적은 사람부터: 한 사람이 많아도 다른 가족이 밀리지 않습니다
       if (jobs.length + r.events.length > SENDS) { left++; continue; } // 다음 분에 이어서 합니다. 기억을 그대로 두므로 빠지지 않습니다
       if (JSON.stringify(r.mem) !== JSON.stringify(mem[u] ?? null)) out['srv/mem/' + u] = r.mem;
       if (r.mem && !mem[u]) note(u, 'on'); else if (!r.mem && mem[u]) note(u, 'off'); else if (back && r.mem) note(u, 'back');
-      for (const e of r.events) jobs.push({ u, e });
+      for (const e of r.events) jobs.push({ u, e, m: r.mem });
     }
-    await Promise.all(jobs.map(async ({ u, e }) => {
+    await Promise.all(jobs.map(async ({ u, e, m }) => {
       const r = await send(env, get, auth, watch[u].push, e); note(u, e.key[0], r?.status || 0);
       if (r?.ok) sent++; else if (r?.status === 404) out['watch/' + u] = out['srv/mem/' + u] = null; // 앱을 지웠거나 주소가 바뀐 휴대폰. 앱이 살아 있으면 15분 안에 다시 적습니다
-      else delete out['srv/mem/' + u]; // 못 보냈으면 다음 분에 다시
+      else if (![400, 403].includes(r?.status) && out['srv/mem/' + u] !== null) { (m.again ||= []).push({ at: now, ...e }); out['srv/mem/' + u] = m; } // 못 보낸 것만 30분까지 다음 분에 다시. 주소가 틀린 것은 다시 보내지 않습니다
     }));
   }
   const logs = obj(srv.log); for (const u of new Set([...Object.keys(logs), ...Object.keys(fresh)])) { const l = recent([...(fresh[u] || []), ...arr(logs[u])], now); if (fresh[u] || l.length !== arr(logs[u]).length) out['srv/log/' + u] = l.length ? l : null; }
