@@ -353,7 +353,7 @@ function drawPins() { // 사람마다 이름표 하나를 두고 달라진 것�
 }
 K.event.addListener(map, 'zoom_changed', drawPins); // 확대하면 쌓였던 이름표가 풀립니다
 function person(m) { // 목록 한 줄
-  const mk = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; }, b = mk('button', 'who', mk('i', ''), mk('b', '', m.name), m.batt == null ? mk('span', '') : battery(m.batt, 'map' + m.id), dotOr(m.st));
+  const mk = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; }, b = mk('button', 'who', mk('i', ''), mk('b', '', m.name), m.batt == null ? mk('span', '') : battery(m.batt, 'map' + m.id, m.st), dotOr(m.st));
   if (m.p && m.eta) b.append(mk('span', 'drop', mk('span', 'one', '도착 예상', mk('b', '', m.eta))));
   b.style.setProperty('--c', m.color); b.dataset.u = m.id; b.disabled = !m.p; b.classList.toggle('open', sel === m.id); b.setAttribute('aria-expanded', sel === m.id);
   b.onclick = () => { if (sel === m.id) return choose(null); choose(m.id); go(m.p); };

@@ -392,7 +392,7 @@ function draw() {
       const li = keyed('m' + m.u, h('li', { className: (m.loc ? '' : 'off') + (sel === m.u ? ' open' : '') })), id = 'fm-' + m.u;
       const head = h('button', { className: 'fm', onclick: () => { // 누르면 그 줄만 펼칩니다(탭은 그대로). 다시 그리지 않고 클래스만 바꿔야 움직임이 이어집니다
         sel = sel === m.u ? null : m.u; for (const x of li.parentNode.children) { const on = x === li && sel === m.u; x.classList.toggle('open', on); x.firstChild.setAttribute('aria-expanded', on); }
-      } }, dot, h('b', {}, h('span', { textContent: label(m) }), fam.owner === m.u ? crown() : null), m.loc?.batt >= 0 ? battery(m.loc.batt, 'set' + m.u) : h('span'),
+      } }, dot, h('b', {}, h('span', { textContent: label(m) }), fam.owner === m.u ? crown() : null), m.loc?.batt >= 0 ? battery(m.loc.batt, 'set' + m.u, state(m.loc)) : h('span'),
         dotOr(!m.loc && m.u === user.uid && on ? '위치 기다리는 중' : state(m.loc)));
       li.style.setProperty('--c', m.color);
       head.setAttribute('aria-expanded', sel === m.u); head.setAttribute('aria-controls', id);

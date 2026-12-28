@@ -16,16 +16,17 @@ const badge = (L, t) => `<span class="badge" style="${cv(L)}">${esc(t)}</span>`;
 const when = (t, base) => { const d = t - base; return live() && d < 60 ? (d < 1 ? '곧 도착' : Math.floor(d) + '분 뒤') : fmt(t); };
 const how = s => s === 'live' ? `<span class="how live">${ic('wave', 14)}실시간</span>` : s === 'plan' ? `<span class="how ico" role="img" aria-label="시간표" title="시간표">${ic('cal', 15)}</span>` : s === 'near' ? '<span class="how est">시간표로 추정</span>' : '<span class="how est">어림</span>';
 
-// 배터리 5칸: 네 칸부터 초록, 두세 칸은 노랑, 한 칸은 빨강
-const cells = (a, b, f) => { let s = ''; for (let i = a; i < b; i++) s += `<rect x="${2.5 + i * 5}" y="2.500" width="4" height="10" rx="${i % 4 ? .8 : 1.600}" ${f}/>`; return s; }, batWas = new Map();
-function battery(v, key) { // key: 누구의 것인지. 앞서 그린 값과 칸 수가 다르면 그 칸들이 줄거나 늘어납니다
-  const n = Math.min(5, Math.max(1, Math.ceil(v / 20))), was = batWas.get(key),  e = document.createElement('span');
-  e.className = 'bat ' + (n > 3 ? 'hi' : n > 1 ? 'mid' : 'low'); e.innerHTML = `<svg viewBox="0 0 32 15" width="32" height="15" aria-hidden="true"><rect x=".5" y=".5" width="28" height="14" rx="4" fill="none" stroke="#7d8896"/><path d="M30 5c1.200.3 2 1.200 2 2.500s-.8 2.200-2 2.500z" fill="#7d8896"/>${cells(0, n, 'fill="currentColor"')}${cells(n, 5, 'fill="#7d8896" fill-opacity=".26"')}</svg>`; e.setAttribute('role', 'img'); e.setAttribute('aria-label', `배터리 ${Math.round(v)}%`); e.title = `배터리 ${Math.round(v)}%`;
-  const w = document.createElement('span'), t = document.createElement('span'); w.className = 'btt'; t.textContent = Math.round(v) + '%'; t.setAttribute('aria-hidden', 'true'); w.append(e, t);
-  if (key) batWas.set(key, n); if (key && was && was !== n && !MO.calm.matches) queueMicrotask(() => { // 화면에 붙은 뒤에
-    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'), less = was > n, tone = k => k > 3 ? 'var(--accent)' : k > 1 ? 'var(--take)' : 'var(--warn)'; g.innerHTML = cells(Math.min(n, was), Math.max(n, was), 'fill="currentColor"');
-    if (!less) e.firstChild.querySelectorAll('rect').forEach((r, i) => { if (i > was && i <= n) MO.play(r, [{ opacity: 0 }, { opacity: 0 }], 520); }); // 새 칸은 다 자란 뒤에 보입니다
-    e.firstChild.append(g); MO.play(e, [{ color: tone(was), offset: 0 }], 520); const a = MO.play(g, [{ transform: `scaleX(${+less})` }, { transform: `scaleX(${+!less})` }], 520); if (a) a.onfinish = () => g.remove(); else g.remove();
+// 배터리: 남은 만큼 찬 막대. 40%부터 초록, 그 아래는 노랑, 20%부터 빨강. 연결된 사람만 은은하게 어두워졌다 밝아집니다
+const batWas = new Map();
+function battery(v, key, st) { // key: 누구의 것인지. 앞서 그린 값과 다르면 그만큼 줄거나 늘어납니다. st: 온라인, 절전 중, 오프라인, 마지막 시간
+  const el = (cls, ...kids) => { const x = document.createElement('span'); x.className = cls; x.append(...kids); return x; }, n = Math.round(v), tone = x => x <= 20 ? 'low' : x < 40 ? 'mid' : 'hi', size = x => Math.max(2.5, 22.5 * Math.min(100, x) / 100);
+  const fill = el('fill'), e = el('bat ' + tone(n)), t = el('num', n + '%'), w = el(`btt ${tone(n)}${st === '온라인' ? ' live' : st && st !== '절전 중' ? ' old' : ''}`, e, t), was = batWas.get(key);
+  e.innerHTML = '<svg class="frame" viewBox="0 0 31 14" aria-hidden="true"><rect x=".625" y=".625" width="26.750" height="12.750" rx="3.900" fill="none" stroke="currentColor" stroke-width="1.250"/><path d="M29.200 4.500h.3A1.500 1.500 0 0 1 31 6v2a1.500 1.500 0 0 1-1.500 1.500h-.3z" fill="currentColor"/></svg>';
+  fill.innerHTML = `<svg viewBox="0 0 31 14" aria-hidden="true"><rect x="2.750" y="2.750" width="${size(n)}" height="8.500" rx="${Math.min(2, size(n) / 2)}" fill="currentColor"/></svg>`; e.append(fill);
+  fill.style.setProperty('--w', size(n) + 'px'); queueMicrotask(() => fill.style.setProperty('--at', -(performance.now() % 4800) + 'ms')); // 다시 그려도 끊기지 않고, 모두 함께 어두워집니다. 화면이 달라졌는지 견준 뒤에 적어야 헛그림이 없습니다
+  e.setAttribute('role', 'img'); e.setAttribute('aria-label', e.title = `배터리 ${n}%`); t.setAttribute('aria-hidden', 'true');
+  if (key) batWas.set(key, n); if (key && was >= 0 && was !== n) queueMicrotask(() => { // 화면에 붙은 뒤에
+    MO.play(fill.querySelector('rect'), [{ width: size(was) + 'px' }, { width: size(n) + 'px' }], 520); MO.play(e, [{ color: `var(--${{ low: 'warn', mid: 'take', hi: 'accent' }[tone(was)]})`, offset: 0 }], 520);
   });
   return w;
 }
