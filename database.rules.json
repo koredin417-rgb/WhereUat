@@ -40,7 +40,10 @@
     "tokens": {
       "$t": {
         ".write": "auth != null && ((!data.exists() && newData.child('u').val() === auth.uid && root.child('families').child(newData.child('f').val()).child('members').child(auth.uid).exists()) || (data.exists() && !newData.exists() && (data.child('u').val() === auth.uid || root.child('families').child(data.child('f').val()).child('owner').val() === auth.uid)))",
-        ".validate": "$t.length >= 20 && newData.child('u').isString() && newData.child('f').isString()"
+        ".validate": "$t.length >= 20 && newData.child('u').isString() && newData.child('f').isString()",
+        "u": { ".validate": "newData.val().length <= 128" },
+        "f": { ".validate": "newData.val().length <= 64" },
+        "$k": { ".validate": false }
       }
     },
     "dev": {
@@ -48,7 +51,18 @@
         ".read": "auth != null && root.child('tokens').child($t).exists() && root.child('families').child(root.child('tokens').child($t).child('f').val()).child('members').child(auth.uid).exists()",
         ".write": "root.child('tokens').child($t).exists()",
         "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
-        "lon": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" }
+        "lon": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+        "plans": { "$i": { ".validate": "$i.matches(/^1?[0-9]$/)",
+          "id": { ".validate": "newData.isString() && newData.val().matches(/^[0-9A-Za-z_-]{1,64}$/)" },
+          "hours": { ".validate": "newData.isString() && newData.val().length === 11" },
+          "$k": { ".validate": "newData.isNumber() || newData.isBoolean() || (newData.isString() && newData.val().length <= 256)" } } },
+        "rides": { "$i": { ".validate": "$i.matches(/^1?[0-9]$/)",
+          "id": { ".validate": "newData.isString() && newData.val().matches(/^[0-9A-Za-z_-]{1,64}$/)" },
+          "hours": { ".validate": "newData.isString() && newData.val().length === 11" },
+          "$k": { ".validate": "newData.isNumber() || newData.isBoolean() || (newData.isString() && newData.val().length <= 256)" } } },
+        "home": { "$k": { ".validate": "newData.isNumber() || newData.isBoolean() || (newData.isString() && newData.val().length <= 256)" } },
+        "ride": { "$k": { ".validate": "newData.isNumber() || newData.isBoolean() || (newData.isString() && newData.val().length <= 256)" } },
+        "$k": { ".validate": "newData.hasChildren() || newData.isNumber() || newData.isBoolean() || (newData.isString() && newData.val().length <= 256)", "$i": { ".validate": "$i.matches(/^[0-9][0-9]?$/) && (newData.isNumber() || newData.isBoolean() || (newData.isString() && newData.val().length <= 256))" } }
       }
     }
   }
