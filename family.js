@@ -294,7 +294,7 @@ function tellAlerts() { // 앱에 넘기는 것: 볼 사람의 위치 열쇠와 
       return { id: m.u, name: m.name, token: m.token, arrive: pick('arrive'), leave: pick('leave'), batt: !!a.batt, stale: !!a.stale, home: a.home !== false, ...(plans.length ? { plans } : {}), ...(Array.isArray(locs[m.token]?.rides) ? { rides: locs[m.token].rides.filter(x => x?.on) } : {}) };
     }).filter(x => x.arrive.length || x.leave.length || x.batt || x.stale || x.home);
     const used = new Set(people.flatMap(x => [...x.arrive, ...x.leave]));
-    if (people.length && user.refreshToken) out = JSON.stringify({ key: cfg.apiKey, rt: user.refreshToken, hol: holidays(), people, places: alerts.places.filter(p => used.has(p.id)).map(p => ({ id: p.id, name: p.name, lat: p.lat, lon: p.lon, r: p.r || 150 })) });
+    if (people.length && user.refreshToken) out = JSON.stringify({ key: cfg.apiKey, rt: user.refreshToken, ...(cfg.androidAppId ? { app: cfg.androidAppId, project: cfg.projectId } : {}), hol: holidays(), people, places: alerts.places.filter(p => used.has(p.id)).map(p => ({ id: p.id, name: p.name, lat: p.lat, lon: p.lon, r: p.r || 150 })) });
   }
   if (out === toldA) return; toldA = out; try { APP.alerts(out); } catch (e) { console.warn(e); }
 }

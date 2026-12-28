@@ -20,6 +20,7 @@ final class AlertConfig {
     private static final int MANY = 20, NAME = 40, ID = 64, RT = 4096;
 
     final String key, rt; // Firebase 웹 API 열쇠와, 내 이름으로 위치를 읽을 때 쓰는 로그인 정보. 로그에 남기지 않습니다
+    String app = "", project = ""; // 서버가 알림을 보낼 때 쓰는 Firebase 앱 번호와 프로젝트. 아직 없으면 비어 있고, 그러면 휴대폰이 직접 봅니다
     final List<AlertRules.Person> people = new ArrayList<>();
     final List<AlertRules.Place> places = new ArrayList<>();
 
@@ -34,6 +35,8 @@ final class AlertConfig {
             JSONObject o = new JSONObject(json);
             AlertConfig c = new AlertConfig(str(o, "key"), str(o, "rt"));
             if (!c.key.matches("[A-Za-z0-9_-]{20,80}") || c.rt.isEmpty() || c.rt.length() > RT) return null;
+
+            if (str(o, "app").matches("1:\\d{6,20}:android:[0-9a-f]{8,64}") && str(o, "project").matches("[a-z0-9-]{4,40}")) { c.app = str(o, "app"); c.project = str(o, "project"); }
 
             Set<String> ids = new HashSet<>();
             JSONArray list = o.optJSONArray("places");
@@ -176,7 +179,16 @@ final class AlertConfig {
         for (AlertRules.Person p : people) ws.put(new JSONObject().put("id", p.id).put("name", p.name).put("token", p.token)
                 .put("arrive", new JSONArray(p.arrive)).put("leave", new JSONArray(p.leave)).put("batt", p.batt).put("stale", p.stale).put("home", p.home)
                 .put("plans", plans(p)).put("rides", rides(p)));
-        return new JSONObject().put("key", key).put("rt", rt).put("hol", hs).put("people", ws).put("places", ps).toString();
+        return new JSONObject().put("key", key).put("rt", rt).put("app", app).put("project", project).put("hol", hs).put("people", ws).put("places", ps).toString();
+    }
+
+    /** 서버에 맡길 때 적는 글: 누구의 무엇을 볼지만. 로그인 정보는 빼고, 스케줄은 서버가 그 사람의 위치에서 바로 읽습니다. */
+    String watch() throws JSONException {
+        JSONObject o = new JSONObject(json(""));
+        for (String k : new String[]{"key", "rt", "app", "project"}) o.remove(k);
+        JSONArray ps = o.getJSONArray("people");
+        for (int i = 0; i < ps.length(); i++) { ps.getJSONObject(i).remove("plans"); ps.getJSONObject(i).remove("rides"); }
+        return o.toString();
     }
 
     /** 서버가 준 위치 {lat, lon, acc, tst, batt}. 없거나(null) 읽을 수 없으면 null. */

@@ -27,6 +27,7 @@ https://koredin417-rgb.github.io/WhereUat/
 | `motion.js` | 물결, 굴러가는 숫자처럼 여러 화면이 같이 쓰는 움직임 |
 | `family.js` | 로그인, 가족 그룹, 위치 공유 |
 | `worker/route-proxy.js` | 인증키를 숨기는 중계 서버(Cloudflare Workers) |
+| `worker/family-alerts.js` | 가족 알림 서버(Cloudflare Workers). 1분마다 가족 위치를 보고 알릴 일이 있을 때만 푸시를 보냅니다. |
 | `icons/`, `manifest.webmanifest` | 브라우저 탭과 휴대폰 홈 화면 아이콘 |
 | `apk/WhereUat.apk` | `android/`를 빌드해 서명한 설치 파일. 가족 화면의 "화면이 꺼져도 공유"에서 내려받습니다. |
 | `apk/version.json` | 올려 둔 설치 파일의 버전. 설치된 앱이 이것을 보고 스스로 업데이트합니다. `android/release.sh`가 만듭니다. |
@@ -55,6 +56,16 @@ https://koredin417-rgb.github.io/WhereUat/
 3. Worker 주소를 `config.js`의 `routeApi`에 적습니다.
 
 무료 한도는 하루 1,000번이며, 찾은 경로는 브라우저에 7일 동안 저장합니다.
+
+## 가족 알림 서버
+
+이 서버가 없거나 멈추면 Android 앱이 전처럼 1분마다 직접 가족 위치를 봅니다.
+
+1. Firebase 콘솔의 Realtime Database 규칙에 `database.rules.json`을 다시 넣습니다.
+2. Cloudflare에 Worker를 하나 더 만들고 `worker/family-alerts.js` 내용을 넣습니다.
+3. Firebase 콘솔의 프로젝트 설정 → 서비스 계정에서 새 비공개 키를 만들고, 받은 JSON 글을 Worker의 비밀 변수 `FIREBASE_KEY`에 넣습니다. **저장소에는 커밋하지 않습니다.**
+4. Worker의 Cron Trigger에 `* * * * *`(1분마다)를 넣습니다. Worker 주소를 열면 잘 도는지 나옵니다.
+5. Firebase에 등록한 Android 앱 번호를 `config.js`의 `androidAppId`에 적습니다.
 
 ## 카카오맵
 

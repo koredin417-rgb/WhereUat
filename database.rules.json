@@ -23,6 +23,20 @@
         }
       }
     },
+    "watch": {
+      "$u": {
+        "$d": {
+          ".read": "auth != null && auth.uid === $u",
+          ".write": "auth != null && auth.uid === $u",
+          ".validate": "newData.hasChildren(['push', 'cfg'])",
+          "push": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4096" },
+          "cfg": { ".validate": "newData.isString() && newData.val().length <= 65536" },
+          "quiet": { ".validate": "newData.isString() && newData.val().length <= 11" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "srv": { "beat": { ".read": "auth != null" } },
     "tokens": {
       "$t": {
         ".write": "auth != null && ((!data.exists() && newData.child('u').val() === auth.uid && root.child('families').child(newData.child('f').val()).child('members').child(auth.uid).exists()) || (data.exists() && !newData.exists() && (data.child('u').val() === auth.uid || root.child('families').child(data.child('f').val()).child('owner').val() === auth.uid)))",

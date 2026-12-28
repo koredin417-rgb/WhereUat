@@ -28,13 +28,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 가족 알림. 위치 공유가 돌고 있는 동안 가족의 마지막 위치를 읽어 도착·출발·배터리 부족·끊김을 이 휴대폰에 알립니다.
- * 서버 없이 앱이 직접 봅니다. 로그인 정보와 토큰은 로그에 남기지 않습니다(주소와 오류 글에도 들어 있습니다).
+ * 서버(worker/family-alerts.js)가 살아 있으면 1분마다 보는 일을 서버에 맡기고 푸시를 기다립니다. 서버가 없거나 멈추면 앱이 직접 봅니다. 로그인 정보와 토큰은 로그에 남기지 않습니다(주소와 오류 글에도 들어 있습니다).
  */
 final class Alerts {
     static final int NOTE = 3, ASK = 5; // 알림 번호(공유 1, 업데이트 2와 겹치지 않게)와 알림 권한 요청 번호
     private static final String TOKEN = "https://securetoken.googleapis.com/v1/token?key="; // 로그인 정보는 여기로만 보냅니다
     private static final String CHANNEL = "alerts";
-    private static final long EVERY = 60_000, IDLE = 60 * 60_000, EARLY = 5 * 60_000; // 1분에 한 번만 보고(급한 것이 없으면 귀가 알림 설정만 1시간에 한 번), ID 토큰은 끝나기 5분 전에 다시 받습니다
+    private static final long EVERY = 60_000, IDLE = 60 * 60_000, EARLY = 5 * 60_000, VERIFY = 15 * 60_000, FRESH = 5 * 60; // 1분에 한 번만 보고(급한 것이 없으면 귀가 알림 설정만 1시간에 한 번), ID 토큰은 끝나기 5분 전에 다시 받습니다
     private static final int MAX = 32 * 1024;
 
     private static final ExecutorService bg = Executors.newSingleThreadExecutor(r -> new Thread(r, "alerts")); // 위치 전송과 다른 줄에서 돕니다
@@ -46,10 +46,12 @@ final class Alerts {
     private static int gen;            // 설정이 바뀔 때마다 올립니다. 그 전에 시작한 확인의 결과는 버립니다
     private static String idToken;     // 메모리에만 둡니다
     private static long idUntil;
+    private static String me = "";    // 내 계정 번호
+    private static long verified;      // 서버가 살아 있는지 마지막으로 물은 때. 0이면 바로 묻습니다
 
     private Alerts() { }
 
-    /** 설정(cfg), 사람별 상태(state), 로그인이 거절됐는지(bad), 알림 권한을 물었는지(asked). */
+    /** 설정(cfg), 사람별 상태(state), 로그인이 거절됐는지(bad), 알림 권한을 물었는지(asked), 서버에 맡겼는지(srv), 서버에 적은 글(put), 이 휴대폰 번호(dev). */
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("alerts", Context.MODE_PRIVATE); }
 
     /** 볼 것이 있는지. 설정이 없거나, 로그인이 거절돼 쉬고 있으면 false입니다. */
@@ -58,7 +60,7 @@ final class Alerts {
     /** 지금 1분마다 볼 가족 알림이 있는지. 초절전 시간에는 보지 않고, 귀가 알림은 정한 시간대에만 봅니다. */
     static boolean on(Context c) {
         SharedPreferences p = prefs(c);
-        if (!any(p) || ShareService.quiet(c)) return false;
+        if (!any(p) || p.getBoolean("srv", false) || ShareService.quiet(c)) return false;
         AlertConfig cfg = AlertConfig.parse(p.getString("cfg", null));
         return cfg != null && cfg.busy(ServerClock.now());
     }
@@ -67,8 +69,9 @@ final class Alerts {
     static boolean set(Context c, String json) {
         AlertConfig cfg = AlertConfig.parse(json);
         SharedPreferences p = prefs(c);
+        final String old; final boolean had;
         synchronized (LOCK) {
-            gen++; idToken = null; // 로그인한 사람이 바뀌었을 수 있습니다
+            gen++; idToken = null; verified = 0; // 로그인한 사람이 바뀌었을 수 있습니다
             String store = null, state = null;
             if (cfg != null) try {
                 Map<String, AlertRules.State> all = AlertConfig.states(p.getString("state", null));
@@ -76,9 +79,12 @@ final class Alerts {
                 store = cfg.json(cfg.rt); state = AlertConfig.json(all);
             } catch (Exception x) { cfg = null; }
             SharedPreferences.Editor e = p.edit().remove("bad"); // 로그인이 거절돼 쉬고 있었다면 다시 해 봅니다
-            if (cfg == null) e.remove("cfg").remove("state"); else e.putString("cfg", store).putString("state", state);
+            old = p.getString("cfg", null); had = p.contains("put");
+            if (cfg == null) e.remove("cfg").remove("state").remove("srv").remove("put"); else e.putString("cfg", store).putString("state", state);
             e.apply();
         }
+        if (cfg != null) last = 0; // 바뀐 설정을 다음에 깰 때 바로 서버에 적습니다
+        else if (had) { Context app = c.getApplicationContext(); bg.execute(() -> { try { leave(app, old, TOKEN, ShareService.DB); } catch (Throwable t) { Log.w("WhereUat", "서버에서 지우지 못함: " + t.getClass().getSimpleName()); } }); }
         return cfg != null;
     }
 
@@ -98,7 +104,7 @@ final class Alerts {
             SharedPreferences p = prefs(c);
             if (!any(p)) return;
             if (ShareService.quiet(c)) { if (!p.getBoolean("muted", false)) p.edit().putBoolean("muted", true).apply(); return; } // 초절전 시간에 생긴 일은 앱을 열어야 보입니다
-            if (last != 0 && now - last < IDLE && !on(c)) return;
+            if (last != 0 && now - last < (p.getBoolean("srv", false) ? VERIFY : IDLE) && !on(c)) return;
             if (!busy.compareAndSet(false, true)) return;
             mine = true;
             last = now; seen = server;
@@ -122,7 +128,7 @@ final class Alerts {
         AlertConfig cfg = AlertConfig.parse(saved);
         if (cfg == null || p.getBoolean("bad", false)) return;
         String auth = login(p, g, cfg, tokenUrl);
-        if (auth == null) return;
+        if (auth == null || server(c, p, g, cfg, auth, db)) return;
 
         Map<String, AlertRules.State> all = AlertConfig.states(was);
         AlertRules.prune(all, cfg.people, cfg.places);
@@ -173,7 +179,7 @@ final class Alerts {
         if (!(id instanceof String) || ((String) id).isEmpty() || sec <= 0) return null;
         synchronized (LOCK) {
             if (g != gen) return null;
-            idToken = (String) id; idUntil = asked + sec * 1000 - EARLY;
+            me = o.optString("user_id"); idToken = (String) id; idUntil = asked + sec * 1000 - EARLY;
             if (fresh instanceof String && !((String) fresh).isEmpty() && !fresh.equals(cfg.rt)) p.edit().putString("cfg", cfg.json((String) fresh)).apply(); // 로그인 정보가 새것으로 바뀌면 그것을 씁니다
         }
         return (String) id;
@@ -184,7 +190,7 @@ final class Alerts {
         Answer(int code, String body) { this.code = code; this.body = body; }
     }
 
-    /** form이 있으면 POST, 없으면 GET. 인터넷이 끊겼으면 code가 0이고, 200이 아니면 body는 비어 있습니다. */
+    /** form이 있으면 POST({로 시작하면 JSON), 없으면 GET. 인터넷이 끊겼으면 code가 0이고, 200이 아니면 body는 비어 있습니다. */
     private static Answer http(String url, String form) {
         HttpURLConnection h = null;
         try {
@@ -193,7 +199,7 @@ final class Alerts {
             h.setInstanceFollowRedirects(false); // 토큰이 든 요청을 다른 곳으로 따라 보내지 않습니다
             if (form != null) {
                 h.setRequestMethod("POST"); h.setDoOutput(true);
-                h.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+                h.setRequestProperty("Content-Type", form.startsWith("{") ? "application/json" : "application/x-www-form-urlencoded");
                 h.setRequestProperty("Referer", MainActivity.WEB); // 웹 API 열쇠가 우리 사이트에서 온 요청만 받게 묶여 있어도 통하게 합니다
                 try (OutputStream o = h.getOutputStream()) { o.write(form.getBytes(StandardCharsets.UTF_8)); }
             }
@@ -211,17 +217,92 @@ final class Alerts {
         } catch (Exception e) { return new Answer(0, ""); } finally { if (h != null) h.disconnect(); }
     }
 
+    /** 이 휴대폰 번호. 한 사람이 휴대폰을 여럿 써도 섞이지 않게 합니다. */
+    static String device(Context c) {
+        SharedPreferences p = prefs(c);
+        synchronized (LOCK) {
+            String d = p.getString("dev", "");
+            if (d.isEmpty()) p.edit().putString("dev", d = java.util.UUID.randomUUID().toString().replace("-", "")).apply();
+            return d;
+        }
+    }
+
+    /** 푸시를 받을 주소가 바뀌었습니다. 다음 확인 때 서버에 다시 적습니다. */
+    static void renew() { synchronized (LOCK) { verified = 0; } last = 0; }
+
+    /**
+     * 서버에 맡길 수 있으면 맡기고 true. 서버가 5분 안에 돌았는지를 15분에 한 번 묻고, 그 사이에는 푸시만 기다립니다.
+     * 서버가 없거나 멈췄거나 푸시를 받을 수 없으면 false이고, 전처럼 휴대폰이 직접 봅니다. 그때 첫 확인은 기준만 잡습니다(muted).
+     */
+    private static boolean server(Context c, SharedPreferences p, int g, AlertConfig cfg, String auth, String db) throws Exception {
+        boolean was = p.getBoolean("srv", false);
+        if (cfg.app.isEmpty()) return was && settle(p, g, false, null);
+        String who; long now = SystemClock.elapsedRealtime();
+        synchronized (LOCK) {
+            if (g != gen) return true;
+            if (verified != 0 && now - verified < VERIFY) return was;
+            verified = now; who = me;
+        }
+        if (who.isEmpty()) return settle(p, g, false, null);
+        String root = db.substring(0, db.length() - "dev/".length()), q = "auth=" + URLEncoder.encode(auth, "UTF-8");
+        Answer beat = http(root + "srv/beat.json?" + q, null);
+        if (beat.code == 0 && was) return true; // 인터넷이 끊긴 동안에는 직접 볼 수도 없습니다. 이어지면 푸시가 옵니다
+        long at = 0; try { at = Long.parseLong(beat.body.trim()); } catch (NumberFormatException e) { /* 아직 돈 적이 없음 */ }
+        if (beat.code != 200 || Math.abs(ServerClock.now() / 1000 - at) > FRESH) return settle(p, g, false, null);
+        String push = null;
+        try { push = Push.source.token(c, cfg); } catch (Exception e) { Log.w("WhereUat", "푸시 주소를 받지 못함: " + e.getClass().getSimpleName()); }
+        if (push == null || push.isEmpty()) return settle(p, g, false, null);
+        String mine = root + "watch/" + URLEncoder.encode(who, "UTF-8") + "/" + device(c);
+        String body = new JSONObject().put("push", push).put("cfg", cfg.watch()).put("quiet", ShareService.prefs(c).getString("quiet", "")).toString();
+        Answer have = http(mine + "/push.json?" + q, null);
+        if (have.code == 0 && was) return true;
+        if (!body.equals(p.getString("put", null)) || have.code != 200 || !JSONObject.quote(push).equals(have.body.trim())) {
+            Answer a = http(mine + ".json?x-http-method-override=PUT&print=silent&" + q, body);
+            if (a.code / 100 != 2) return settle(p, g, false, null);
+        }
+        return settle(p, g, true, body);
+    }
+
+    /** 맡겼는지를 적어 두고 그대로 돌려줍니다. 그 사이 설정이 바뀌었으면 이번 확인은 그만둡니다(true). */
+    private static boolean settle(SharedPreferences p, int g, boolean on, String body) {
+        synchronized (LOCK) {
+            if (g != gen) return true;
+            if (on) p.edit().putBoolean("srv", true).putString("put", body).putBoolean("muted", true).apply(); else if (p.getBoolean("srv", false)) p.edit().remove("srv").apply();
+        }
+        return on;
+    }
+
+    /** 서버가 보낸 알림. 초절전 시간이거나 공유를 껐거나 휴대폰이 직접 보고 있으면 띄우지 않습니다. */
+    static void pushed(Context c, Map<String, String> d) {
+        SharedPreferences p = prefs(c);
+        String key = d.get("key"), name = d.get("name"), text = d.get("text");
+        if (!any(p) || !p.getBoolean("srv", false) || !ShareService.on(c) || ShareService.quiet(c) || key == null || name == null || text == null) return;
+        note(c, key, name, text, "1".equals(d.get("update")));
+    }
+
+    /** 알림을 모두 끄거나 로그아웃했을 때: 서버에 적어 둔 이 휴대폰을 지웁니다. json은 방금까지 쓰던 설정입니다. */
+    static void leave(Context c, String json, String tokenUrl, String db) throws Exception {
+        AlertConfig cfg = AlertConfig.parse(json);
+        if (cfg == null) return;
+        Answer a = http(tokenUrl + cfg.key, "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(cfg.rt, "UTF-8"));
+        if (a.code != 200 || prefs(c).contains("cfg")) return; // 그 사이 다시 켰으면 그대로 둡니다
+        JSONObject o = new JSONObject(a.body);
+        http(db.substring(0, db.length() - "dev/".length()) + "watch/" + URLEncoder.encode(o.getString("user_id"), "UTF-8") + "/" + device(c) + ".json?x-http-method-override=DELETE&print=silent&auth=" + URLEncoder.encode(o.getString("id_token"), "UTF-8"), "{}");
+    }
+
     /** 제목은 사람 이름. 같은 사람의 같은 알림(종류, 장소)은 새것이 옛것을 덮고, 누르면 지도를 엽니다. */
-    private static void note(Context c, AlertRules.Event e) {
+    private static void note(Context c, AlertRules.Event e) { note(c, e.key(), e.who.name, e.text(), e.update); }
+
+    private static void note(Context c, String key, String name, String text, boolean update) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        if (e.update) { // 도착 예상이 바뀐 것은 떠 있는 알림에서만 고칩니다
+        if (update) { // 도착 예상이 바뀐 것은 떠 있는 알림에서만 고칩니다
             boolean up = false;
-            for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) up |= e.key().equals(n.getTag());
+            for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) up |= key.equals(n.getTag());
             if (!up) return;
         }
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "가족 알림", NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent open = PendingIntent.getActivity(c, NOTE, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        nm.notify(e.key(), NOTE, new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.notif).setColor(0xFF4FDCA6).setAutoCancel(true).setOnlyAlertOnce(e.update).setShowWhen(true)
-                .setContentTitle(e.who.name).setContentText(e.text()).setContentIntent(open).build());
+        nm.notify(key, NOTE, new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.notif).setColor(0xFF4FDCA6).setAutoCancel(true).setOnlyAlertOnce(update).setShowWhen(true)
+                .setContentTitle(name).setContentText(text).setContentIntent(open).build());
     }
 }

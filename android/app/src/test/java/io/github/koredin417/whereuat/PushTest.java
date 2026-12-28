@@ -1,0 +1,153 @@
+package io.github.koredin417.whereuat;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.app.Application;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.os.SystemClock;
+
+import org.json.JSONObject;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowSystemClock;
+
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** 가족 확인을 서버에 맡기고, 서버가 멈추면 다시 직접 보는 부분. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34)
+public class PushTest {
+    private static final String DAD = "0123456789abcdef0123456789abcdef01234567", RT = "refresh-token-of-me";
+    private static final String CFG = "{\"key\":\"AIzaSy-test_key_0123456789abcdefghijklm\",\"rt\":\"" + RT + "\",\"app\":\"1:123456789012:android:0123456789abcdef\",\"project\":\"demo-app\","
+            + "\"people\":[{\"id\":\"u1\",\"name\":\"아빠\",\"token\":\"" + DAD + "\",\"arrive\":[\"p1\"]}],\"places\":[{\"id\":\"p1\",\"name\":\"집\",\"lat\":37.5,\"lon\":127.0,\"r\":150}]}";
+    private final Application c = RuntimeEnvironment.getApplication();
+    private final Push.Source real = Push.source;
+    private AlertsTest.Net net;
+
+    @Before public void setUp() throws Exception {
+        net = new AlertsTest.Net();
+        ServerClock.offset = System.currentTimeMillis() - SystemClock.elapsedRealtime();
+        ShareService.prefs(c).edit().putString("token", DAD).putBoolean("on", true).apply();
+        Push.source = (x, cfg) -> "PUSH-1";
+        net.put("/token", 200, "{\"id_token\":\"ID1\",\"expires_in\":\"3600\",\"refresh_token\":\"" + RT + "\",\"user_id\":\"me\"}");
+        net.put("/dev/" + DAD + ".json", 200, at(900));
+        beat(20);
+        String d = Alerts.device(c);
+        net.put("/watch/me/" + d + ".json", 200, "");
+        net.put("/watch/me/" + d + "/push.json", 200, "\"PUSH-1\"");
+        Alerts.set(c, CFG);
+    }
+    @After public void tearDown() throws Exception { Push.source = real; ServerClock.offset = ServerClock.NONE; net.close(); }
+
+    private static String at(double m) { return "{\"lat\":" + (37.5 + m / 111194.93) + ",\"lon\":127.0,\"acc\":20,\"tst\":" + System.currentTimeMillis() / 1000 + ",\"batt\":50}"; }
+    private void beat(long ago) { net.put("/srv/beat.json", 200, "" + (ServerClock.now() / 1000 - ago)); }
+    private void look() throws Exception { net.seen.clear(); Alerts.run(c, net.base() + "token?key=", net.base() + "dev/"); }
+    private long asked(String part) { return net.seen.stream().filter(s -> s.contains(part)).count(); }
+    private void pass(int min) { ShadowSystemClock.advanceBy(Duration.ofMinutes(min)); }
+    private List<Notification> notes() { return shadowOf(c.getSystemService(NotificationManager.class)).getAllNotifications(); }
+    private static Map<String, String> arrival() { Map<String, String> m = new HashMap<>(); m.put("key", "0:u1:p1"); m.put("name", "아빠"); m.put("text", "집에 도착했어요"); m.put("update", ""); return m; }
+
+    @Test public void serverAlive_takesOver_andPhoneStopsReadingFamily() throws Exception {
+        assertTrue(Alerts.on(c));
+        look();
+        assertEquals("가족 위치를 읽지 않는다", 0, asked("GET /dev/"));
+        assertFalse("1분마다 깨지 않는다", Alerts.on(c));
+        String put = net.seen.stream().filter(s -> s.startsWith("POST /watch/me/")).findFirst().get();
+        assertTrue(put.contains("x-http-method-override=PUT"));
+        JSONObject o = new JSONObject(put.substring(put.indexOf("\r\n\r\n") + 4));
+        assertEquals("PUSH-1", o.getString("push"));
+        assertEquals("아빠", new JSONObject(o.getString("cfg")).getJSONArray("people").getJSONObject(0).getString("name"));
+        assertFalse("로그인 정보는 서버로 가지 않는다", put.contains(RT) || put.contains("AIzaSy"));
+    }
+
+    @Test public void serverAlive_isAskedEveryFifteenMinutes_andNothingIsSentAgain() throws Exception {
+        look(); pass(10); look();
+        assertEquals(0, net.seen.size());
+        pass(6); beat(20); look();
+        assertEquals(1, asked("/srv/beat")); assertEquals(0, asked("POST /watch")); assertEquals(0, asked("GET /dev/"));
+    }
+
+    @Test public void serverStopped_phoneLooksAgain_andFirstLookOnlyRemembers() throws Exception {
+        look(); pass(16); beat(900);
+        net.put("/dev/" + DAD + ".json", 200, at(10));
+        look();
+        assertTrue(Alerts.on(c)); assertEquals(1, asked("GET /dev/")); assertTrue(notes().isEmpty());
+        net.put("/dev/" + DAD + ".json", 200, at(900).replace("\"tst\":", "\"tst\":1")); look();
+        net.put("/dev/" + DAD + ".json", 200, at(10).replace("\"tst\":", "\"tst\":2")); look();
+        assertEquals("집에 도착했어요", notes().get(0).extras.getString(Notification.EXTRA_TEXT));
+    }
+
+    @Test public void noServer_worksAsBefore() throws Exception {
+        net.put("/srv/beat.json", 401, "");
+        look();
+        assertEquals(1, asked("GET /dev/")); assertEquals(0, asked("POST /watch")); assertTrue(Alerts.on(c));
+        look();
+        assertEquals("없는 서버를 1분마다 찾지 않는다", 0, asked("/srv/beat"));
+    }
+
+    @Test public void cannotGetPushAddress_worksAsBefore() throws Exception {
+        Push.source = (x, cfg) -> { throw new java.io.IOException("SERVICE_NOT_AVAILABLE"); };
+        look();
+        assertEquals(1, asked("GET /dev/")); assertTrue(Alerts.on(c));
+    }
+
+    @Test public void withoutAppNumber_serverIsNeverAsked() throws Exception {
+        Alerts.set(c, CFG.replace("1:123456789012:android:0123456789abcdef", ""));
+        look();
+        assertEquals(0, asked("/srv/beat")); assertEquals(1, asked("GET /dev/"));
+    }
+
+    @Test public void changedSettingsOrAddress_areSentAtOnce() throws Exception {
+        look();
+        Alerts.set(c, CFG.replace("집", "회사")); look();
+        assertEquals(1, asked("POST /watch"));
+        Alerts.set(c, CFG.replace("집", "회사")); look(); // 앱을 열 때마다 같은 설정이 옵니다
+        assertEquals(0, asked("POST /watch"));
+        net.put("/watch/me/" + Alerts.device(c) + "/push.json", 200, "null"); // 서버가 지웠습니다
+        pass(16); beat(20); look();
+        assertEquals(1, asked("POST /watch"));
+    }
+
+    @Test public void offline_keepsWaitingForPush() throws Exception {
+        look(); pass(16); net.close();
+        Alerts.run(c, net.base() + "token?key=", net.base() + "dev/");
+        assertFalse(Alerts.on(c));
+    }
+
+    @Test public void push_showsTheNotification() throws Exception {
+        look(); Alerts.pushed(c, arrival());
+        assertEquals(1, notes().size());
+        assertEquals("아빠", notes().get(0).extras.getString(Notification.EXTRA_TITLE));
+        assertEquals("집에 도착했어요", notes().get(0).extras.getString(Notification.EXTRA_TEXT));
+    }
+
+    @Test public void push_isIgnoredInQuietHours_whenSharingIsOff_orWhenPhoneLooksItself() throws Exception {
+        Alerts.pushed(c, arrival());
+        look();
+        ShareService.prefs(c).edit().putBoolean("on", false).apply(); Alerts.pushed(c, arrival());
+        String now = new java.text.SimpleDateFormat("HH", java.util.Locale.US).format(new java.util.Date(ServerClock.now()));
+        int h = Integer.parseInt(now);
+        ShareService.prefs(c).edit().putBoolean("on", true).putString("quiet", String.format("%02d:00-%02d:00", h, (h + 2) % 24)).apply(); Alerts.pushed(c, arrival());
+        assertTrue(notes().isEmpty());
+        ShareService.prefs(c).edit().putString("quiet", "").apply(); Alerts.set(c, ""); Alerts.pushed(c, arrival());
+        assertTrue(notes().isEmpty());
+    }
+
+    @Test public void turnedOff_removesMeFromTheServer() throws Exception {
+        look(); Alerts.prefs(c).edit().remove("cfg").apply(); net.seen.clear();
+        Alerts.leave(c, CFG, net.base() + "token?key=", net.base() + "dev/");
+        assertEquals(1, asked("x-http-method-override=DELETE"));
+    }
+}

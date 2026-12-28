@@ -17,6 +17,7 @@ window.APP_CONFIG = {
     authDomain: 'whereuat-37e0d.firebaseapp.com',
     databaseURL: 'https://whereuat-37e0d-default-rtdb.asia-southeast1.firebasedatabase.app',
     projectId: 'whereuat-37e0d',
-    appId: '1:820276017416:web:3f81f0cac128a97f4114bd'
+    appId: '1:820276017416:web:3f81f0cac128a97f4114bd',
+    androidAppId: '' // Firebase에 등록한 Android 앱 번호(1:…:android:…). 넣으면 앱이 가족 확인을 worker/family-alerts.js에 맡기고 푸시로 받습니다
   }
 };
