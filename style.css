@@ -76,8 +76,8 @@ h2{font-size:18px;font-weight:600}
 /* 배터리: 되풀이하는 움직임은 opacity와 transform만 씁니다(화면을 다시 그리지 않아 배터리를 덜 씁니다) */
 .bat{position:relative;flex:none;width:28px;height:14px;margin-right:3px;color:var(--accent)}.bat.mid{color:var(--take)}.bat.low{color:var(--warn)}
 .bat svg{position:absolute;inset:0;width:31px;height:14px;overflow:visible}.frame{color:color-mix(in srgb,var(--ink) 40%,transparent)}/* 틀과 막대를 같은 칸에 그립니다: 따로 두면 화면 배율에 따라 서로 다르게 반올림되어 막대가 치우칩니다 */
-.fill{position:absolute;inset:0}.live .fill::before{content:"";position:absolute;left:2.750px;top:2.750px;width:var(--w);height:8.500px;border-radius:2px;box-shadow:0 0 19px 5px color-mix(in srgb,currentColor 20%,transparent)}
-.live .fill{animation:dim 2.5s linear var(--at,0s) infinite}@keyframes dim{0%,10%,90%,to{opacity:1}35%,65%{opacity:.8}}/* 사용자가 슬라이더로 고른 값 */
+.fill{position:absolute;inset:0}.live .fill::before{content:"";position:absolute;left:2.750px;top:2.750px;width:var(--w);height:8.500px;border-radius:2px;box-shadow:0 0 7px color-mix(in srgb,currentColor 85%,transparent)}
+.live .fill{animation:dim 5s ease-in-out var(--at,0s) infinite}@keyframes dim{0%,to{opacity:1}50%{opacity:.85}}/* 사용자가 슬라이더로 고른 값 */
 .btt{line-height:14px}.flist .btt{flex-direction:column;gap:5px;font-size:13px;line-height:13px}.flist .bat{margin:0}.flist .btt{margin-right:-6px}.flist .num{min-width:0;text-align:center}/* 가족 줄은 배터리 아래에 숫자 */.num{min-width:40px;text-align:right;white-space:nowrap}.low .num{color:var(--warn)}.btt.old>:not(.num){opacity:.55}.btt.old:not(.low)>.num{color:var(--soft)}/* 오래된 값: 그림만 흐리게, 숫자는 읽히게 */
 @media(prefers-reduced-motion:reduce){.live .fill{animation:none}}
 #people button:disabled{color:var(--soft);cursor:default}#people button:disabled i{background:none;border:2px solid var(--soft)}
@@ -194,7 +194,7 @@ h2{font-size:18px;font-weight:600}
 .fm>b{display:flex;align-items:center;gap:5px}.fm>b>span:first-child{overflow:hidden;text-overflow:ellipsis}.crown{flex:none;color:var(--take)}.crown svg{display:block}
 @keyframes drop{from{opacity:0;transform:translateY(-8px)}}#people{animation:drop .22s ease-out}
 .flist .off b{color:var(--soft)}.flist .off i{background:none;border:2px solid var(--walk);color:var(--soft)}
-.ctl button{display:inline-flex;align-items:center;justify-content:center;gap:7px}.ctl button.ico{width:44px;padding:0}#fam :is(.ctl,.srow) .red{color:var(--warn)}#fam .srow button.arm{background:none;border-color:var(--warn);color:var(--warn)}/* 얼굴에 붙은 상태 점 */.face{position:relative;width:32px;height:32px}#fam .face small{position:absolute;right:-4px;bottom:-4px;width:15px;height:15px;margin:0;border:0;border-radius:50%;display:grid;place-items:center;background:linear-gradient(var(--tile),var(--tile)),linear-gradient(var(--cardbg),var(--cardbg)),var(--bg);animation:none}#fam .face .onl::before{content:"";box-sizing:border-box;width:10px;height:10px;border-radius:50%;border:2px solid #8e99a6}#fam .face .on::before{border:0;background:var(--accent);animation:dim 2.5s linear var(--at,0s) infinite}#fam .face .ago::before{border:0;background:#8e99a6}#fam .face .moon{width:17px;height:17px}.face .moon svg{width:13px;height:13px}.when{margin-left:-4px;font-size:14px;color:var(--soft);white-space:nowrap}.flist .open .when{color:var(--ink)}
+.ctl button{display:inline-flex;align-items:center;justify-content:center;gap:7px}.ctl button.ico{width:44px;padding:0}#fam :is(.ctl,.srow) .red{color:var(--warn)}#fam .srow button.arm{background:none;border-color:var(--warn);color:var(--warn)}/* 얼굴에 붙은 상태 점 */.face{position:relative;width:32px;height:32px}#fam .face small{position:absolute;right:-4px;bottom:-4px;width:15px;height:15px;margin:0;border:0;border-radius:50%;display:grid;place-items:center;background:linear-gradient(var(--tile),var(--tile)),linear-gradient(var(--cardbg),var(--cardbg)),var(--bg);animation:none}#fam .face .onl::before{content:"";box-sizing:border-box;width:10px;height:10px;border-radius:50%;border:2px solid #8e99a6}#fam .face .on::before{border:0;background:var(--accent);animation:dim 5s ease-in-out var(--at,0s) infinite}#fam .face .ago::before{border:0;background:#8e99a6}#fam .face .moon{width:17px;height:17px}.face .moon svg{width:13px;height:13px}.when{margin-left:-4px;font-size:14px;color:var(--soft);white-space:nowrap}.flist .open .when{color:var(--ink)}
 .ctl .pri{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}.ctl .pri:hover{border-color:var(--ink)}
 .flist button.arm{background:none;border-color:var(--warn);color:var(--warn)}
 .sw{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:var(--r);padding:10px 14px}
@@ -349,7 +349,7 @@ h2{font-size:18px;font-weight:600}
 /* 끝낸 일의 체크, 다시 물을 때의 붉은 번짐, 연결된 점 */
 .did.did.did{color:var(--accent)}.did.pri.did{color:var(--onaccent)}.did svg path{stroke-dasharray:20;animation:drawn .32s var(--out)}@keyframes drawn{from{stroke-dashoffset:20}}
 .arm{animation:armed .6s var(--out)}.arm:has(.wipe){position:relative;animation:none}.wipe{position:absolute;inset:-1px;display:flex;align-items:center;justify-content:center;gap:inherit;border-radius:inherit;background:var(--warn);color:var(--bg)}@keyframes armed{from{background-color:color-mix(in srgb,var(--warn) 50%,transparent)}}
-.onl.on{animation:dim 2.5s linear var(--at,0s) infinite}/* 배터리와 같은 박자 */
+.onl.on{animation:dim 5s ease-in-out var(--at,0s) infinite}/* 배터리와 같은 박자 */
 #again.busy svg{animation:spin .7s linear infinite}
 :is(#famName,#famLink,#myName,#pop input){transition:border-color .22s var(--out)}
 /* 창: 아래 끝에서 올라오고 아래로 내려갑니다. 검색은 위에서. 닫힌 뒤에도 내려가는 동안만 남아 보입니다 */
