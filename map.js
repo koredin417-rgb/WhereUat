@@ -206,13 +206,14 @@ function move(dt) { // 새 도착 시각을 받으면 건너뛰지 않고 미끄
 }
 
 // ---------- 갱신. 그려진 차가 있고 지도가 보일 때만 움직임을 돌립니다
-let ticking = false, moved = 0, checked = 0, homed = false;
+let ticking = false, tidying = 0, moved = 0, checked = 0, homed = false;
 function update() {
   const x = LIVE && R[LIVE.rk] ? LIVE : null; checked = performance.now();
   draw(); roster(x, TT.now()); drawMe(x);
   if (!S.on && !homed && gps) { homed = true; if (!seen().length) fitFam(); } // 가족 위치를 아직 못 받았으면 먼저 내 위치를 보여 줍니다
   if (auto && !wide && !near && !follow && area()) refit();
-  tidy(); if (cars.length && !ticking && mapShown()) { ticking = true; moved = checked; requestAnimationFrame(frame); }
+  if (cars.length) tidying ||= requestAnimationFrame(() => { tidying = 0; tidy(); }); // 재는 일은 화면을 그리기 바로 앞에 한 번만
+  if (cars.length && !ticking && mapShown()) { ticking = true; moved = checked; requestAnimationFrame(frame); }
 }
 const mapShown = () => !phone.matches || $('app').dataset.tab !== 'fam';
 function frame(now) { // 차는 움직이는 동안 초마다 여러 번, 이름표와 내 위치는 1초마다 고칩니다. 화면이 꺼지면 브라우저가, 설정 탭에서는 여기서 멈춥니다
