@@ -163,6 +163,16 @@ public class PushTest {
         assertTrue("알림이 꺼져 있음을 알 수 있다", Alerts.blocked(c));
     }
 
+    @Test public void familyAlerts_vibrate_evenAfterUpdating_butStayOffIfTurnedOff() throws Exception {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new android.app.NotificationChannel("alerts", "가족 알림", NotificationManager.IMPORTANCE_DEFAULT)); // 1.15까지의 칸: 한번 만들면 진동을 바꿀 수 없습니다
+        look(); Alerts.pushed(c, arrival());
+        android.app.NotificationChannel ch = nm.getNotificationChannel(notes().get(0).getChannelId());
+        assertTrue(ch.shouldVibrate()); assertEquals("옛 칸은 지운다", 1, nm.getNotificationChannels().stream().filter(x -> "가족 알림".contentEquals(x.getName())).count());
+        nm.deleteNotificationChannel(ch.getId()); nm.createNotificationChannel(new android.app.NotificationChannel("alerts", "가족 알림", NotificationManager.IMPORTANCE_NONE));
+        assertTrue("꺼 둔 것은 업데이트 뒤에도 꺼져 있다", Alerts.blocked(c));
+    }
+
     @Test public void turnedOff_removesMeFromTheServer() throws Exception {
         look(); Alerts.prefs(c).edit().remove("cfg").apply(); net.seen.clear();
         Alerts.leave(c, CFG, net.base() + "token?key=", net.base() + "dev/");

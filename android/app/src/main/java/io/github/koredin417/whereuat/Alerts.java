@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class Alerts {
     static final int NOTE = 3, ASK = 5; // 알림 번호(공유 1, 업데이트 2와 겹치지 않게)와 알림 권한 요청 번호
     private static final String TOKEN = "https://securetoken.googleapis.com/v1/token?key="; // 로그인 정보는 여기로만 보냅니다
-    private static final String CHANNEL = "alerts";
+    private static final String CHANNEL = "family", OLD = "alerts"; // OLD: 진동이 없던 1.15까지의 칸
     private static final long EVERY = 60_000, IDLE = 60 * 60_000, EARLY = 5 * 60_000, VERIFY = 15 * 60_000, FRESH = 5 * 60; // 1분에 한 번만 보고(급한 것이 없으면 귀가 알림 설정만 1시간에 한 번), ID 토큰은 끝나기 5분 전에 다시 받습니다
     private static final int MAX = 32 * 1024;
 
@@ -299,11 +299,23 @@ final class Alerts {
     }
 
     /** 제목은 사람 이름. 같은 사람의 같은 알림(종류, 장소)은 새것이 옛것을 덮고, 누르면 지도를 엽니다. */
+    /** 진동하는 "가족 알림" 칸. 만든 칸의 진동은 앱이 바꿀 수 없어 새 칸을 만들고 옛 칸은 지웁니다. 사용자가 꺼 두었거나 조용히 해 둔 것은 이어받습니다. */
+    private static NotificationChannel channel(NotificationManager nm) {
+        NotificationChannel ch = nm.getNotificationChannel(CHANNEL), old = nm.getNotificationChannel(OLD);
+        if (ch == null) {
+            ch = new NotificationChannel(CHANNEL, "가족 알림", old == null ? NotificationManager.IMPORTANCE_DEFAULT : old.getImportance());
+            ch.setVibrationPattern(new long[]{0, 300, 150, 300}); ch.enableVibration(true);
+            nm.createNotificationChannel(ch);
+        }
+        if (old != null) nm.deleteNotificationChannel(OLD);
+        return ch;
+    }
+
     /** 휴대폰 설정에서 이 앱의 알림이나 "가족 알림"이 꺼져 있는지. */
     static boolean blocked(Context c) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        NotificationChannel ch = nm.getNotificationChannel(CHANNEL);
-        return !nm.areNotificationsEnabled() || ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE;
+        NotificationChannel ch = channel(nm);
+        return !nm.areNotificationsEnabled() || ch.getImportance() == NotificationManager.IMPORTANCE_NONE;
     }
 
     private static void note(Context c, AlertRules.Event e) { note(c, e.key(), e.who.name, e.text(), e.update); }
@@ -315,7 +327,7 @@ final class Alerts {
             for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) up |= key.equals(n.getTag());
             if (!up) return;
         }
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "가족 알림", NotificationManager.IMPORTANCE_DEFAULT));
+        channel(nm);
         PendingIntent open = PendingIntent.getActivity(c, NOTE, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         nm.notify(key, NOTE, new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.notif).setColor(0xFF4FDCA6).setAutoCancel(true).setOnlyAlertOnce(update).setShowWhen(true)
                 .setContentTitle(name).setContentText(text).setContentIntent(open).build());

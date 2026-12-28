@@ -325,11 +325,11 @@ public class AlertsTest {
         Notification n = notes().get(0);
         assertEquals("아빠", n.extras.getString(Notification.EXTRA_TITLE));
         assertEquals("집에 도착했어요", n.extras.getString(Notification.EXTRA_TEXT));
-        assertEquals("alerts", n.getChannelId());
+        assertEquals("family", n.getChannelId());
         assertEquals(0, n.flags & Notification.FLAG_ONGOING_EVENT);
         assertEquals(MainActivity.class.getName(), shadowOf(n.contentIntent).getSavedIntent().getComponent().getClassName());
-        assertEquals("가족 알림", c.getSystemService(NotificationManager.class).getNotificationChannel("alerts").getName());
-        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, c.getSystemService(NotificationManager.class).getNotificationChannel("alerts").getImportance());
+        assertEquals("가족 알림", c.getSystemService(NotificationManager.class).getNotificationChannel("family").getName());
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, c.getSystemService(NotificationManager.class).getNotificationChannel("family").getImportance());
 
         look(); // 같은 위치로는 다시 알리지 않습니다
         assertEquals(1, notes().size());

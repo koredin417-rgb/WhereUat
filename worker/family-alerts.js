@@ -135,7 +135,7 @@ export async function run(env, now = Date.now(), get = fetch) {
 }
 export const forget = () => { pass = null; }; // 시험용
 
-/** 앱이 묻는 것: GET은 내 기록, POST는 내 휴대폰으로 시험 알림. 누구인지는 그 로그인으로 Firebase에서 내 것을 읽을 수 있는지로 확인합니다. */
+/** 앱이 묻는 것: GET은 내 기록, POST는 내 휴대폰으로, POST ?all은 가족 모두의 휴대폰으로 시험 알림. 누구인지는 그 로그인으로 Firebase에서 내 것을 읽을 수 있는지로 확인합니다. */
 async function mine(request, env, tok) {
   const json = (o, status = 200) => Response.json(o, { status, headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } }), db = env.DB_URL || DB, q = env.DB_QUERY ? env.DB_QUERY + '&' : '?', now = Date.now();
   let u = ''; try { u = JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).user_id; } catch (e) { /* 아래에서 거절 */ }
@@ -144,7 +144,15 @@ async function mine(request, env, tok) {
     const auth = { Authorization: 'Bearer ' + await login(env, fetch) }, read = async p => { const r = await fetch(`${db}${p}.json${env.DB_QUERY || ''}`, { headers: auth }); if (!r.ok) throw Error('db ' + r.status); return r.json(); };
     const [beat, log, watch] = await Promise.all(['srv/beat', 'srv/log/' + u, 'watch/' + u].map(read)), to = Object.values(obj(watch)).filter(x => str(x?.push)).slice(0, 5), out = { beat, phones: to.length, log: recent(log, now) };
     if (request.method !== 'POST') return json(out);
-    if (out.log.some(x => x.k === 'test' && now / 1000 - x.t < 30)) return json({ ...out, sent: 0, wait: true });
+    if (out.log.some(x => (x.k === 'test' || x.k === 'fam') && now / 1000 - x.t < 30)) return json({ ...out, sent: 0, wait: true });
+    if (new URL(request.url).searchParams.has('all')) { // 명단에 내가 있는 가족에게만 보냅니다. 직접 누른 것이라 초절전 시간에도 갑니다
+      const f = str(await read('users/' + u)), mem = /^[\w-]{1,64}$/.test(f) ? obj(await read(`families/${f}/members`)) : {}; if (!mem[u]) return json({ ...out, sent: 0, fam: [] });
+      const t = Math.floor(now / 1000), who = Object.keys(mem).filter(x => /^[\w-]{1,128}$/.test(x)).slice(0, 10), text = `${name(mem[u].name, '가족')}님이 보낸 시험 알림입니다`;
+      out.fam = await Promise.all(who.map(async m => { const ph = Object.values(obj(m === u ? watch : await read('watch/' + m))).filter(x => str(x?.push)).slice(0, 2), rs = await Promise.all(ph.map(x => send(env, fetch, auth, x.push, { key: '9:test:', name: 'WhereUat', text }))); return { u: m, phones: ph.length, sent: rs.filter(r => r?.ok).length, c: rs.find(r => !r?.ok)?.status || 0 }; }));
+      out.sent = out.fam.reduce((n, x) => n + x.sent, 0); const put = {};
+      for (const x of out.fam) if (x.u === u || x.phones) put['srv/log/' + x.u] = [{ t, k: x.u === u ? 'fam' : 'test', c: x.u === u ? out.sent ? 200 : 0 : x.sent ? 200 : x.c }, ...(x.u === u ? out.log : recent(await read('srv/log/' + x.u), now))].slice(0, LOGS);
+      out.log = put['srv/log/' + u]; await fetch(`${db}.json${q}print=silent`, { method: 'PATCH', headers: auth, body: JSON.stringify(put) }); return json(out);
+    }
     const res = await Promise.all(to.map(x => send(env, fetch, auth, x.push, { key: '9:test:', name: 'WhereUat', text: '시험 알림입니다. 서버에서 잘 왔어요' })));
     out.sent = res.filter(r => r?.ok).length; if (res.length) { out.log = [...res.map(r => ({ t: Math.floor(now / 1000), k: 'test', c: r?.status || 0 })), ...out.log].slice(0, LOGS); await fetch(`${db}srv/log/${u}.json${q}print=silent`, { method: 'PUT', headers: auth, body: JSON.stringify(out.log) }); }
     return json(out);
