@@ -79,7 +79,7 @@ h2{font-size:18px;font-weight:600}
 .bat svg{position:absolute;inset:0;width:31px;height:14px;overflow:visible}.frame{color:color-mix(in srgb,var(--ink) 40%,transparent)}/* 틀과 막대를 같은 칸에 그립니다: 따로 두면 화면 배율에 따라 서로 다르게 반올림되어 막대가 치우칩니다 */
 .fill{position:absolute;inset:0}.live .fill::before{content:"";position:absolute;left:2.750px;top:2.750px;width:var(--w);height:8.500px;border-radius:2px;box-shadow:0 0 19px 5px color-mix(in srgb,currentColor 20%,transparent)}
 .live .fill{animation:dim 2.5s linear var(--at,0s) infinite}@keyframes dim{0%,10%,90%,to{opacity:1}35%,65%{opacity:.8}}/* 사용자가 슬라이더로 고른 값 */
-.btt{line-height:14px}.flist .btt{translate:0 -.7px}/* 한글 이름은 줄 가운데보다 조금 위에 놓입니다 */.num{min-width:40px;text-align:right}.low .num{color:var(--warn)}.btt.old{opacity:.55}
+.btt{line-height:14px}.flist .btt{flex-direction:column;gap:5px;font-size:13px;line-height:13px}.flist .bat{margin:0}.flist .num{min-width:0;text-align:center}/* 가족 줄은 배터리 아래에 숫자 */.num{min-width:40px;text-align:right}.low .num{color:var(--warn)}.btt.old{opacity:.55}
 @media(prefers-reduced-motion:reduce){.live .fill{animation:none}}
 #people button:disabled{color:var(--soft);cursor:default}#people button:disabled i{background:none;border:2px solid var(--soft)}
 #people .state{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--accent)}#people .state::after{content:"›";font-size:20px;line-height:1}
@@ -183,7 +183,7 @@ h2{font-size:18px;font-weight:600}
 #famLink{flex:1 1 160px}#famName,#famLink,#myName{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;width:150px}:is(#famName,#famLink,#myName):focus{outline:0;border-color:var(--accent)}
 .flist li{border-top:1px solid var(--line)}.flist li:last-child{border-bottom:1px solid var(--line)}
 /* 지도 위 목록과 같은 순서: 얼굴, 이름, 배터리, 상태 */
-.flist .fm{grid-template-columns:32px minmax(0,1fr) 80px minmax(60px,auto) 12px;width:calc(100% + 2*var(--pp));margin:0 calc(-1*var(--pp));padding:9px var(--pp);border:0;border-radius:0;background:none;text-align:left;font-weight:400}.flist .fm:hover{background:var(--panel2)}.fm>b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#fam .fm small{text-align:right;white-space:nowrap}.flist .fm:focus-visible{outline-offset:-2px}
+.flist .fm{grid-template-columns:32px minmax(0,1fr) 34px 70px 12px;column-gap:12px;width:calc(100% + 2*var(--pp));margin:0 calc(-1*var(--pp));padding:9px var(--pp);border:0;border-radius:0;background:none;text-align:left;font-weight:400}.flist .fm:hover{background:var(--panel2)}.fm>b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#fam .fm small{text-align:right;white-space:nowrap}.flist .fm:focus-visible{outline-offset:-2px}
 .fm:not([aria-expanded])::after{visibility:hidden}
 .fm::after{content:"";width:8px;height:8px;margin:-4px 0 0;justify-self:center;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .22s}.open>.fm::after{transform:translateY(4px) rotate(225deg)}
 .flist i{width:32px;height:32px;font-size:14px;border-radius:50%;background:color-mix(in srgb,var(--c) 80%,#000);color:#fff;font-style:normal;font-weight:700;display:grid;place-items:center;flex:none}.flist small{display:block}
@@ -195,7 +195,7 @@ h2{font-size:18px;font-weight:600}
 .fm>b{display:flex;align-items:center;gap:5px}.fm>b>span:first-child{overflow:hidden;text-overflow:ellipsis}.crown{flex:none;color:var(--take)}.crown svg{display:block}
 @keyframes drop{from{opacity:0;transform:translateY(-8px)}}#people{animation:drop .22s ease-out}
 .flist .off b{color:var(--soft)}.flist .off i{background:none;border:2px solid var(--walk);color:var(--soft)}
-.ctl button{display:inline-flex;align-items:center;justify-content:center;gap:7px}.ctl button.ico{width:44px;padding:0}.ctl button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}#fam :is(.ctl,.srow) .red{color:var(--warn)}#fam .srow button.arm{background:none;border-color:var(--warn);color:var(--warn)}.stt{display:inline-flex!important;align-items:center;justify-content:flex-end;gap:6px}
+.ctl button{display:inline-flex;align-items:center;justify-content:center;gap:7px}.ctl button.ico{width:44px;padding:0}.ctl button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}#fam :is(.ctl,.srow) .red{color:var(--warn)}#fam .srow button.arm{background:none;border-color:var(--warn);color:var(--warn)}.stt{display:grid!important;grid-template-columns:16px 1fr;align-items:center;gap:6px;text-align:left!important}#fam .stt>*{justify-self:center;margin:0}#fam .stt>span{justify-self:start}#fam .ago{border:0;background:color-mix(in srgb,var(--soft) 60%,var(--panel))}
 .ctl .pri{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}.ctl .pri:hover{border-color:var(--ink)}
 .ctl.quiet{gap:4px;margin:0 -10px}.ctl.quiet button{background:none;border-color:transparent;color:var(--soft);padding:0 10px;font-size:15px}.ctl.quiet button:hover{color:var(--ink);background:var(--panel2)}
 .ctl button.arm,.ctl.quiet button.arm,.flist button.arm{background:none;border-color:var(--warn);color:var(--warn)}

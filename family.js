@@ -324,7 +324,7 @@ function useLink() { // 앱에서는 초대 링크가 브라우저로 열리므�
   linkBox.value = ''; history.replaceState(null, '', location.pathname + '#join-' + m[1] + '-' + m[2]);
 }
 async function rename() { const n = nameBox.value.trim().slice(0, 20); if (!n) return; await set(`families/${fid}/members/${user.uid}/name`, n); naming = false; finish('name'); }
-const stat = st => { const e = dotOr(st); return e.matches('.onl') ? h('small', { className: 'stt' }, st, h('i', { className: e.className })) : e; }; // 가족 줄에는 점과 함께 글로도
+const stat = st => { const e = dotOr(st); return h('small', { className: 'stt' }, ...(e.matches('.moon') ? [e] : [h('i', { className: e.matches('.onl') ? e.className : 'onl ago' }), h('span', { textContent: st })])); }; // 가족 줄: 점과 글자가 줄마다 같은 자리에 섭니다. 절전 중은 초승달만
 const account = () => [sec('계정'), card(line('Google 계정', user.email || user.displayName || '로그인됨', (b => { b.classList.add('red'); return b; })(icb(btn('', () => A.signOut(auth)), 'out', '로그아웃'))))];
 function about() { // 앱 안에서는 설치된 버전과 업데이트를 여기서 바로 봅니다. 브라우저에서는 설치 파일을 받을 수 있게 합니다
   const apk = window.APP_CONFIG.androidApp, v = appVer ? '최신 버전 ' + appVer : '';
@@ -402,7 +402,7 @@ function draw() {
       const head = h('button', { className: 'fm', onclick: () => { // 누르면 그 줄만 펼칩니다(탭은 그대로). 다시 그리지 않고 클래스만 바꿔야 움직임이 이어집니다
         sel = sel === m.u ? null : m.u; for (const x of li.parentNode.children) { const on = x === li && sel === m.u; x.classList.toggle('open', on); x.firstChild.setAttribute('aria-expanded', on); }
       } }, dot, h('b', {}, h('span', { textContent: label(m) }), fam.owner === m.u ? crown() : null), m.loc?.batt >= 0 ? battery(m.loc.batt, 'set' + m.u, state(m.loc)) : h('span'),
-        stat(!m.loc && self && on ? '위치 기다리는 중' : state(m.loc)));
+        stat(!m.loc && self && on ? '찾는 중' : state(m.loc)));
       li.style.setProperty('--c', m.color);
       head.setAttribute('aria-expanded', sel === m.u); head.setAttribute('aria-controls', id);
       const row = (k, v) => h('p', {}, h('small', { textContent: k }), h('b', { textContent: v }));
