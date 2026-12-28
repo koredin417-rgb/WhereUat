@@ -28,6 +28,7 @@ window.TT = (() => {
     if (!r.ok) throw Error('시간표 ' + r.status);
     return (await r.json()).stopTimes || [];
   }
+  function nearest(l, q) { const far = x => (x.place.lat - q[0]) ** 2 + ((x.place.lon - q[1]) * .8) ** 2; return l.reduce((a, b) => far(b) < far(a) ? b : a); } // q에서 가장 가까운 정류장의 차
   async function fetchLeg(s, t, early) {
     const hit = x => s.names.some(n => s.sub ? x.routeShortName === n || x.routeShortName.endsWith(n) : x.routeShortName === n), at = x => x.place.lat + ',' + x.place.lon;
     const both = rail => Promise.all([board(s.fp, t, s.sub ? 200 : 60, s.sub && !early ? 300 : 600, early, rail), board(s.tp, t + s.min * (early ? 1.8 : .4), s.sub ? 200 : 90, 600, early, rail)]);
@@ -42,14 +43,14 @@ window.TT = (() => {
       own = own.filter(x => way(x) ?? (heads.get(x.headsign)[0] > 0 && !heads.get(x.headsign)[1]));
     } else if (own.length) {
       // 버스는 정류장이 곧 방향입니다. 하차 정류장이 자료에 없는 새 정류장이면 가장 가까운 정류장을 고릅니다.
-      const far = x => (x.place.lat - s.fp[0]) ** 2 + ((x.place.lon - s.fp[1]) * .8) ** 2, sure = own.filter(way), pick = (sure.length ? sure : own).reduce((a, b) => far(b) < far(a) ? b : a);
+      const sure = own.filter(way), pick = nearest(sure.length ? sure : own, s.fp);
       if (own.filter(x => at(x) === at(pick)).length < 6) own = own.concat((await board(pick.place.stopId, t, 1, 600, early).catch(() => [])).filter(x => hit(x) && x.place.scheduledDeparture)); // 붐비는 정류장은 다른 노선에 밀려 몇 편만 옵니다
       own = own.filter(x => at(x) === at(pick) && way(x) !== false);
     }
     let back = 0;
     if (!s.sub && !own.length) { // 타는 정류장이 자료에 없으면 내리는 정류장 시각에서 거꾸로 셉니다
-      const far = x => (x.place.lat - s.tp[0]) ** 2 + ((x.place.lon - s.tp[1]) * .8) ** 2, C = B.filter(x => hit(x) && x.place.scheduledDeparture);
-      if (C.length) { const pick = C.reduce((a, b) => far(b) < far(a) ? b : a); own = C.filter(x => at(x) === at(pick)); back = s.min; }
+      const C = B.filter(x => hit(x) && x.place.scheduledDeparture);
+      if (C.length) { const pick = nearest(C, s.tp); own = C.filter(x => at(x) === at(pick)); back = s.min; }
     }
     const seen = new Set(), list = own.map(x => ({ e: back ? 1 : 0, t: mins(x.place.scheduledDeparture) - back, n: s.sub ? s.names[0] : x.routeShortName, h: x.headsign, id: x.tripId, r: s.sub && way(x) ? arr.get(x.tripId) - mins(x.place.scheduledDeparture) : null })).sort((a, b) => a.t - b.t).filter(r => { const k = r.n + Math.round(r.t); return !seen.has(k) && seen.add(k); });
     const ids = back ? [] : [...new Set(own.map(x => String(x.place.stopId).match(/_(\d{9})$/)?.[1]).filter(Boolean))].slice(0, 3); // 경기버스 실시간 조회에 쓰는 정류장 번호
@@ -58,7 +59,6 @@ window.TT = (() => {
   }
   // ---- 차가 타는 정류장까지 오는 길: [위도, 경도, 타는 시각보다 몇 분 전]을 먼저 지나는 순서대로 돌려줍니다
   const AT = { 운정중앙: [37.71615, 126.72829], 킨텍스: [37.67, 126.748], 대곡: [37.6316, 126.811], 연신내: [37.619, 126.921], 서울역: [37.55542, 126.97259], 수서: [37.4856, 127.1044], 성남: [37.3947, 127.1207], 구성: [37.2989, 127.1057], 동탄: [37.2001, 127.0957] };
-  const far = (a, b) => Math.hypot((a[1] - b[1]) * 88.3, (a[0] - b[0]) * 110.95);
   function shape(g) { // 지도에 그리는 선을 압축한 글자를 좌표로 풉니다
     const out = [], k = 10 ** (g?.precision ?? 6), s = g?.points || ''; let i = 0, p = [0, 0];
     while (i < s.length) { p = p.map(v => { let b, n = 0, m = 1; do { b = s.charCodeAt(i++) - 63; n += (b & 31) * m; m *= 32; } while (b >= 32); return v + (n % 2 ? -(n + 1) / 2 : n / 2); }); out.push([p[0] / k, p[1] / k]); }
@@ -70,13 +70,13 @@ window.TT = (() => {
     const L = (await r.json()).legs[0], line = shape(L.legGeometry), out = []; let at = 0;
     const all = [L.from, ...L.intermediateStops, L.to], T = all.map(z => mins(z.scheduledDeparture || z.scheduledArrival) - x.t), pt = z => [z.lat, z.lon];
     let me = T.findIndex(s => s > -.01); if (me < 0) me = all.length - 1; // 타는 정류장. 같은 분에 서는 정류장이 이어지면 타는 곳에 가까운 쪽입니다
-    for (let j = me + 1; j < all.length && T[j] < .01; j++) if (far(pt(all[j]), stop) < far(pt(all[me]), stop)) me = j;
+    for (let j = me + 1; j < all.length && T[j] < .01; j++) if (km(pt(all[j]), stop) < km(pt(all[me]), stop)) me = j;
     halts.set(x.id, all.slice(0, me).map((z, j) => ({ n: z.name, p: pt(z), lead: Math.max(0, -T[j]) })).reverse());
     for (let j = 0; j <= me; j++) {
       const z = all[j], s = j === me ? 0 : Math.min(-.02, T[j]), p = j === me ? stop : pt(z), a = out.at(-1); let best = at, bd = 1e9, run = 0;
       if (a) { // 앞 정류장부터 이 정류장까지의 길을 따라가며 시간을 거리에 나눕니다
-        for (let i = at; i < line.length && run < far(a, p) * 3 + .5; i++) { if (i > at) run += far(line[i - 1], line[i]); const d = far(line[i], p); if (d < bd) { bd = d; best = i; } }
-        const seg = [a, ...(bd < .3 ? line.slice(at + 1, best) : []), p], ls = seg.slice(1).map((q, i) => far(seg[i], q)), tot = ls.reduce((m, n) => m + n, 0) || 1, end = Math.min(0, s); let acc = 0;
+        for (let i = at; i < line.length && run < km(a, p) * 3 + .5; i++) { if (i > at) run += km(line[i - 1], line[i]); const d = km(line[i], p); if (d < bd) { bd = d; best = i; } }
+        const seg = [a, ...(bd < .3 ? line.slice(at + 1, best) : []), p], ls = seg.slice(1).map((q, i) => km(seg[i], q)), tot = ls.reduce((m, n) => m + n, 0) || 1, end = Math.min(0, s); let acc = 0;
         for (let i = 1; i < seg.length; i++) { acc += ls[i - 1]; out.push([seg[i][0], seg[i][1], a[2] + (end - a[2]) * acc / tot]); }
         if (bd < .3) at = best;
       } else out.push([p[0], p[1], Math.min(0, s)]);
@@ -118,7 +118,7 @@ window.TT = (() => {
     if (s.sub ? !c.subway : !c.bus) return null;
     try {
       const list = await post(s.sub ? { live: 'subway', line: s.names[0], station: stn(s.from), next: stn(s.stops[1] || s.to) } : { live: 'bus', ids: s.ids || [], at: s.fp, names: s.names }), n = now();
-      return list.length ? { at: n, list: list.map(x => ({ t: n + x.sec / 60, n: x.name || s.names[0], left: x.left, h: x.head })).sort((a, b) => a.t - b.t) } : null;
+      return list.length ? { at: n, list: list.map(x => ({ t: n + x.sec / 60, n: x.name || s.names[0], h: x.head })).sort((a, b) => a.t - b.t) } : null;
     } catch (e) { console.warn(e); return null; }
   }
   // GTX-A 열차의 지금 위치 (역 단위)

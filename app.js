@@ -27,7 +27,7 @@ function render() {
   for (const k of ks) res[k] = compute(k, by);
   const fast = ks.slice().sort(VIEW.order(res))[0], rk = R[S.route] ? S.route : fast, x = res[rk], open = !!x && S.open && rk === S.route;
   if (x && S.route) remember(rk, x.st, x.exp); else mem = null;
-  LIVE = x ? { rk, st: x.st, exp: x.exp, t0: x.t, done: x.st.leg >= R[rk].legs.length } : null;
+  LIVE = x ? { rk, st: x.st, exp: x.exp, done: x.st.leg >= R[rk].legs.length } : null;
   $('list').hidden = open; $('detail').hidden = !open; $('app').dataset.open = open ? 'on' : 'off'; $('grab').setAttribute('aria-label', open ? '경로 접기' : '경로 자세히 보기');
   keepFocus(() => { if (open) VIEW.detail(rk, x.st, x.exp, x.t); else VIEW.list(res, fast, by, { busy, err }); }); $('again').classList.toggle('busy', busy); if (!open && !busy) MO.rise($('list'));
   VIEW.geo(x?.st, gpsMsg, gpsOff); drawAsk(); if (!open) keepCard(rk); window.kk?.sync(); window.familyEta?.();

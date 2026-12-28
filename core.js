@@ -222,19 +222,19 @@ function posOf(rk, st) { // locate의 반대: 진행 비율을 지도 위 좌표
 function stateOf(rk) { // 이 경로에서 지금 어디까지 왔는지
   const r = R[rk], n = r.legs.length;
   if (!live()) return { leg: 0, f: 0 };
-  if (!gps) return { leg: Math.min(S.man.leg, n), f: 0, man: true };
+  if (!gps) return { leg: Math.min(S.man.leg, n), f: 0 };
   const age = (Date.now() - gps.at) / 6e4, m = mem?.rk === rk ? mem : null, L = m && r.legs[m.leg];
   if (L?.sub && age > .75) { // 지하에서 신호가 끊기면 마지막 위치에서 열차 속도로 이어 갑니다. 버스는 막힐 수 있어 마지막 위치에 둡니다
     const f = m.riding ? m.f + age / L.ride : m.dep && TT.now() > m.dep ? (TT.now() - m.dep) / L.ride : 0;
-    if (f > 0) return { leg: m.leg, f: Math.min(.98, Math.max(.01, f)), est: true, d: 0 };
+    if (f > 0) return { leg: m.leg, f: Math.min(.98, Math.max(.01, f)), est: true };
   }
   const b = locate(rk, gps.lat, gps.lon);
   if (b.d > Math.max(.4, gps.acc / 1000 * 1.5)) return { leg: 0, f: 0, off: b.d };
   if (!isRide(r.legs[b.leg])) return b;
   const on = m?.riding && m.leg === b.leg, near = km([gps.lat, gps.lon], r.nodes[b.leg].p), fast = gps.v > 3;
-  if (!on && !fast && (near < .15 || b.f < .04)) return { leg: b.leg, f: 0, d: b.d }; // 정류장에서 기다리는 중
-  if (b.f > .985) return { leg: b.leg + 1, f: 0, d: b.d };
-  return { leg: b.leg, f: Math.max(.01, b.f), d: b.d, riding: true };
+  if (!on && !fast && (near < .15 || b.f < .04)) return { leg: b.leg, f: 0 }; // 정류장에서 기다리는 중
+  if (b.f > .985) return { leg: b.leg + 1, f: 0 };
+  return { leg: b.leg, f: Math.max(.01, b.f) };
 }
 function remember(rk, st, exp) {
   if (st.est || st.off) return;
