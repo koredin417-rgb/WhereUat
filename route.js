@@ -11,9 +11,9 @@ window.ROUTES = (() => {
     let r, j;
     try { r = await fetch(window.APP_CONFIG.routeApi, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from: from.map(Number), to: to.map(Number) }), signal: AbortSignal.timeout?.(20000) }); j = await r.json(); }
     catch (e) { throw Error('길찾기 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'); }
-    if (r.ok) return j;
-    if (j.error === 'nokey') throw Error('길찾기 서버에 카카오 REST API 키가 아직 없습니다.');
-    if (j.error === 'kakao') throw Error(j.code === -10 ? '오늘 카카오 길찾기 무료 한도를 다 썼습니다. 내일 다시 시도해 주세요.' : `카카오가 요청을 거절했습니다 (${j.code}). ${j.message}`);
+    if (r.ok && j) return j;
+    if (j?.error === 'nokey') throw Error('길찾기 서버에 카카오 REST API 키가 아직 없습니다.');
+    if (j?.error === 'kakao') throw Error(j.code === -10 ? '오늘 카카오 길찾기 무료 한도를 다 썼습니다. 내일 다시 시도해 주세요.' : `카카오가 요청을 거절했습니다 (${j.code}). ${j.message}`);
     throw Error('길찾기 서버가 요청을 처리하지 못했습니다.');
   }
 
@@ -31,7 +31,7 @@ window.ROUTES = (() => {
   }
   function convert(j) {
     const seen = new Set();
-    return (j.routes || []).slice().sort((a, b) => a.properties.totalTime - b.properties.totalTime).flatMap(r => {
+    return (j.routes || []).filter(r => r?.properties && r.steps?.every(s => s?.properties)).sort((a, b) => a.properties.totalTime - b.properties.totalTime).flatMap(r => {
       const steps = r.steps.map(step), rides = steps.filter(s => s && s.k === 't');
       const sig = rides.map(s => s.names[0] + s.from).join('>');
       if (!rides.length || steps.includes(null) || seen.has(sig)) return [];
@@ -41,7 +41,7 @@ window.ROUTES = (() => {
 
   return {
     ready: () => !!window.APP_CONFIG?.routeApi,
-    get(a, b) { const k = id(a, b), v = read()[k] || held[k]; return v && v.at > Date.now() - DAYS * 864e5 ? v : null; },
+    get(a, b) { const k = id(a, b), v = held[k] || read()[k]; return v && v.at > Date.now() - DAYS * 864e5 ? v : null; },
     async find(a, b) {
       const j = await ask(a, b), paths = j.status === 'OK' ? convert(j) : [], v = { at: Date.now(), paths };
       if (!paths.length) {
@@ -51,6 +51,7 @@ window.ROUTES = (() => {
       const url = j.properties?.landingURL; if (/^https:\/\/map\.kakao\.com\//.test(url || '')) v.url = url;
       const c = read(), k = id(a, b); c[k] = v; held = { [k]: v }; Object.keys(c).sort((x, y) => c[y].at - c[x].at).slice(6).forEach(x => delete c[x]);
       store(CACHE, c);
+      return v;
     }
   };
 })();
