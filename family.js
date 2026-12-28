@@ -4,7 +4,7 @@ const $f = document.getElementById('fam'), cfg = window.APP_CONFIG?.firebase;
 const COLORS = ['#1a5fc4', '#2a9148', '#e0700f', '#8a3f9c', '#00838f', '#c2185b', '#6d4c41', '#455a64'];
 const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
-const btn = (t, fn) => h('button', { textContent: t, onclick: async () => { try { msg = shook = ''; await fn(); } catch (e) { console.error(e); msg = '처리하지 못했습니다: ' + (e.code || e.message); } draw(); } });
+const btn = (t, fn) => h('button', { textContent: t, onclick: async () => { try { msg = shook = ''; await fn(); } catch (e) { console.error(e); msg = '처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; } draw(); } });
 
 const icb = (b, n, t, only) => { b.innerHTML = ic(n); if (only) { b.classList.add('ico'); b.setAttribute('aria-label', t); b.title = t; } else b.append(h('span', { textContent: t })); return b; }; // 아이콘만, 또는 아이콘과 글
 const pri = b => { b.classList.add('pri'); return b; };
@@ -55,7 +55,7 @@ function tellApp() {
 }
 const login = () => APP ? APP.login() : A.signInWithPopup(auth, new A.GoogleAuthProvider()); // 앱 안의 화면에서는 Google이 로그인 창을 막아, 앱이 대신 로그인해 토큰을 넘겨 줍니다
 let wake = () => {}; // 끊어 둔 서버 연결을 다시 잇기 (아래에서 정합니다)
-window.whereuatLogin = t => (wake(), A.signInWithCredential(auth, A.GoogleAuthProvider.credential(t))).catch(e => { console.error(e); msg = '로그인하지 못했습니다: ' + (e.code || e.message); draw(); });
+window.whereuatLogin = t => (wake(), A.signInWithCredential(auth, A.GoogleAuthProvider.credential(t))).catch(e => { console.error(e); msg = '로그인하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; draw(); });
 window.whereuatLoginFailed = m => { msg = m || ''; draw(); };
 const appBtn = () => APP ? icb(btn('', () => APP.settings()), 'phone', '앱 설정', true) : null;
 
@@ -193,7 +193,7 @@ function handSheet(m) {
   sheet(`${m.name}에게 그룹장을 넘길까요?`, `넘기면 가족 내보내기는 ${m.name}만 할 수 있습니다. 나는 그룹에 그대로 남습니다.`, two(icb(plain('', () => pop.close()), 'x', '취소'), icb(pri(plain('', async () => {
     pop.close(); msg = '';
     try { await set(`families/${fid}/owner`, m.u); okMsg = msg = `${m.name}에게 그룹장을 넘겼습니다.`; }
-    catch (e) { console.warn(e); msg = /permission/i.test(e.code + ' ' + e.message) ? '아직 넘길 수 없습니다. 서버 규칙을 먼저 새로 넣어야 합니다.' : '넘기지 못했습니다: ' + (e.code || e.message); }
+    catch (e) { console.warn(e); msg = /permission/i.test(e.code + ' ' + e.message) ? '아직 넘길 수 없습니다. 서버 규칙을 먼저 새로 넣어야 합니다.' : '넘기지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; }
     draw();
   })), 'crown', '넘기기')));
 }
@@ -226,7 +226,7 @@ const said = p => p.leave ? `${p.name || '회사'}에서 퇴근합니다` : `${p
 const quiet = { on: true, hours: '00:00-06:00', ...jget('famQuiet') }; // 초절전 시간. 이 휴대폰에만. 고른 적이 없으면 켜져 있습니다
 const span = s => s.replace('-', '–'), inHours = s => { const [a, b] = s.split('-'), t = new Date(srv()).toTimeString().slice(0, 5); return a < b ? t >= a && t < b : t >= a || t < b; };
 const flip = (t, on, fn) => { const b = h('button', { type: 'button', className: 'sw', onclick: () => { b.setAttribute('aria-checked', !on); on = !on; fn(on); } }, h('span', {}, h('b', { textContent: t })), h('span', { className: 'k' })); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!on); return b; };
-const hrs = v => { const [a, b] = v.split('-').map((x, i) => { const e = h('input', { type: 'time', value: x, required: true }); e.setAttribute('aria-label', i ? '끝 시각' : '시작 시각'); return e; }), box = h('div', { className: 'hrs' }, a, h('span', { textContent: '부터' }), b); box.read = () => { const s = a.value.slice(0, 5) + '-' + b.value.slice(0, 5); return HRS.test(s) && a.value !== b.value ? s : ''; }; return box; };
+const hrs = v => { const [a, b] = v.split('-').map((x, i) => { const e = h('input', { type: 'time', value: x, required: true }); e.setAttribute('aria-label', i ? '끝 시각' : '시작 시각'); return e; }), box = h('div', { className: 'hrs' }, a, h('span', { textContent: '~' }), b); box.read = () => { const s = a.value.slice(0, 5) + '-' + b.value.slice(0, 5); return HRS.test(s) && a.value !== b.value ? s : ''; }; return box; };
 const planNote = p => !p.on ? '꺼짐' : `${p.wk ? '주중' : '매일'} ${span(p.hours)}${p.hol ? ' · 공휴일 제외' : ''}`;
 async function savePlans(l) { await D.update(D.ref(db, 'dev/' + mine()), { plans: l.length ? l : null, home: null }); keep('famPlans', JSON.stringify(l)); keep('famHome', null); draw(); }
 // 스케줄과 탑승 알림 창이 같이 쓰는 것: 시간, 요일, 저장, 지우기. top: 위에 놓을 것, bad(): 저장할 수 없는 까닭, next(): 저장할 것, list(): 지금 목록, save(목록)
@@ -278,7 +278,7 @@ function rideSheet(r, p) { // r: 경로 화면에서 고른 경로. p: 고칠 �
 if (APP?.rides) window.rideSheet = r => rideSheet(r);
 function quietSheet() {
   let on = quiet.on; const time = hrs(quiet.hours), { warn, say } = warnLine();
-  sheet('초절전 시간', '이 시간에 가만히 있으면 30분마다만 위치를 보내고, 가족 알림도 받지 않습니다. 그동안의 일은 앱을 열어 확인하세요. 움직이기 시작하면 바로 보통 때로 돌아갑니다.', card(flip('켜기', on, v => { on = v; })), time, warn,
+  sheet('초절전 시간', '이 시간에 가만히 있으면 위치를 30분마다 보내고 가족 알림은 받지 않습니다. 움직이면 바로 풀립니다.', card(flip('켜기', on, v => { on = v; })), time, warn,
     two(plain('취소', () => pop.close()), pri(plain('저장', e => { const t = time.read(); if (!t) return say('시작과 끝 시각을 다르게 골라 주세요.');
       Object.assign(quiet, { on, hours: t }); keep('famQuiet', JSON.stringify(quiet)); draw(); MO.saved(e.currentTarget, () => pop.close()); }))));
 }
@@ -339,7 +339,7 @@ function about() { // 앱 안에서는 설치된 버전과 업데이트를 여�
       !i.allowed ? pri(btn('설치 허용하기', up)) : newer ? pri(btn('업데이트', up)) : icb(btn('', up), 'refresh', '업데이트 확인', true)))]; }
   return apk ? [sec('앱'), card(line('Android 앱', v || '화면이 꺼져도 위치를 보냅니다', icb(h('a', { className: 'btn', href: apk }), 'down', '앱 받기', true)))] : [];
 }
-const KIND = { 0: '도착 알림', 1: '출발 알림', 2: '배터리 알림', 3: '위치 끊김 알림', 4: '도착 스케줄 알림', 5: '퇴근 스케줄 알림', 6: '탑승 알림', test: '시험 알림', fam: '가족 시험 알림', say: '가족에게 직접 쓴 알림', msg: '가족이 직접 쓴 알림', on: '휴대폰이 서버에 맡겼습니다', off: '휴대폰이 서버에서 빠졌습니다', back: '서버가 멈췄다 다시 시작했습니다' };
+const KIND = { 0: '도착 알림', 1: '출발 알림', 2: '배터리 알림', 3: '위치 끊김 알림', 4: '도착 스케줄 알림', 5: '퇴근 스케줄 알림', 6: '탑승 알림', test: '시험 알림', fam: '가족 시험 알림', say: '가족에게 직접 쓴 알림', msg: '가족이 직접 쓴 알림', on: '휴대폰이 서버와 이어졌습니다', off: '휴대폰이 서버와 끊어졌습니다', back: '서버가 멈췄다 다시 시작했습니다' };
 const famNames = () => Object.fromEntries(list().map(m => [m.u, m.name]));
 let srvTurn = 0; async function srvSheet() { // 하루치 로그가 주이고, 아래에서 가족 모두에게 직접 적어 보냅니다. 로그에는 누구인지와 어디인지와 적은 말이 없습니다
   const st = h('span', {}), dot = h('i', { className: 'led' }), list = h('ul', { className: 'slog long', tabIndex: 0 }), say = h('p', { className: 'say', role: 'status' }), names = famNames(), who = h('div', { className: 'to' });
@@ -353,7 +353,7 @@ let srvTurn = 0; async function srvSheet() { // 하루치 로그가 주이고, �
       const ago = Math.max(0, Math.round(srv() / 1000 - j.beat)), up = ago < 180; dot.className = up ? 'led good' : 'led bad';
       st.textContent = [up ? '정상' : '멈춤', (ago < 90 ? ago + '초' : ago < 5400 ? Math.round(ago / 60) + '분' : '한참') + ' 전 확인', `내 휴대폰 ${j.phones}대`].join(' · ');
       list.replaceChildren(...j.log.map(row)); if (!j.log.length) list.replaceChildren(h('li', {}, h('span', { textContent: j.phones ? '하루 동안 보낸 알림이 없습니다' : '아직 서버와 이어진 휴대폰이 없습니다. 가족 알림과 내 위치 공유를 켜고 5분쯤 기다려 주세요' })));
-      box.disabled = !j.say; box.placeholder = j.say ? '보낼 말' : '말을 적으려면 새 서버 코드가 필요합니다';
+      box.disabled = !j.say; box.placeholder = j.say ? '보낼 말' : '지금은 말을 적을 수 없습니다';
       const last = j.log.find(x => ['test', 'fam', 'say'].includes(x.k)); until = last ? (last.t + 30) * 1000 : 0; if (!post) return; if (j.wait) return tell('방금 보냈습니다. 적은 말은 그대로 두었습니다', true);
       const n = (j.fam || []).filter(x => x.sent).length, done = n ? `${n}명에게 보냈습니다` : '보낼 수 있는 휴대폰이 없습니다'; tell(done); if (n) box.value = '';
       to(j.fam);
@@ -382,7 +382,7 @@ function draw() {
   if ($f.contains(document.activeElement) && [prompt_, linkBox, nameBox].includes(document.activeElement)) return familySync(); // 글을 적는 중에는 다시 그리지 않습니다
   if (!showing('fam')) { late = true; return familySync(); } // 설정이 보이지 않으면 만들지 않고, 열 때 한 번 만듭니다 (familyShow)
   late = false; const out = [h('h2', { textContent: '설정' })];
-  if (!cfg) out.push(h('p', { textContent: 'Firebase 연결을 준비하고 있습니다.' }));
+  if (!cfg) out.push(h('p', { textContent: '서버에 연결할 준비를 하고 있습니다.' }));
   else if (!ready) out.push(h('p', { textContent: msg || '불러오는 중입니다.' }));
   else if (!user) {
     out.push(sec('계정'), card(h('p', { textContent: invite() ? '가족 그룹에 초대받았습니다. 로그인하면 들어갈 수 있습니다.' : '로그인한 가족끼리만 서로의 위치를 봅니다.' }),
@@ -418,7 +418,7 @@ function draw() {
     const copy = icb(btn('', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); okMsg = msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; finish('copy'); }), did === 'copy' ? 'check' : 'link', did === 'copy' ? '복사했습니다' : '초대 링크 복사', true); if (did === 'copy') doneBtn(copy);
     out.push(sec('가족'), card(members, line('가족 초대', '초대 링크를 가족에게만 보내세요', copy),
       naming ? h('div', { className: 'ctl' }, nameBox, icb(pri(btn('', rename)), 'check', '저장', true), icb(btn('', () => { naming = false; }), 'x', '취소', true)) : line('내 이름', me?.name || '', did === 'name' ? doneBtn(icb(btn('', () => {}), 'check', '저장했습니다', true)) : icb(btn('', () => { naming = true; nameBox.value = me?.name || ''; }), 'pen', '바꾸기', true))));
-    const sw = h('button', { className: 'sw', disabled: busy, onclick: async () => { busy = true; msg = ''; draw(); try { await (on ? shareOff() : shareOn()); } catch (e) { console.error(e); msg = '바꾸지 못했습니다: ' + (e.code || e.message); } busy = false; draw(); } },
+    const sw = h('button', { className: 'sw', disabled: busy, onclick: async () => { busy = true; msg = ''; draw(); try { await (on ? shareOff() : shareOn()); } catch (e) { console.error(e); msg = '바꾸지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; } busy = false; draw(); } },
       h('span', {}, h('b', { textContent: '내 위치 공유' }), h('small', { textContent: shareNote(on) })), h('span', { className: 'k' }));
     sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', on);
     out.push(sec('내 위치'), card(sw, APP ? line('위치 권한 · 배터리', '화면이 꺼져도 보내려면 "항상 허용"으로', appBtn()) : !on ? null : h('div', { className: 'ctl' },
@@ -433,7 +433,7 @@ function draw() {
       myPlans().length < MANY ? keyed('p+', line('스케줄 추가', '집에 다 왔거나 퇴근하면 가족에게 알립니다', icb(btn('', () => planSheet()), 'plus', '스케줄 추가', true))) : null);
     if (on && APP?.rides) bells.push(sub('경로'), ...rides.map(p => keyed('r' + p.id, line(p.name, planNote(p), icb(btn('', () => rideSheet(null, p)), 'pen', p.name + ' 바꾸기', true)))),
       keyed('r+', line('탑승 알림 추가', '경로를 열고 "탑승 알림"을 누르세요', icb(btn('', () => window.tab?.('route')), 'route', '경로 고르기', true))));
-    if (window.APP_CONFIG.alertApi) bells.push(sub('로그'), line('알림 서버 로그', '로그를 보고, 가족 모두에게 직접 보냅니다', icb(btn('', srvSheet), 'db', '로그 보기', true)));
+    if (window.APP_CONFIG.alertApi) bells.push(sub('로그'), line('알림 서버 로그', '알림 기록을 보고 가족 모두에게 말을 보냅니다', icb(btn('', srvSheet), 'db', '로그 보기', true)));
     if (bells.length) out.push(sec('알림'), card(...bells));
   }
   if (msg && ready && !fam) out.push(note());
@@ -482,4 +482,4 @@ if (cfg) try {
     if (document.hidden) return; $beat.hidden = !fam; const T = APP?.quiet && quiet.on && inHours(quiet.hours) ? 1800000 : 300000, s = Math.ceil((T - srv() % T) / 1000); const t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (showing('map')) MO.roll($beat, t); else $beat.textContent = t; };
   count(); setInterval(count, 1000);
   addEventListener('hashchange', draw);
-} catch (e) { console.error(e); msg = 'Firebase에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'; draw(); }
+} catch (e) { console.error(e); msg = '서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'; draw(); }
