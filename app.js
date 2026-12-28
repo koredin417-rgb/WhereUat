@@ -17,29 +17,33 @@ function keepFocus(draw) { // 다시 그려도 키보드 위치를 지킵니다
   draw(); if (!sel || f.isConnected && f.offsetParent) return;
   (document.querySelector(`#panel section:not([hidden]) ${sel}`) || S.open && document.querySelector('.back') || $('list').querySelector('.rt'))?.focus({ preventScroll: true });
 }
+const nowGo = () => Object.assign(S, { mode: 'go', at: '', tom: false });
 function render() {
-  clearTimeout(soon); if (TT.day0() !== today) { S.tom = false; build(); } // 자정이 지나면 날짜를 새로 잡습니다
+  clearTimeout(soon);
+  if (TT.day0() !== today) { if (S.at && !S.tom) nowGo(); S.tom = false; build(); } // 자정이 지나면 날짜를 새로 잡습니다
+  if (S.at && S.mode === 'go' && clock() < TT.now() - 1) nowGo(); // 고른 출발 시각이 지나면 '지금 출발'로 돌아갑니다. 내일로 넘어가지 않습니다
   TT.ready().then(VIEW.sources);
   const by = S.mode === 'go' ? t0() : goal(), ks = Object.keys(R), res = {}; VIEW.top(by);
   for (const k of ks) res[k] = compute(k, by);
   const fast = ks.slice().sort(VIEW.order(res))[0], rk = R[S.route] ? S.route : fast, x = res[rk], open = !!x && S.open && rk === S.route;
   if (x && S.route) remember(rk, x.st, x.exp); else mem = null;
-  LIVE = x ? { rk, st: x.st, exp: x.exp, t0: x.t, done: x.st.leg >= R[rk].legs.length } : null;
+  LIVE = x ? { rk, st: x.st, exp: x.exp, done: x.st.leg >= R[rk].legs.length } : null;
   $('list').hidden = open; $('detail').hidden = !open; $('app').dataset.open = open ? 'on' : 'off'; $('grab').setAttribute('aria-label', open ? '경로 접기' : '경로 자세히 보기');
   keepFocus(() => { if (open) VIEW.detail(rk, x.st, x.exp, x.t); else VIEW.list(res, fast, by, { busy, err }); }); $('again').classList.toggle('busy', busy); if (!open && !busy) MO.rise($('list'));
   VIEW.geo(x?.st, gpsMsg, gpsOff); drawAsk(); if (!open) keepCard(rk); window.kk?.sync(); window.familyEta?.();
+  if (x && Date.now() - polled > 40000) poll(); // 다른 탭에 있다 돌아왔을 때
 }
 
 // ---------- 실시간 갱신: 화면에 보이고, 40분 안에 탈 차만
-let polling = false;
+let polling = false, polled = 0;
 async function poll() {
-  if (polling || document.hidden || !live() || !LIVE) return;
-  polling = true;
+  if (polling || !live() || !LIVE || !showing('route') && !showing('map')) return; // 설정 탭에서는 묻지 않습니다
+  polling = true; polled = Date.now();
   try {
     const can = await TT.ready(), jobs = new Map(); if (!LIVE) return;
     for (const k of S.open ? [LIVE.rk] : Object.keys(R)) for (const o of plan(k, stateOf(k), t0()).segs) {
       const L = R[k].legs[o.i]; if (!isRide(L) || o.riding || o.start - TT.now() > 40 || !(L.sub ? can.subway : can.bus)) continue;
-      const id = L.c === 'gtx' ? 'gtx' : L.names + '|' + L.s.fp; (jobs.get(id) || jobs.set(id, []).get(id)).push(L); // 여러 경로가 같은 차를 타면 한 번만 묻습니다
+      const id = L.c === 'gtx' ? 'gtx' : L.names + '|' + L.s.fp + '|' + (L.sub ? L.s.stops[1] : ''); (jobs.get(id) || jobs.set(id, []).get(id)).push(L); // 여러 경로가 같은 차를 타면 한 번만 묻습니다
     }
     await Promise.all([...jobs].map(async ([id, legs]) => {
       if (id === 'gtx') { const l = await TT.trains(); if (l) for (const L of legs) L.live = TT.gtxLive(L.s.from, L.s.to, l); }
@@ -50,24 +54,28 @@ async function poll() {
 }
 
 // ---------- 길찾기
+let turn = 0; // 늦게 온 옛 답을 버리는 번호
 async function find(force) {
-  if (busy) return; // 끝나면 아래에서 바뀐 출발지와 도착지로 다시 찾습니다
-  build(); err = '';
+  if (busy && force) return;
+  const my = ++turn, sig = k => R[k]?.legs.filter(isRide).map(L => L.names[0] + L.s.to).join(), was = S.route && sig(S.route); // sig: 다시 찾으면 순서가 바뀌므로 보던 경로를 타는 차로 알아봅니다
+  build(); err = ''; busy = false; polled = Date.now();
   if (!S.on) return render(); // 경로 탐색을 누르기 전에는 찾지 않습니다
-  if (V && !force) return render();
+  if (V && !force) { render(); setTimeout(poll, 1500); return; }
   if (!ROUTES.ready()) { err = '길찾기 서버가 연결되어 있지 않습니다.'; return render(); }
-  const asked = trip; busy = true; render();
-  try { await ROUTES.find(START.p, END.p); } catch (e) { console.warn(e); err = e.message; }
-  busy = false; if (asked !== trip) return find();
-  build(); render(); if (Object.keys(R).length) MO.rise($('list'), true); window.kk?.fit(); setTimeout(poll, 1500);
+  let bad = ''; busy = true; render();
+  try { await ROUTES.find(START.p, END.p); } catch (e) { console.warn(e); bad = e.message; }
+  if (my !== turn) return; // 그 사이 다른 곳을 찾거나 경로를 닫았습니다
+  busy = false; err = bad; polled = Date.now(); build();
+  if (was && sig(S.route) !== was) { S.route = Object.keys(R).find(k => sig(k) === was) || null; S.open &&= !!S.route; mem = null; }
+  render(); if (Object.keys(R).length) MO.rise($('list'), true); window.kk?.fit(); setTimeout(poll, 1500);
 }
-const here = () => ({ n: '현재 위치', a: '', p: [gps.lat, gps.lon] });
+const HERE = '현재 위치', hereAt = (lat, lon) => ({ n: HERE, a: '', p: [lat, lon] }), here = () => hereAt(gps.lat, gps.lon);
 function setTrip(a, b) {
   if (!chosen(a) && chosen(b) && gps) a = here(); // 출발지를 고른 적이 없으면 지금 있는 곳에서 떠납니다
   trip = { start: a, end: b }; store(TK, trip); Object.assign(S, { route: null, open: false, man: { leg: 0, f: 0 } }); mem = null;
   START = a; END = b;
   if (!chosen(a) || !chosen(b)) { render(); return window.askPlace?.(chosen(b) ? 'start' : 'end'); } // 둘 다 정해져야 경로 화면을 엽니다
-  routeMode(true); window.kk?.reset(); find().then(() => window.kk?.fit());
+  routeMode(true); window.kk?.reset(); find().then(() => S.on && window.kk?.fit());
 }
 
 // ---------- 가족 위치가 먼저, 경로는 경로 탭에서 갈 곳을 골랐을 때만
@@ -75,14 +83,21 @@ function routeMode(on) {
   const begin = on && !S.on; S.on = on; $('app').dataset.route = on ? 'on' : 'off';
   if (on) { showSpot(null); window.tab?.('route'); if (begin && PHONE.matches) MO.drop($('top'), -60, 280); } else { Object.assign(S, { route: null, open: false }); window.tab?.('map'); }
 }
-function goTo(x) { setTrip(gps ? here() : trip.start, x); } // 지금 있는 곳에서 그곳까지. 위치를 모르면 지난번 출발지에서
-function routeClose() { routeMode(false); build(); mem = null; render(); window.kk?.home(); }
+// 지금 있는 곳에서 그곳까지. 받아 둔 위치가 1분 넘게 지났으면 새로 묻습니다. 끝내 모르면 지난번 출발지에서. 다만 지난번의 '현재 위치'는 지금 있는 곳이 아니므로 출발지를 고르게 합니다
+let going = 0;
+function goTo(x) {
+  if (gps && Date.now() - gps.at < 6e4) return setTrip(here(), x);
+  const my = ++going, was = trip, said = $('askgo').lastElementChild, q = said.dataset.q ||= said.textContent, go = a => { if (my !== going) return; going++; said.textContent = q; if (trip === was && (!PHONE.matches || $('app').dataset.tab === 'route')) setTrip(a, x); };
+  const rest = () => go(gps ? here() : trip.start.n === HERE ? NONE : trip.start); if (!navigator.geolocation) return rest();
+  window.tab?.('route'); said.textContent = '위치를 확인하는 중입니다'; setTimeout(rest, 6000); whereAmI(c => { onFix(c); go(here()); }, rest);
+}
+function routeClose() { routeMode(false); turn++; busy = false; build(); mem = null; render(); window.kk?.home(); }
 $('routeclose').onclick = $('routeclose2').onclick = routeClose;
 
 // 경로가 없을 때의 경로 탭: 갈 곳을 묻고, 지난번 도착지와 최근 검색은 한 번에 누를 수 있게 둡니다
 let asks = [], askKey = null; const FAMILY_AT = '가족 위치'; // family.js의 "가는 길"이 도착지에 붙이는 표시
 function drawAsk() {
-  const seen = new Set(), l = S.on ? [] : [chosen(trip.end) && trip.end, ...(window.recentPlaces?.() || [])].filter(x => x && x.n !== '현재 위치' && x.a !== FAMILY_AT && !seen.has(x.n) && seen.add(x.n)).slice(0, 5); // 사람은 움직이므로 남겨 두지 않습니다
+  const seen = new Set(), l = S.on ? [] : [chosen(trip.end) && trip.end, ...(window.recentPlaces?.() || [])].filter(x => x && x.n !== HERE && x.a !== FAMILY_AT && !seen.has(x.n) && seen.add(x.n)).slice(0, 5); // 사람은 움직이므로 남겨 두지 않습니다
   const key = l.map(x => x.n + x.p).join('|'); if (key === askKey) return;
   asks = l; askKey = key; $('askq').replaceChildren(...l.map((x, i) => { const b = document.createElement('button'); b.textContent = x.n; b.dataset.i = i; return b; }));
 }
@@ -138,7 +153,7 @@ $('spotx').onclick = () => showSpot(null);
 $('spotgo').onclick = () => { const x = spot; showSpot(null); if (x) goTo(x); };
 $('seek').onclick = () => window.askPlace?.('place');
 function setAt(v, tom, mode = 'go') { // 출발·도착 시각이나 막차를 고름. v가 비면 지금
-  S.mode = mode; S.at = v; S.tom = (!!v || mode === 'last') && !!tom; if (mode !== 'go') S.man = { leg: 0, f: 0 };
+  S.mode = mode; S.at = v; S.tom = false; S.tom = (!!v || mode === 'last') && !!tom || !!v && clock() < TT.now() - 1; // 이미 지난 시각이면 내일 if (mode !== 'go') S.man = { leg: 0, f: 0 };
   $('panel').scrollTop = 0; render();
 }
 
@@ -151,7 +166,7 @@ const ACT = {
   find: () => find(true),
   gps: () => startGps(true),
   ride: () => LIVE && window.rideSheet?.(R[LIVE.rk]), // family.js. 탑승 알림을 받을 수 있는 앱에서만 있습니다
-  fromhere: () => { if (gps) setTrip({ n: '현재 위치', a: '', p: [gps.lat, gps.lon] }, trip.end); }
+  fromhere: () => { if (gps) setTrip(here(), trip.end); }
 };
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
