@@ -42,7 +42,7 @@ const list = () => Object.entries(fam?.members || {}).sort().map(([u, m], i) => 
 const famState = () => !ready ? '불러오는 중입니다.' : !user ? '로그인하면 가족이 보입니다.' : !fid ? '가족 그룹을 만들거나 초대 링크로 들어오세요.' : '가족을 불러오는 중입니다.';
 const label = m => m.name + (m.u === user?.uid && m.name !== '나' ? ' (나)' : '');
 let etas = ''; window.familyEta = () => { const k = list().map(m => m.loc ? eta(m.loc) : '').join(); if (k !== etas) { etas = k; draw(); } }; // 경로를 고르거나 나가면 도착 예상을 바로 고칩니다
-window.familySync = () => window.kk?.family?.(list().map(m => ({ id: m.u, batt: m.loc?.batt >= 0 ? Math.min(100, Math.round(m.loc.batt)) : null, eta: m.loc ? eta(m.loc) : '', name: label(m), me: m.u === user?.uid, color: m.color, p: m.loc ? [m.loc.lat, m.loc.lon] : null, ago: m.loc ? ago(m.loc.tst) : '', late: !!m.loc && srv() / 1000 - m.loc.tst >= 300, st: state(m.loc), on: fresh(m.loc), old: m.loc && srv() / 1000 - m.loc.tst > 3600 })), famState());
+window.familySync = () => window.kk?.family?.(list().map(m => ({ id: m.u, batt: m.loc?.batt >= 0 ? Math.min(100, Math.round(m.loc.batt)) : null, eta: m.loc ? eta(m.loc) : '', name: label(m), me: m.u === user?.uid, color: m.color, p: m.loc ? [m.loc.lat, m.loc.lon] : null, ago: m.loc ? ago(m.loc.tst) : '', late: !!m.loc && srv() / 1000 - m.loc.tst >= 300, st: state(m.loc), old: m.loc && srv() / 1000 - m.loc.tst > 3600 })), famState());
 
 const mine = () => fam?.members?.[user?.uid]?.token;
 
@@ -447,7 +447,7 @@ function draw() {
   const see = fam ? line('지도 이름표', `진하기 ${tag}%`, icb(btn('', tagSheet), 'pen', '이름표 비침 정하기', true)) : null;
   if (app[1]) { app[1].append(...[see, how].filter(Boolean)); out.push(...app); } else out.push(sec('앱'), card(see, how));
   if (fam) out.push(sec('탈퇴'), card(line('가족 그룹', '나가면 서로의 위치를 볼 수 없습니다', ask('그룹 나가기', () => leave(user.uid), 'out', true)), account()[1].firstChild));
-  const key = out.map(e => e?.outerHTML ?? e).join('') + JSON.stringify([fam, locs, rides]); // 버튼이 쓰는 값까지 같으면 그대로 둡니다. 누르는 중인 버튼과 "정말?" 물음이 지워지지 않습니다
+  const key = out.map(e => e?.outerHTML ?? e).join('').replace(/(<li class="(?:off)?) ?open"/g, '$1"').replace(/aria-expanded="\w+" (?=aria-controls="fm-)/g, '') + JSON.stringify([fam, locs, rides]); // 버튼이 쓰는 값까지 같으면 그대로 둡니다. 누르는 중인 버튼과 "정말?" 물음이 지워지지 않습니다. 어느 줄이 펼쳐졌는지는 누를 때 이미 바꿨으므로 빼고 봅니다
   if (key !== shown || out.some(e => e?.contains?.(nameBox) || e?.contains?.(prompt_))) { shown = key; swapIn(out); }
   if (!msg || msg === okMsg) shook = ''; else if (msg !== shook) { shook = msg; MO.shake([...$f.querySelectorAll('.fwarn')].find(e => e.textContent === msg)); }
   familySync();

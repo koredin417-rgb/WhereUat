@@ -56,5 +56,5 @@ function leave(was, now) { // 탭을 옮길 때 짧게 겹칩니다
   if (was === 'fam') play($('stage'), [{ opacity: 1 }, { opacity: 0 }], 180, { pseudoElement: '::after' });
   fade($(now === 'map' ? 'people' : 'sheet'), 180);
 }
-return { calm, OUT, SPRING, play, pop, fade, drop, shake, roll, rollFrom, size, fold, rise, saved, leave };
+return { calm, play, pop, fade, drop, shake, roll, rollFrom, size, fold, rise, saved, leave };
 })();

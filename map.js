@@ -183,7 +183,7 @@ function drawTail() { // 곧 올 차들이 지나올 길
 const rect = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, hit = (a, b) => a[0] < b[2] + 2 && b[0] < a[2] + 2 && a[1] < b[3] + 2 && b[1] < a[3] + 2;
 function tidy() { // 이름표가 서로, 또는 버튼과 겹치면 차의 아래나 옆으로 옮기고, 자리가 없으면 다음 차 이름표부터 숨깁니다
   if (!cars.length) return;
-  const far = box.classList.contains('far'), used = [...document.querySelectorAll('.mctl button,.mzoom button')].map(rect);
+  const far = box.classList.contains('far'), used = [...document.querySelectorAll('.mctl button')].map(rect);
   const l = cars.filter(c => c.mine || !far).map(c => { const t = c.e.firstChild; return { c, r: rect(c.e), w: t.offsetWidth, h: t.offsetHeight }; });
   for (const o of l.sort((a, b) => b.c.next - a.c.next || b.c.mine - a.c.mine || a.c.t - b.c.t)) {
     const { c, w, h, r: [x1, y1, x2, y2] } = o, x = (x1 + x2 - w) / 2, y = (y1 + y2 - h) / 2, at = { t: [x, y1 - 8 - c.stack * 24 - h], b: [x, y2 + 8], r: [x2 + 8, y], l: [x1 - 8 - w, y] };

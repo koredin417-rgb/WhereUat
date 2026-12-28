@@ -14,13 +14,13 @@ function wheel(id, items, change) { // 돌려서 고르는 칸
   };
   w.tabIndex = 0; w.setAttribute('role', 'spinbutton'); w.setAttribute('aria-valuemin', 0); w.setAttribute('aria-valuemax', last); w.append(...rows);
   w.onscroll = seen; w.onkeydown = e => { const d = { ArrowDown: 1, ArrowUp: -1, PageDown: 5, PageUp: -5 }[e.key]; if (d) { e.preventDefault(); go(pos() + d); } };
-  return { get: pos, set: i => { go(i); seen(); } };
+  return { get: pos, now: () => at, set: i => { go(i); seen(); } };
 }
 const W = {}; let mode = 'go';
-const picked = () => W.d.get() * 1440 + W.a.get() * 720 + W.h.get() % 12 * 60 + W.m.get();
+const picked = (k = 'get') => W.d[k]() * 1440 + W.a[k]() * 720 + W.h[k]() % 12 * 60 + W.m[k](); // now: 돌리는 동안에는 자리를 다시 재지 않습니다
 function explain() { // 고른 값으로 무엇을 찾는지
   if (!W.m) return;
-  const past = picked() < TT.now() - 1, arr = mode === 'arr';
+  const past = picked('now') < TT.now() - 1, arr = mode === 'arr';
   $('tmsg').textContent = mode === 'last' ? '마지막 차를 타려면 몇 시에 나서야 하는지 찾습니다.' : past ? `이미 지난 시각이라 내일 ${arr ? '도착으로' : '출발로'} 찾습니다.` : arr ? '이 시각까지 도착하는 가장 늦은 출발을 찾습니다.' : '';
 }
 function setMode(m) { mode = m; time.dataset.m = m; for (const b of $('tmode').children) b.setAttribute('aria-pressed', b.dataset.m === m); explain(); }
