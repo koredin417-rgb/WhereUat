@@ -49,25 +49,20 @@ public class MainActivity extends Activity implements WebBridge.Host {
     Login login = new GoogleLogin();
     private LinearLayout map, box, bar, offline;
     private ScrollView settings;
+    private boolean front, blank; // 앱이 화면에 있는지, 웹 화면이 뒤에서 꺼져 다시 불러와야 하는지
+    private final Runnable still = () -> web.pauseTimers();
     private GeolocationPermissions.Callback geoAnswer;
     private String geoOrigin;
 
-    @SuppressLint("SetJavaScriptEnabled") // WhereUat 화면만 띄우고, 다른 사이트는 브라우저로 넘깁니다
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         root = new FrameLayout(this);
         root.setFitsSystemWindows(true);
 
         map = column(); map.setTag("map");
-        web = new WebView(this);
-        web.getSettings().setJavaScriptEnabled(true);
-        web.getSettings().setDomStorageEnabled(true); // 로그인을 기억합니다
-        web.addJavascriptInterface(new WebBridge(this), WebBridge.NAME);
-        web.setWebViewClient(new Pages());
-        web.setWebChromeClient(new Asks());
+        openWeb();
         offline = column(); offline.setGravity(Gravity.CENTER); offline.setPadding(dp(24), dp(24), dp(24), dp(24)); offline.setVisibility(View.GONE);
         bar = column(); bar.setPadding(dp(16), dp(10), dp(16), dp(14)); bar.setVisibility(View.GONE);
-        map.addView(web, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         map.addView(offline, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         map.addView(bar);
 
@@ -85,18 +80,33 @@ public class MainActivity extends Activity implements WebBridge.Host {
         show(getIntent().getBooleanExtra("settings", false));
     }
 
+    @SuppressLint("SetJavaScriptEnabled") // WhereUat 화면만 띄우고, 다른 사이트는 브라우저로 넘깁니다
+    private void openWeb() {
+        web = new WebView(this);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true); // 로그인을 기억합니다
+        web.addJavascriptInterface(new WebBridge(this), WebBridge.NAME);
+        web.setWebViewClient(new Pages());
+        web.setWebChromeClient(new Asks());
+        web.setBackgroundColor(pal[BG]);
+        map.addView(web, 0, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+    }
+
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); show(i.getBooleanExtra("settings", false)); }
     @Override protected void onResume() {
         super.onResume();
-        web.onResume();
+        front = true;
+        root.removeCallbacks(still); web.resumeTimers(); web.onResume();
+        if (blank) { blank = false; web.loadUrl(WEB); }
         ShareService.start(this);
         Updater.check(this, Updater.SOON, this::checked); // 화면을 열 때마다 보되 10분 안에는 다시 묻지 않습니다
         tellApp(); // 설정에서 설치 허용을 켜고 돌아왔을 수 있습니다
         redraw();
     }
-    @Override protected void onPause() { web.onPause(); super.onPause(); }
-    @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+    /** 화면이 20초 뒤에 서버 연결을 끊으므로(family.js) 그 뒤에 화면의 타이머도 모두 멈춥니다. */
+    @Override protected void onPause() { front = false; web.onPause(); root.postDelayed(still, 30_000); super.onPause(); }
+    @Override protected void onDestroy() { root.removeCallbacks(still); web.destroy(); super.onDestroy(); }
     @Override public void onBackPressed() {
         if (settings.getVisibility() == View.VISIBLE) show(false);
         else if (web.canGoBack()) web.goBack();
@@ -106,6 +116,7 @@ public class MainActivity extends Activity implements WebBridge.Host {
         if (geoAnswer != null) { geoAnswer.invoke(geoOrigin, ShareService.canLocate(this), false); geoAnswer = null; }
         if (r == Alerts.ASK && p.length > 0) Alerts.prefs(this).edit().putBoolean("asked", true).apply(); // 다른 권한 창에 밀려 뜨지 못했으면 다음에 다시 묻습니다
         if (r == 1 && !ShareService.canLocate(this) && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)) appSettings(); // 두 번 거부하면 설정에서만 바꿀 수 있습니다
+        if (r == 6 && p.length > 0 && !exact() && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)) appSettings();
         ShareService.start(this); redraw();
     }
 
@@ -224,6 +235,14 @@ public class MainActivity extends Activity implements WebBridge.Host {
             open(new Intent(Intent.ACTION_VIEW, r.getUrl())); // 다른 사이트와 전화, 지도 앱 링크는 밖에서 엽니다
             return true;
         }
+        /** 웹 화면의 프로세스가 죽었을 때. 처리하지 않으면 Android가 위치를 보내는 서비스까지 앱을 통째로 끕니다. */
+        @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+            if (v != web) return true;
+            map.removeView(web); web.destroy(); geoAnswer = null;
+            openWeb();
+            if (front) web.loadUrl(WEB); else blank = true;
+            return true;
+        }
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
             if (!r.isForMainFrame()) return;
             drawOffline();
@@ -242,13 +261,15 @@ public class MainActivity extends Activity implements WebBridge.Host {
     }
 
     // ---------- 권한
-    private boolean ready() { return ShareService.canBackground(this) && unrestricted(); }
+    private boolean exact() { return ShareService.has(this, Manifest.permission.ACCESS_FINE_LOCATION); }
+    private boolean ready() { return exact() && ShareService.canBackground(this) && unrestricted(); }
     private boolean unrestricted() { return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()); }
 
     /** 공유에 아직 필요한 것: {설명, 버튼}. 없으면 null. */
     private String[] todo() {
         if (!ShareService.on(this) || ready()) return null;
         if (!ShareService.canLocate(this)) return new String[]{"위치를 허용해야 가족에게 보낼 수 있습니다.", "위치 허용하기"};
+        if (!exact()) return new String[]{"대략 위치는 2km까지 어긋나 가족에게 보내지 않습니다. 정확한 위치를 켜 주세요.", "정확한 위치 허용하기"};
         if (!ShareService.canBackground(this)) return new String[]{"휴대폰을 다시 켜도 이어지게 위치를 \"항상 허용\"으로 바꿔 주세요.", "항상 허용으로 바꾸기"};
         return new String[]{"절전 기능이 공유를 멈추지 않게 배터리 제한을 풀어 주세요.", "배터리 제한 풀기"};
     }
@@ -265,7 +286,8 @@ public class MainActivity extends Activity implements WebBridge.Host {
         } else if (notes && !p.getBoolean("askedNote", false)) { // 공유 중 알림과 업데이트 알림. 한 번만 묻습니다
             p.edit().putBoolean("askedNote", true).apply();
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4);
-        } else if (!ShareService.canBackground(this)) requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, 2);
+        } else if (!exact()) requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 6);
+        else if (!ShareService.canBackground(this)) requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, 2);
         else if (!unrestricted()) open(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
         redraw();
     }
@@ -299,7 +321,7 @@ public class MainActivity extends Activity implements WebBridge.Host {
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo);
         box.addView(logo, new LinearLayout.LayoutParams(dp(108), dp(108)));
-        text(box, !on ? "위치 공유가 꺼져 있습니다" : ShareService.canLocate(this) ? "위치를 공유하고 있습니다" : "위치 권한이 필요합니다", 24, INK);
+        text(box, !on ? "위치 공유가 꺼져 있습니다" : exact() ? "위치를 공유하고 있습니다" : "위치 권한이 필요합니다", 24, INK);
         text(box, !on ? "지도 화면의 가족 화면에서 내 위치 공유를 켜면, 화면이 꺼져 있어도 이 앱이 위치를 보냅니다." : todo != null ? todo[0] : "화면이 꺼져 있어도 계속 보냅니다.", 16, SOFT);
         if (todo != null) button(box, todo[1], true, v -> next());
         button(box, "지도로 돌아가기", todo == null, v -> show(false));

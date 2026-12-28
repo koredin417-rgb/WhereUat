@@ -44,6 +44,7 @@ public class ShareService extends Service implements LocationListener {
     static final String DB = "https://whereuat-37e0d-default-rtdb.asia-southeast1.firebasedatabase.app/dev/"; // 가족 알림(Alerts)도 여기서 읽습니다
     static String db = DB; // 위치를 보내는 곳. 시험할 때만 바꿉니다
     private static final String CHANNEL = "share";
+    static final int STOPPED = 4; // 공유가 멈췄다는 알림 번호(공유 1, 업데이트 2, 가족 알림 3과 겹치지 않게)
     static final String BEAT = "beat"; // 알람이 서비스를 깨울 때
     private static final long CHECK = 60_000; // 보통 때 위치를 묻는 간격. 언제 보내는지는 ServerClock이 정합니다
     private static final long WAIT = 10_000;  // 보낼 때가 되어 새 위치를 청하고 기다리는 시간. 그때까지 안 오면 마지막 위치를 보냅니다
@@ -91,16 +92,25 @@ public class ShareService extends Service implements LocationListener {
 
     static void start(Context c) {
         if (!on(c) || !canLocate(c)) return;
-        try { c.startForegroundService(new Intent(c, ShareService.class)); } catch (RuntimeException e) { Log.w("WhereUat", "공유를 시작하지 못함", e); }
+        try { c.startForegroundService(new Intent(c, ShareService.class)); } catch (RuntimeException e) { Log.w("WhereUat", "공유를 시작하지 못함", e); stopped(c); }
+    }
+
+    /** 뒤에서 다시 켤 수 없어 공유가 멈췄음을 알립니다. 눌러서 앱을 열면 이어지고, 이 알림도 사라집니다. */
+    static void stopped(Context c) {
+        if (!on(c)) return;
+        c.getSystemService(NotificationManager.class).notify(STOPPED, plain(c, "위치 공유가 멈췄습니다", "눌러서 앱을 열면 다시 이어집니다").setAutoCancel(true).build());
     }
 
     @Override public int onStartCommand(Intent i, int flags, int id) {
+        boolean go = on(this) && canLocate(this);
+        if (go && i != null && BEAT.equals(i.getAction()) && lm != null) { beat(); return START_STICKY; } // 이미 떠 있는 알림을 깰 때마다 다시 올리지 않습니다
+        refused = false; // 앱을 열면 거절됐던 것도 처음처럼 해 봅니다
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(1, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             else startForeground(1, note());
-        } catch (RuntimeException e) { Log.w("WhereUat", "백그라운드 위치 권한 없음", e); stopSelf(); return START_NOT_STICKY; }
-        if (!on(this) || !canLocate(this)) { stopSelf(); return START_NOT_STICKY; }
-        if (i != null && BEAT.equals(i.getAction()) && lm != null) { beat(); return START_STICKY; }
+        } catch (RuntimeException e) { Log.w("WhereUat", "백그라운드 위치 권한 없음", e); stopped(this); stopSelf(); return START_NOT_STICKY; }
+        if (!go) { stopSelf(); return START_NOT_STICKY; }
+        getSystemService(NotificationManager.class).cancel(STOPPED);
         sent = null; sentAt = 0;
         String was = rides == null ? null : rides.json, now = Rides.prefs(this).getString("cfg", null);
         if (!java.util.Objects.equals(was, now)) rides = Rides.load(this); // 앱을 여는 것만으로는 어디까지 탔는지 잊지 않습니다
@@ -117,7 +127,7 @@ public class ShareService extends Service implements LocationListener {
         every = pace();
         try {
             if (fused()) {
-                lm.requestLocationUpdates(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(every).setQuality(resting ? LocationRequest.QUALITY_LOW_POWER : LocationRequest.QUALITY_HIGH_ACCURACY).build(), getMainExecutor(), this);
+                lm.requestLocationUpdates(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(every).setQuality(resting || slow() ? LocationRequest.QUALITY_LOW_POWER : LocationRequest.QUALITY_HIGH_ACCURACY).build(), getMainExecutor(), this);
             } else for (String p : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER}) {
                 boolean gps = !resting && has(this, Manifest.permission.ACCESS_FINE_LOCATION);
                 if (lm.getAllProviders().contains(p) && (gps || p.equals(LocationManager.NETWORK_PROVIDER))) lm.requestLocationUpdates(p, every, 0, this, Looper.getMainLooper());
@@ -126,7 +136,10 @@ public class ShareService extends Service implements LocationListener {
     }
 
     /** 위치를 묻는 간격. 가족 알림을 켜 두었으면 쉬는 동안에도 1분마다 묻습니다: 화면이 꺼져 있으면 위치가 올 때에야 가족 알림을 봅니다. */
-    private long pace() { return !resting || boarding() ? CHECK : quiet(this) ? ServerClock.LULL : Alerts.on(this) ? CHECK : RestRules.every(motion != null); }
+    private long pace() { return slow() ? ServerClock.ALL : !resting || boarding() ? CHECK : quiet(this) ? ServerClock.LULL : Alerts.on(this) ? CHECK : RestRules.every(motion != null); }
+
+    /** 서버가 받지 않는 동안(다른 기기에서 공유를 껐을 때)에는 움직여도 5분마다만 해 봅니다. 가족 알림을 이 휴대폰이 직접 볼 때는 늦어지지 않게 그대로 둡니다. */
+    private boolean slow() { return refused && !resting && !Alerts.self(this); }
 
     private boolean fused() { return Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER); }
 
@@ -144,6 +157,7 @@ public class ShareService extends Service implements LocationListener {
     /** 다음 차례까지. 초절전 시간에 쉬는 동안은 30분 경계마다, 그리고 시간대가 끝날 때입니다. */
     private long next() {
         long now = ServerClock.now();
+        if (slow()) return ServerClock.until(now, ServerClock.ALL);
         if (!resting || boarding()) return ServerClock.until(now, ServerClock.MOVING);
         return quiet(this) ? Math.min(ServerClock.until(now, ServerClock.LULL), hours(this).left(now) + ServerClock.LATE) : ServerClock.until(now, ServerClock.ALL);
     }
@@ -178,7 +192,7 @@ public class ShareService extends Service implements LocationListener {
         if (rides == null || asking || !rides.lost(ServerClock.now())) return;
         asking = true; hold();
         Rides r = rides;
-        net.execute(() -> { List<RideRules.Train> l = r.trains(); onMain(() -> { asking = false; if (r == rides) tell(r.train(this, l, ServerClock.now())); if (!waiting) rested(); }); });
+        net.execute(() -> { List<RideRules.Train> l = r.trains(); onMain(() -> { asking = false; if (net.isShutdown()) return; if (r == rides) tell(r.train(this, l, ServerClock.now())); if (!waiting) rested(); }); });
     }
 
     /** 탄 것을 가족에게 적어 둡니다. 인터넷이 끊겼으면 다음에 다시 보냅니다. */
@@ -199,17 +213,32 @@ public class ShareService extends Service implements LocationListener {
         watchFamily();
         askTrains(); tell(null);
         if (resting) { // 한참 확인하지 못한 자리를 지금 것처럼 보내지는 않습니다
-            if (SystemClock.elapsedRealtime() - heard <= 2 * (eco || quiet(this) ? ServerClock.LULL : ServerClock.ALL) + CHECK) deliver(pin());
+            long old = SystemClock.elapsedRealtime() - heard, one = eco || quiet(this) ? ServerClock.LULL : ServerClock.ALL;
+            if (old <= 2 * one + CHECK) deliver(pin());
             if (pace() != every) listen(); // 초절전 시간이나 가족의 귀가 시간대가 시작되거나 끝났습니다
+            if (old > one) confirm();
             rested();
             return;
         }
+        if (pace() != every) listen(); // 거절된 동안 가족 알림을 보는 쪽이 바뀌었습니다
         waiting = true;
         tick.removeCallbacks(late); tick.postDelayed(late, WAIT);
         try {
-            if (fused()) lm.getCurrentLocation(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(CHECK).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).setDurationMillis(WAIT).build(), null, getMainExecutor(), l -> { if (l != null && !resting && waiting) onLocationChanged(l); });
+            if (fused()) once(LocationRequest.QUALITY_HIGH_ACCURACY, l -> {
+                if (l == null || resting || !waiting) return;
+                onLocationChanged(l);
+                if (waiting && l.getAccuracy() <= GOOD) late.run(); // 방금 전에 본 위치를 돌려준 것입니다. 더 기다려도 새것이 없으니 바로 보내고 휴대폰을 재웁니다
+            });
             else listen(); // 예전 Android는 다시 청하면 곧 새로 잡습니다
         } catch (SecurityException e) { stopSelf(); }
+    }
+
+    /** 지금 한 번만 묻습니다. 간격은 0이어야 합니다: 60초로 물으면 Android가 걸어 둔 요청과 같다고 보고 새로 잡지 않습니다. */
+    private void once(int quality, java.util.function.Consumer<Location> to) { lm.getCurrentLocation(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(0).setQuality(quality).setDurationMillis(WAIT).build(), null, getMainExecutor(), to); }
+
+    /** 머문 자리를 다시 확인합니다. 가만히 둔 휴대폰이 깊이 잠들면(Doze) Android는 걸어 둔 저전력 요청을 멈추고, 새로 물을 때에야 마지막 위치를 다시 줍니다. */
+    private void confirm() {
+        try { if (fused()) once(LocationRequest.QUALITY_LOW_POWER, l -> { if (l != null && resting) onLocationChanged(l); }); else listen(); } catch (SecurityException e) { stopSelf(); }
     }
 
     /** 이번 차례가 끝났습니다. 보내는 중이면 다 보낸 뒤에 휴대폰을 재웁니다. */
@@ -279,7 +308,7 @@ public class ShareService extends Service implements LocationListener {
         boolean lull = quiet(this), moved = sent != null && l.distanceTo(sent) >= Math.max(RestRules.MOVED, l.getAccuracy());
         if (sent != null && lull == eco && !ServerClock.due(server - (now - sentAt), server, moved ? ServerClock.MOVING : lull && resting ? ServerClock.LULL : ServerClock.ALL)) return;
         long nanos = l.getElapsedRealtimeNanos(), tst = nanos == 0 ? l.getTime() : server - (now - nanos / 1_000_000); // 잡힌 때를 서버 시각으로
-        sending = true;
+        sending = true; hold(); // 알람이 아니라 위치가 깨웠을 때도 다 보낼 때까지 잠들지 않게
         BatteryManager bm = getSystemService(BatteryManager.class);
         int batt = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
         String json = String.format(Locale.US, "{\"lat\":%.6f,\"lon\":%.6f,\"acc\":%d,\"tst\":%d,\"batt\":%s,\"by\":\"app\",\"eco\":%s}",
@@ -288,11 +317,12 @@ public class ShareService extends Service implements LocationListener {
         net.execute(() -> {
             int code = post(t, json);
             onMain(() -> {
+                if (net.isShutdown()) return; // 그 사이 공유를 껐습니다
                 sending = false;
                 if (code / 100 == 2) { sent = l; sentAt = now; eco = lull; }
                 boolean no = code == 401 || code == 403; // 웹에서 공유를 끄면 서버가 거절합니다. 다시 켜면 그대로 이어집니다
                 if (!waiting) rested();
-                if (code > 0 && no != refused) { refused = no; getSystemService(NotificationManager.class).notify(1, note()); }
+                if (code > 0 && no != refused) { refused = no; getSystemService(NotificationManager.class).notify(1, note()); if (pace() != every) listen(); alarm(); }
             });
         });
     }
@@ -319,12 +349,13 @@ public class ShareService extends Service implements LocationListener {
     }
 
     private Notification note() {
-        NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "위치 공유", NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).putExtra("settings", true), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        return new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.notif).setColor(0xFF4FDCA6).setOngoing(true).setContentIntent(open)
-                .setContentTitle(refused ? "위치 공유가 꺼져 있습니다" : "가족에게 위치를 공유하고 있습니다")
-                .setContentText(refused ? "WhereUat 가족 화면에서 내 위치 공유를 켜 주세요" : "누르면 공유를 끌 수 있습니다").build();
+        return plain(this, refused ? "위치 공유가 꺼져 있습니다" : "가족에게 위치를 공유하고 있습니다", refused ? "WhereUat 가족 화면에서 내 위치 공유를 켜 주세요" : "누르면 공유를 끌 수 있습니다").setOngoing(true).build();
+    }
+
+    private static Notification.Builder plain(Context c, String title, String text) {
+        c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL, "위치 공유", NotificationManager.IMPORTANCE_LOW));
+        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class).putExtra("settings", true), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.notif).setColor(0xFF4FDCA6).setContentIntent(open).setContentTitle(title).setContentText(text);
     }
 
     @Override public void onDestroy() { tick.removeCallbacks(watch); getSystemService(AlarmManager.class).cancel(beatIntent()); sending = telling = asking = false; rested(); disarm(); if (lm != null) lm.removeUpdates(this); net.shutdown(); super.onDestroy(); }

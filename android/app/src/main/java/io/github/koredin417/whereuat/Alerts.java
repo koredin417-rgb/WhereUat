@@ -34,7 +34,7 @@ final class Alerts {
     static final int NOTE = 3, ASK = 5; // 알림 번호(공유 1, 업데이트 2와 겹치지 않게)와 알림 권한 요청 번호
     private static final String TOKEN = "https://securetoken.googleapis.com/v1/token?key="; // 로그인 정보는 여기로만 보냅니다
     private static final String CHANNEL = "family", OLD = "alerts"; // OLD: 진동이 없던 1.15까지의 칸
-    private static final long EVERY = 60_000, IDLE = 60 * 60_000, EARLY = 5 * 60_000, VERIFY = 15 * 60_000, FRESH = 5 * 60; // 1분에 한 번만 보고(급한 것이 없으면 귀가 알림 설정만 1시간에 한 번), ID 토큰은 끝나기 5분 전에 다시 받습니다
+    private static final long EVERY = 60_000, IDLE = 60 * 60_000 - 30_000, EARLY = 5 * 60_000, VERIFY = 15 * 60_000 - 30_000, FRESH = 5 * 60; // 1분에 한 번만 보고(급한 것이 없으면 귀가 알림 설정만 1시간에 한 번), ID 토큰은 끝나기 5분 전에 다시 받습니다. 30초씩 뺀 것은 위치를 보내려고 깨는 때가 조금 일러도 놓치지 않고 함께 하기 위해서입니다
     private static final int MAX = 32 * 1024;
 
     private static final ExecutorService bg = Executors.newSingleThreadExecutor(r -> new Thread(r, "alerts")); // 위치 전송과 다른 줄에서 돕니다
@@ -56,6 +56,9 @@ final class Alerts {
 
     /** 볼 것이 있는지. 설정이 없거나, 로그인이 거절돼 쉬고 있으면 false입니다. */
     private static boolean any(SharedPreferences p) { return p.contains("cfg") && !p.getBoolean("bad", false); }
+
+    /** 가족 알림을 서버가 아니라 이 휴대폰이 직접 보고 있는지. */
+    static boolean self(Context c) { SharedPreferences p = prefs(c); return any(p) && !p.getBoolean("srv", false); }
 
     /** 지금 1분마다 볼 가족 알림이 있는지. 초절전 시간에는 보지 않고, 귀가 알림은 정한 시간대에만 봅니다. */
     static boolean on(Context c) {
@@ -141,7 +144,7 @@ final class Alerts {
             if (a.code != 200) continue; // 이 사람의 위치는 볼 수 없습니다 (공유를 껐거나 가족에서 나감)
             AlertRules.Reading at = AlertConfig.reading(a.body);
             if (at != null) { who.zones.clear(); who.zones.addAll(AlertConfig.zones(a.body)); who.rides.clear(); who.rides.addAll(AlertConfig.rides(a.body)); } // 공유를 잠깐 껐을 때는 알던 것을 둡니다
-            AlertRules.Result r = AlertRules.step(all.get(who.id), at, who, cfg.places, System.currentTimeMillis(), cfg.holidays);
+            AlertRules.Result r = AlertRules.step(all.get(who.id), at, who, cfg.places, ServerClock.now(), cfg.holidays);
             if (r.state != null) all.put(who.id, r.state);
             events.addAll(r.events);
         }
@@ -283,7 +286,7 @@ final class Alerts {
             p.edit().putInt("got", p.getInt("got", 0) + 1).apply();
             return;
         }
-        if (!any(p) || !ShareService.on(c) || ShareService.quiet(c)) return;
+        if (!ShareService.on(c) || ShareService.quiet(c)) return; // 내 로그인이 거절된 동안(bad)에도 서버가 보낸 것은 띄웁니다
         if (!p.getBoolean("srv", false)) renew(); // 직접 보는 중에도 버리지 않습니다. 서버가 살아 있으니 다음 확인 때 다시 맡깁니다. 둘 다 알려도 key가 같아 하나로 보입니다
         note(c, key, name, text, "1".equals(d.get("update")));
     }

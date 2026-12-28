@@ -51,7 +51,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 언제 쉬고 깨는지의 계산은 RestRulesTest가 봅니다. 서버는 이 PC 안의 가짜입니다.
  */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 34, shadows = ShareServiceTest.Triggers.class)
+@Config(sdk = 34, shadows = {ShareServiceTest.Triggers.class, ShareServiceTest.Once.class})
 public class ShareServiceTest {
     private static final String TOKEN = "0123456789abcdef0123456789abcdef01234567";
     private static final double LAT = 37.5, LON = 127.0, M = 1 / 111194.93; // 위도 1m
@@ -91,6 +91,19 @@ public class ShareServiceTest {
         /** 휴대폰을 들고 걷기 시작함. 진짜 센서처럼 한 번 울리면 저절로 풀립니다. */
         void fire() { TriggerEventListener l = armed; armed = null; l.onTrigger(null); }
     }
+
+    /** 한 번만 묻는 위치 요청을 받아 둡니다. 답(reply)을 정해 두면 바로 돌려주고, 없으면 답하지 않습니다. */
+    @Implements(LocationManager.class)
+    public static class Once extends org.robolectric.shadows.ShadowLocationManager {
+        final List<LocationRequest> asked = new ArrayList<>();
+        java.util.function.Supplier<Location> reply;
+        @Implementation(minSdk = 31) protected void getCurrentLocation(String p, LocationRequest r, android.os.CancellationSignal x, java.util.concurrent.Executor e, java.util.function.Consumer<Location> to) {
+            asked.add(r);
+            if (reply != null) { Location l = reply.get(); e.execute(() -> to.accept(l)); }
+        }
+    }
+    private Once once() { return Shadow.extract(lm); }
+    private boolean held() { android.os.PowerManager.WakeLock w = ReflectionHelpers.getField(s, "awake"); return w != null && w.isHeld(); }
 
     @Before public void setUp() throws Exception {
         ServerClock.offset = T0 - SystemClock.elapsedRealtime();
@@ -443,6 +456,105 @@ public class ShareServiceTest {
         assertEquals(json(700, 12, t / 1000), sent(2));
     }
 
+    @Test public void movingBeat_asksToLookRightNow() throws Exception { // 간격을 60초로 물으면 Android가 이미 걸린 60초 요청과 같다고 보고 새로 잡지 않습니다
+        fused(); share();
+        fix(0, 0, 20);
+        beat();
+        assertEquals(0, once().asked.get(0).getIntervalMillis());
+        assertEquals(LocationRequest.QUALITY_HIGH_ACCURACY, once().asked.get(0).getQuality());
+    }
+
+    @Test public void movingBeat_givenTheFixAlreadySeen_sendsItAndSleepsAtOnce() throws Exception { // Android는 30초 안에 잡은 위치가 있으면 그것을 돌려줍니다
+        fused(); share();
+        fix(0, 0, 20); fix(40_000, 700, 12);
+        once().reply = () -> last;
+        beat();
+        assertEquals(2, net.seen.size());
+        assertEquals(json(700, 12, T0 / 1000 + 40), sent(2));
+        assertFalse("10초를 더 깨어 있지 않는다", held());
+    }
+
+    @Test public void restingBeat_inDoze_keepsConfirmingThePlace() throws Exception { // 가만히 둔 휴대폰이 깊이 잠들면 걸어 둔 저전력 요청에는 위치가 오지 않고, 새로 물어야 마지막 위치를 다시 줍니다
+        fused(); motion(); share();
+        rest("[fused 300s low]");
+        once().reply = () -> { Location l = new Location(last); l.setTime(t); l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos()); return l; };
+        for (int i = 0; i < 12; i++) beat();
+        assertEquals("한 시간 내내 5분마다", 13, net.seen.size());
+        for (LocationRequest r : once().asked) assertEquals(LocationRequest.QUALITY_LOW_POWER, r.getQuality());
+    }
+
+    @Test public void restingBeat_doesNotAskWhenFixesKeepComing() throws Exception {
+        fused(); motion(); share();
+        rest("[fused 300s low]");
+        for (int i = 0; i < 4; i++) { beat(); fix(0, 5, 30); }
+        assertEquals(0, once().asked.size());
+    }
+
+    @Test public void beat_doesNotPostTheNotificationAgain() throws Exception {
+        fused(); share(); fix(0, 0, 20);
+        Object was = shadowOf(s).getLastForegroundNotification();
+        beat();
+        org.junit.Assert.assertSame(was, shadowOf(s).getLastForegroundNotification());
+    }
+
+    @Test public void sendingOutsideABeat_keepsThePhoneAwakeUntilSent() throws Exception {
+        share();
+        fix(0, 0, 20); fix(MIN, 700, 20);
+        ShadowSystemClock.advanceBy(Duration.ofMillis(MIN)); t += MIN; last = new Location(last); last.setLatitude(LAT + 1400 * M); last.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+        s.onLocationChanged(last);
+        assertTrue(sending()); assertTrue(held());
+        settle();
+        assertFalse(held());
+    }
+
+    @Test public void refusedByServer_slowsDown_andReturnsWhenAccepted() throws Exception { // 다른 기기에서 공유를 껐을 때
+        fused(); share();
+        net.put("/dev/" + TOKEN + ".json", 401, "");
+        fix(0, 0, 20); idle();
+        assertEquals("[fused 300s low]", asking());
+        assertEquals(T0 + 5 * MIN + ServerClock.LATE, ServerClock.now() + alarmIn());
+        net.put("/dev/" + TOKEN + ".json", 200, "");
+        fix(5 * MIN, 700, 20); idle();
+        assertEquals("[fused 60s high]", asking());
+        assertEquals(T0 + 6 * MIN + ServerClock.LATE, ServerClock.now() + alarmIn());
+    }
+
+    @Test public void refusedByServer_quietHoursAndAlertsThePhoneChecksItself_stayAsTheyWere() throws Exception {
+        fused(); motion(); quiet(-10, 45); share();
+        rest("[fused 1800s low]");
+        net.put("/dev/" + TOKEN + ".json", 401, "");
+        beat(); idle();
+        assertEquals("[fused 1800s low]", asking());
+        assertEquals("끝나는 때에 맞춰 깬다", T0 + 45 * MIN + ServerClock.LATE, ServerClock.now() + alarmIn());
+        ShareService.prefs(c).edit().putString("quiet", "").apply();
+        alerts(true);
+        s.onStartCommand(null, 0, 2);
+        fix(MIN, 700, 20); idle();
+        assertEquals("[fused 60s high]", asking());
+        assertTrue(alarmIn() <= MIN + ServerClock.LATE);
+    }
+
+    @Test public void refusedByServer_openingTheAppTriesAsUsual() throws Exception {
+        fused(); share();
+        net.put("/dev/" + TOKEN + ".json", 401, "");
+        fix(0, 0, 20); idle();
+        s.onStartCommand(null, 0, 2);
+        assertEquals("[fused 60s high]", asking());
+    }
+
+    @Test public void cannotRunInBackground_tellsThatSharingStopped() {
+        shadowOf(c).denyPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION);
+        new BootReceiver().onReceive(c, new Intent(Intent.ACTION_BOOT_COMPLETED));
+        android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+        assertEquals("위치 공유가 멈췄습니다", shadowOf(nm).getNotification(ShareService.STOPPED).extras.getString(android.app.Notification.EXTRA_TITLE));
+        assertNull(shadowOf(c).getNextStartedService());
+        share(); // 앱을 열면
+        assertNull(shadowOf(nm).getNotification(ShareService.STOPPED));
+        ShareService.prefs(c).edit().putBoolean("on", false).apply();
+        new BootReceiver().onReceive(c, new Intent(Intent.ACTION_BOOT_COMPLETED));
+        assertNull("공유를 껐으면 알리지 않는다", shadowOf(nm).getNotification(ShareService.STOPPED));
+    }
+
     @Test public void restingSpot_isTheMostAccurateFixOfTheStay() throws Exception {
         fused(); motion(); share();
         fix(0, 0, 90); fix(MIN, 20, 8); fix(MIN, 30, 40); fix(MIN, 10, 60);
@@ -590,5 +702,18 @@ public class ShareServiceTest {
         for (int i = 0; i < 4; i++) { ShadowSystemClock.advanceBy(Duration.ofMillis(MIN)); t += MIN; s.onStartCommand(new Intent(c, ShareService.class).setAction(ShareService.BEAT), 0, 9); idle(); heard(); }
         assertEquals(1, told().size());
         assertFalse(told().get(0).getBoolean("ok"));
+    }
+
+    @Test public void sharingStoppedWhileAskingAboutTrains_doesNotCrash() throws Exception {
+        fused(); motion(); route(2); share();
+        net.put("/trains", 200, "{\"list\":[{\"at\":\"운정중앙\",\"to\":\"서울역\",\"st\":\"2\",\"age\":0}]}");
+        stayHome();
+        boolean asking = false;
+        for (int i = 0; i < 6 && !asking; i++) { idle(); ShadowSystemClock.advanceBy(Duration.ofMillis(MIN)); t += MIN; s.onStartCommand(new Intent(c, ShareService.class).setAction(ShareService.BEAT), 0, 9); asking = ReflectionHelpers.getField(s, "asking"); }
+        assertTrue(asking);
+        for (int i = 0; i < 300 && net.seen.stream().noneMatch(r -> r.contains("/trains")); i++) Thread.sleep(10);
+        Thread.sleep(300); // 답이 화면 스레드로 넘어왔지만 아직 처리되지 않은 때
+        stop();
+        idle();
     }
 }

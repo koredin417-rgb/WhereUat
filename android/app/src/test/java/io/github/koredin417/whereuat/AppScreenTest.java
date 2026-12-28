@@ -208,6 +208,45 @@ public class AppScreenTest {
         assertEquals(ShareService.class.getName(), shadowOf(c).getNextStoppedService().getComponent().getClassName());
     }
 
+    // ---------- 뒤에 있는 동안
+    @Test public void pageProcessGone_doesNotTakeTheAppDown() { // 그러면 위치를 보내는 서비스까지 꺼집니다
+        MainActivity a = open();
+        android.webkit.WebView old = a.web;
+        assertTrue(shadowOf(old).getWebViewClient().onRenderProcessGone(old, null));
+        assertTrue(shadowOf(old).wasDestroyCalled()); assertTrue(old != a.web);
+        assertEquals(SITE, shadowOf(a.web).getLastLoadedUrl());
+        bridge(a).share(TOKEN); settle();
+        assertTrue(ShareService.on(c));
+    }
+
+    @Test public void pageProcessGone_inTheBackground_loadsAgainOnlyWhenOpened() {
+        org.robolectric.android.controller.ActivityController<MainActivity> ctl = Robolectric.buildActivity(MainActivity.class, new Intent(Intent.ACTION_MAIN)).setup();
+        MainActivity a = ctl.get();
+        ctl.pause();
+        shadowOf(a.web).getWebViewClient().onRenderProcessGone(a.web, null);
+        assertNull(shadowOf(a.web).getLastLoadedUrl());
+        ctl.resume();
+        assertEquals(SITE, shadowOf(a.web).getLastLoadedUrl());
+    }
+
+    @org.robolectric.annotation.Implements(android.webkit.WebView.class)
+    public static class Timers extends org.robolectric.shadows.ShadowWebView {
+        static boolean stopped;
+        @org.robolectric.annotation.Implementation protected void pauseTimers() { stopped = true; }
+        @org.robolectric.annotation.Implementation protected void resumeTimers() { stopped = false; }
+    }
+
+    @Config(sdk = 34, shadows = Timers.class) @Test public void pageTimers_stopAWhileAfterLeaving_andReturn() { // 화면은 20초 뒤 서버 연결을 끊으므로 그 뒤에 멈춥니다
+        org.robolectric.android.controller.ActivityController<MainActivity> ctl = Robolectric.buildActivity(MainActivity.class, new Intent(Intent.ACTION_MAIN)).setup();
+        ctl.pause();
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(25));
+        assertFalse(Timers.stopped);
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10));
+        assertTrue(Timers.stopped);
+        ctl.resume();
+        assertFalse(Timers.stopped);
+    }
+
     // ---------- 남은 권한은 지도 아래 띠로 알린다
     @Test public void bar_tellsNextPermissionWhileSharingIsNotFullySetUp() {
         allowLocation();
@@ -224,6 +263,18 @@ public class AppScreenTest {
         MainActivity a = open();
         assertNull(button(a, "항상 허용으로 바꾸기"));
         assertNull(button(a, "배터리 제한 풀기"));
+    }
+
+    @Test public void bar_asksForExactLocationWhenOnlyApproximateIsAllowed() { // 대략 위치는 오차가 2km라 보내지 않습니다
+        allowEverything();
+        shadowOf(c).denyPermissions(Manifest.permission.ACCESS_FINE_LOCATION);
+        ShareService.prefs(c).edit().putString("token", TOKEN).putBoolean("on", true).apply();
+        MainActivity a = open();
+        assertNotNull(label(a, "정확한 위치"));
+        button(a, "정확한 위치 허용하기").performClick();
+        assertEquals(Manifest.permission.ACCESS_FINE_LOCATION, shadowOf(a).getLastRequestedPermission().requestedPermissions[0]);
+        a.onNewIntent(new Intent().putExtra("settings", true));
+        assertNull(label(a, "위치를 공유하고 있습니다"));
     }
 
     @Test public void bar_isHiddenWhenNotSharing() {
