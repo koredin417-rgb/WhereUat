@@ -328,6 +328,15 @@ function about() { // 앱 안에서는 설치된 버전과 업데이트를 여�
       !i.allowed ? pri(btn('설치 허용하기', up)) : newer ? pri(btn('업데이트', up)) : icb(btn('', up), 'refresh', '업데이트 확인', true)))]; }
   return apk ? [sec('앱'), card(line('Android 앱', v || '화면이 꺼져도 위치를 보냅니다', icb(h('a', { className: 'btn', href: apk }), 'down', '앱 받기', true)))] : [];
 }
+function howSheet() { // 위치가 가족에게 닿고 알림이 오기까지를 위에서 아래로. 갈라진 두 칸은 지도에서 이어지는 일입니다
+  const st = (icon, t, sub, ...more) => { const i = h('i'); i.innerHTML = ic(icon, 22); return h('li', { className: 'st' }, i, h('div', {}, h('b', { textContent: t }), h('small', { textContent: sub }), ...more)); };
+  const rate = (t, v) => h('span', {}, h('small', { textContent: t }), h('em', { textContent: v }));
+  sheet('WhereUat 작동 방식', '위치가 가족에게 닿고 알림이 오기까지', h('ol', { className: 'flow' },
+    st('phone', '내 휴대폰', '위치를 잡아 보냅니다', h('div', { className: 'rates' }, rate('움직일 때', '1분마다'), rate('가만히', '5분마다'), rate('초절전', '30분마다'))),
+    st('db', '서버', '마지막 위치만 두고 이동 기록은 없습니다'),
+    st('people', '가족 지도', '로그인한 우리 가족끼리만 봅니다'),
+    h('li', { className: 'fork' }, h('ul', {}, st('bell', '알림', '도착·출발하거나 배터리가 부족할 때'), st('route', '가는 길', '가족이 있는 곳까지 대중교통 길찾기')))), two(plain('닫기', () => pop.close())));
+}
 function draw() {
   tellApp(); tellAlerts(); tellQuiet(); tellRides();
   if ($f.contains(document.activeElement) && [prompt_, linkBox, nameBox].includes(document.activeElement)) return familySync(); // 글을 적는 중에는 다시 그리지 않습니다
@@ -389,6 +398,7 @@ function draw() {
   }
   if (msg && ready && !fam) out.push(note());
   if (cfg && ready) out.push(...about());
+  out.push(sec('소개'), card(line('WhereUat 작동 방식', '위치가 가족에게 닿기까지 그림으로 봅니다', icb(btn('', howSheet), 'info', '작동 방식 보기', true))));
   const key = out.map(e => e?.outerHTML ?? e).join('') + JSON.stringify([fam, locs, rides]); // 버튼이 쓰는 값까지 같으면 그대로 둡니다. 누르는 중인 버튼과 "정말?" 물음이 지워지지 않습니다
   if (key !== shown || out.some(e => e?.contains?.(nameBox) || e?.contains?.(prompt_))) { shown = key; swapIn(out); }
   if (!msg || msg === okMsg) shook = ''; else if (msg !== shook) { shook = msg; MO.shake([...$f.querySelectorAll('.fwarn')].find(e => e.textContent === msg)); }
