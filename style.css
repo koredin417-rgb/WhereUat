@@ -3,7 +3,7 @@
 --font:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html,body{height:100%}
+html,body{height:100%}html{touch-action:pan-x pan-y;overscroll-behavior:none} /* 앱처럼: 두 손가락으로 화면이 커지거나 끝에서 늘어나지 않습니다. 지도는 스스로 커집니다 */
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font);word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 h1,h2,h3,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}
 button,input{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;background:none;border:0}
