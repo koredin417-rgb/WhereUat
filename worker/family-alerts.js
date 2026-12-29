@@ -1,6 +1,6 @@
 // WhereUat 가족 알림 서버 (Cloudflare Workers, 1분마다 실행)
 // 휴대폰마다 1분에 한 번씩 가족 위치를 확인하던 일을 대신하고, 알릴 일이 있을 때만 그 휴대폰에 푸시를 보냅니다.
-// 위치는 Firebase에 있는 마지막 것만 읽고, 지난 위치를 남기지 않습니다. 앱에서 볼 기록에는 언제 어떤 종류를 보냈는지(내 탑승, 스케줄, 구역은 가족 몇 명이 받았는지)만 하루 동안 두고, 누구인지와 어디인지는 적지 않습니다. 규칙은 앱의 AlertRules.java와 같아야 합니다.
+// 위치는 Firebase에 있는 마지막 것만 읽습니다. 앱에서 볼 기록에는 누가 언제 어디에 도착했는지, 무엇을 탔는지를 7일 동안 두고, 본인과 그 알림을 받은 가족에게만 보여 줍니다. 좌표와 직접 쓴 말은 적지 않습니다. 규칙은 앱의 AlertRules.java와 같아야 합니다.
 //   FIREBASE_KEY  Firebase 서비스 계정 열쇠(JSON 글 그대로). 비밀 변수에만 넣습니다 (필수)
 const DB = 'https://whereuat-37e0d-default-rtdb.asia-southeast1.firebasedatabase.app/';
 const MIN = 60000, LEAD = 10 * MIN, LATE = 30 * MIN, STALE = 180 * MIN, LOW = 20, CHARGED = 25, FAR = 1.3, BAD = 500, ARRIVE_ACC = 200, LEAVE_ACC = 300, MANY = 20, GONE = 900, SENDS = 35, PHONES = 10; // 무료 한도: 한 번에 요청 50개
@@ -74,7 +74,8 @@ export function step(prev, r, who, places, now, off) {
   return { state: s, events };
 }
 
-const mineToo = e => '456'.includes(e.key[0]) && !e.update; // 내 기록에도 남길 것: 도착·퇴근 스케줄과 탑승. 도착 예상만 고친 것은 뺍니다
+const mineToo = e => '456'.includes(e.key[0]) && !e.update; // 본인 쪽에서도 알 수 있는 것: 도착·퇴근 스케줄과 탑승. 도착 예상만 고친 것은 뺍니다
+const stamp = (l, r) => l.map(e => { const on = e.key[0] === '6' ? r.ride?.at : r.tst; return Number.isSafeInteger(on) ? { ...e, on } : e; }); // on: 그 일의 시각. 누구의 휴대폰에서 보아도 같아서 기록이 한 줄로 모입니다
 
 // 받는 휴대폰 하나(u는 그 사람). watch: { push, cfg, quiet }, mem: { m: 초절전이었는지, p: { 사람: 상태 } }. 그룹을 나간 사람에게는 아무것도 보내지 않습니다
 export function look(u, watch, mem, all, now) {
@@ -85,11 +86,11 @@ export function look(u, watch, mem, all, now) {
     const t = obj(all.tokens)[who.token], f = t && obj(obj(all.families)[t.f]).members; if (!f || !Object.hasOwn(f, u) || !Object.hasOwn(f, who.id)) continue;
     const prev = obj(old.p)[who.id], r = reading(obj(all.dev)[who.token]); if (!r) { if (prev) p[who.id] = prev; continue; }
     who.zones = r.zones; // 본인이 바꾼 스케줄을 따라갑니다
-    const o = step(prev, r, who, c.places, now, c.off); p[who.id] = o.state; events.push(...o.events);
+    const o = step(prev, r, who, c.places, now, c.off); p[who.id] = o.state; events.push(...stamp(o.events, r));
   }
   // 내가 탄 것과 내 스케줄도 같은 규칙으로 봅니다. 보내지는 않고 내 기록에만 남깁니다: 받을 가족이 없었어도 알아챘다는 것은 알 수 있게
   const tok = Object.keys(obj(all.tokens)).find(k => all.tokens[k]?.u === u && obj(obj(obj(all.families)[all.tokens[k].f]).members)[u]?.token === k), me = !p[u] && tok && reading(obj(all.dev)[tok]);
-  if (me) { const o = step(obj(old.p)[u], me, { id: u, name: '', arrive: new Set(), leave: new Set(), home: true, zones: me.zones }, [], now, c.off); p[u] = o.state; own.push(...o.events.filter(mineToo)); }
+  if (me) { const o = step(obj(old.p)[u], me, { id: u, name: '', arrive: new Set(), leave: new Set(), home: true, zones: me.zones }, [], now, c.off); p[u] = o.state; own.push(...stamp(o.events.filter(mineToo), me)); }
   return { mem: { p }, own: old.m ? [] : own, events: old.m ? [] : events }; // 초절전 뒤 첫 확인은 기준만 잡습니다
 }
 
@@ -109,44 +110,56 @@ async function login(env, get) {
   const r = await get(url, { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: body + '.' + b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(body))) }) });
   if (!r.ok) throw Error('login ' + r.status); const j = await r.json(); pass = { v: j.access_token, until: Date.now() + (j.expires_in - 300) * 1000, project: k.project }; return pass.v;
 }
-const CODE = 7; // 바꿀 때마다 올립니다. 주소를 열면 어떤 코드가 돌고 있는지 보입니다
-const LOGS = 30, DAY = 86400; // 앱에서 보는 기록: 사람마다 30줄, 하루
+const CODE = 8; // 바꿀 때마다 올립니다. 주소를 열면 어떤 코드가 돌고 있는지 보입니다
+const KEEP = 7, LOGS = 400, dayOf = ms => ymd(kst(ms)), days = now => Array.from({ length: KEEP }, (_, i) => dayOf(now - i * 1440 * MIN)); // 앱에서 보는 기록: 7일
+const tag = s => { let n = 5381; for (const c of s) n = (n * 33 ^ c.codePointAt(0)) >>> 0; return n.toString(36); };
+/** 기록 한 줄을 볼 사람(us)마다 적습니다: logs/날/사람/줄. x: { t, k: 종류, w: 누구의 일, s: 한 일 }, to: 받을 사람마다 보낸 결과(200이면 받음, q 초절전, o 알림 끔, n 이어진 휴대폰 없음) */
+const write = (out, day, id, us, x, to) => { for (const u of us) for (const [k, v] of [...Object.entries(x), ...Object.entries(to).map(([m, c]) => ['to/' + m, c])]) out[`logs/${day}/${u}/${id}/${k}`] = v; };
 const send = (env, get, auth, push, e) => get(env.SEND_URL || `https://fcm.googleapis.com/v1/projects/${pass.project}/messages:send`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { token: push, data: { key: e.key, name: e.name, text: e.text, update: e.update ? '1' : '' }, android: { priority: e.update ? 'NORMAL' : 'HIGH', ttl: '1800s' } } }) }).catch(() => null);
-const recent = (l, now) => arr(l).filter(x => x && now / 1000 - x.t < DAY).slice(0, LOGS);
+const recent = (l, now) => arr(l).filter(x => x && now / 1000 - x.t < 86400); // 코드 7까지의 하루치 기록. 날이 바뀌면 지웁니다
 export async function run(env, now = Date.now(), get = fetch) {
   const auth = { Authorization: 'Bearer ' + await login(env, get) }, db = env.DB_URL || DB, q = env.DB_QUERY || '';
-  const read = async p => { const r = await get(`${db}${p}.json${q}`, { headers: auth }); if (!r.ok) throw Error(`${p} ${r.status}`); return obj(await r.json()); };
+  const raw = async (p, x = '') => { const r = await get(`${db}${p}.json${q}${x && (q ? '&' : '?') + x}`, { headers: auth }); if (!r.ok) throw Error(`${p} ${r.status}`); return r.json(); }, read = async p => obj(await raw(p));
   const flat = o => Object.fromEntries(Object.entries(o).flatMap(([u, ds]) => Object.entries(obj(ds)).slice(0, PHONES).map(([d, v]) => [u + '/' + d, v]))); // 한 사람이 휴대폰을 여럿 쓸 수 있습니다: 사람/휴대폰
-  const [w1, srv] = await Promise.all(['watch', 'srv'].map(read)), watch = flat(w1), mem = flat(obj(srv.mem)), out = { 'srv/beat': Math.floor(now / 1000) }, fresh = Object.create(null), logs = obj(srv.log), told = Object.create(null); let sent = 0, left = 0;
-  const note = (u, k, c) => (fresh[u.split('/')[0]] ||= []).unshift({ t: Math.floor(now / 1000), k, ...(c == null ? {} : { c }) }); // k: 알림 종류(0~6) 또는 on, off, back. c: 보낸 결과
-  const tell = (who, k, got, c, again) => { const x = ((told[who] ||= {})[k] ||= { got: new Set(), c: null, again }); x.again &&= again; if (got) x.got.add(got); else if (c != null) x.c = c; }; // 그 사람의 일을 가족 누구에게 보냈는지. 이번 분에만 씁니다
-  const own = (who, k, { got, c }, add) => { // 내 기록 한 줄: me는 받은 가족 수, c는 모두 못 받았을 때의 까닭. 나중에 다시 보낸 것은 그 줄에 더합니다
-    const l = fresh[who] || [], old = add ? null : arr(logs[who]).find(x => x && x.k === k && x.me != null && now / 1000 - x.t < LATE / 1000), n = got.size + num(old?.me, 0), x = { t: old?.t ?? Math.floor(now / 1000), k, me: n, ...(!n && c != null ? { c } : {}) };
-    if (old) logs[who] = arr(logs[who]).map(y => y === old ? x : y); fresh[who] = old ? l : [x, ...l];
-  };
+  const [w1, m1, beat] = await Promise.all([read('watch'), read('srv/mem'), raw('srv/beat')]), watch = flat(w1), mem = flat(m1), out = { 'srv/beat': Math.floor(now / 1000) }, today = dayOf(now); let sent = 0, left = 0;
+  const note = (u, k) => { const who = u.split('/')[0]; write(out, today, `${out['srv/beat']}-${k}-${tag(u)}`, [who], { t: out['srv/beat'], k, w: who }, {}); }; // k: on, off, back
   if (Object.keys(watch).length || Object.keys(mem).length) { // 맡긴 휴대폰이 없으면 가족의 위치는 읽지 않습니다
-    const [dev, tokens, families] = await Promise.all(['dev', 'tokens', 'families'].map(read)), jobs = [], found = [], load = {}, saw = Object.create(null);
-    const back = now / 1000 - num(srv.beat, 0) > GONE; // 한동안 멈췄다가 돌아왔으면 그 사이 일은 휴대폰이 직접 알렸으므로 기준만 다시 잡습니다
+    const [dev, tokens, families] = await Promise.all(['dev', 'tokens', 'families'].map(read)), jobs = [], found = [], load = {}, book = new Map(), asleep = new Set(), late = new Set();
+    const back = now / 1000 - num(beat, 0) > GONE; // 한동안 멈췄다가 돌아왔으면 그 사이 일은 휴대폰이 직접 알렸으므로 기준만 다시 잡습니다
     for (const u of new Set([...Object.keys(watch), ...Object.keys(mem)])) {
       const who = u.split('/')[0]; let r; try { r = look(who, watch[u], back ? { ...obj(mem[u]), m: true } : mem[u], { dev, tokens, families }, now); } catch (e) { console.error('한 휴대폰을 건너뜁니다:', e.message); continue; } // 한 곳의 자료가 잘못돼도 나머지는 그대로 합니다
       if (r.mem) { r.mem.on = 1; if (!r.mem.m) r.events.unshift(...arr(obj(mem[u]).again).filter(e => now - e.at < LATE)); delete r.mem.again; } // on: 볼 사람이 없어도 맡긴 휴대폰임을 기억합니다. again: 지난번에 못 보낸 것
-      found.push({ u, who, r }); load[who] = (load[who] || 0) + r.events.length;
+      if (r.mem?.m || obj(mem[u]).m) asleep.add(u); found.push({ u, who, r }); load[who] = (load[who] || 0) + r.events.length;
     }
+    // 같은 일은 누구에게 보냈든 한 줄(book)에 모읍니다. 다시 보내는 것(e.id)은 전에 적은 그 줄에 더합니다
+    const line = e => { const [k, w] = e.key.split(':'), s = e.text.replace(/ · \d\d:\d\d쯤 도착 예상$/, ''), id = e.id || `${e.on ?? Math.floor((e.at ?? now) / 1000)}-${k}-${tag(s)}`, at = w + '/' + id; if (!book.has(at)) book.set(at, { w, id, day: e.day || today, old: !!e.id, x: { t: out['srv/beat'], k, w, s }, to: Object.create(null), us: new Set(e.us) }); return book.get(at); };
+    const why = (m, w) => { // 탑승과 스케줄은 온 가족에게 가는 것이라, 안 보낸 가족에게는 왜 안 보냈는지
+      const l = Object.keys(watch).filter(u => u.split('/')[0] === m && str(obj(watch[u]).push)), up = l.filter(u => !asleep.has(u)); if (!l.length || !up.length) return l.length ? 'q' : 'n';
+      return late.has(m) || up.some(u => config(watch[u].cfg)?.people.some(p => p.id === w && p.home)) ? null : 'o'; };
     for (const { u, r } of found.sort((a, b) => load[a.who] - load[b.who])) { // 보낼 것이 적은 사람부터: 한 사람이 많아도 다른 가족이 밀리지 않습니다
-      if (jobs.length + r.events.length > SENDS) { left++; continue; } // 다음 분에 이어서 합니다. 기억을 그대로 두므로 빠지지 않습니다
+      if (jobs.length + r.events.length > SENDS) { left++; late.add(u.split('/')[0]); continue; } // 다음 분에 이어서 합니다. 기억을 그대로 두므로 빠지지 않습니다
       if (JSON.stringify(r.mem) !== JSON.stringify(mem[u] ?? null)) out['srv/mem/' + u] = r.mem;
       if (r.mem && !mem[u]) note(u, 'on'); else if (!r.mem && mem[u]) note(u, 'off'); else if (back && r.mem) note(u, 'back');
       for (const e of r.events) jobs.push({ u, e, m: r.mem });
-      for (const e of r.own) (saw[u.split('/')[0]] ||= new Set()).add(e.key[0]);
+      for (const e of r.own) line(e);
     }
-    await Promise.all(jobs.map(async ({ u, e, m }) => {
-      const r = await send(env, get, auth, watch[u].push, e); note(u, e.key[0], r?.status || 0); if (mineToo(e) || '01'.includes(e.key[0])) tell(e.key.split(':')[1], e.key[0], r?.ok && u.split('/')[0], r?.status || 0, !!e.at);
+    const done = await Promise.all(jobs.map(async j => ({ ...j, r: await send(env, get, auth, watch[j.u].push, j.e) }))), again = [];
+    for (const { u, e, m, r } of done) {
+      const who = u.split('/')[0], x = e.update ? null : line(e); if (x) { x.us.add(who); if (x.to[who] !== 200) x.to[who] = r?.ok ? 200 : r?.status || 0; } // 휴대폰이 둘이면 하나만 받아도 받은 것
       if (r?.ok) sent++; else if (r?.status === 404) out['watch/' + u] = out['srv/mem/' + u] = null; // 앱을 지웠거나 주소가 바뀐 휴대폰. 앱이 살아 있으면 15분 안에 다시 적습니다
-      else if (![400, 403].includes(r?.status) && out['srv/mem/' + u] !== null) { (m.again ||= []).push({ at: now, ...e }); out['srv/mem/' + u] = m; } // 못 보낸 것만 30분까지 다음 분에 다시. 주소가 틀린 것은 다시 보내지 않습니다
-    }));
-    for (const w of new Set([...Object.keys(saw), ...Object.keys(told)])) for (const k of new Set([...(saw[w] || []), ...Object.keys(told[w] || {})])) own(w, k, told[w]?.[k] || { got: new Set(), c: null }, saw[w]?.has(k) || '01'.includes(k) && !told[w][k].again); // 구역(0, 1)은 어디를 볼지 가족이 정하므로 보낸 것으로만 압니다
+      else if (![400, 403].includes(r?.status)) again.push({ u, e, m, x }); // 못 보낸 것만 30분까지 다음 분에 다시. 주소가 틀린 것은 다시 보내지 않습니다
+    }
+    for (const x of book.values()) {
+      if (x.old) { write(out, x.day, x.id, x.us, {}, Object.fromEntries(Object.entries(x.to).filter(([, c]) => c === 200))); continue; } // 이번에도 못 보냈으면 처음 적은 까닭을 둡니다
+      if ('456'.includes(x.x.k)) for (const m of Object.keys(Object.values(families).map(f => obj(obj(f).members)).find(l => Object.hasOwn(l, x.w)) || {})) if (m !== x.w && !(m in x.to) && goodId(m)) { const c = why(m, x.w); if (c) x.to[m] = c; }
+      x.us.add(x.w); write(out, today, x.id, x.us, x.x, x.to);
+    }
+    for (const { u, e, m, x } of again) if (out['srv/mem/' + u] !== null) { (m.again ||= []).push({ at: now, ...e, ...(x ? { id: x.id, day: x.day, us: [...x.us] } : {}) }); out['srv/mem/' + u] = m; }
   }
-  for (const u of new Set([...Object.keys(logs), ...Object.keys(fresh)])) { const l = recent([...(fresh[u] || []), ...arr(logs[u])], now); if (fresh[u] || l.length !== arr(logs[u]).length) out['srv/log/' + u] = l.length ? l : null; }
+  if (dayOf(num(beat, 0) * 1000) !== today) { // 날이 바뀌면 7일이 지난 기록을 지웁니다
+    for (const d of Object.keys(obj(await raw('logs', 'shallow=true').catch(() => null)))) if (+d < days(now).at(-1)) out['logs/' + d] = null;
+    out['srv/log'] = null;
+  }
   const w = await get(`${db}.json${q ? q + '&' : '?'}print=silent`, { method: 'PATCH', headers: auth, body: JSON.stringify(out) }); if (!w.ok) throw Error('write ' + w.status);
   return { sent, left };
 }
@@ -159,22 +172,21 @@ async function mine(request, env, tok) {
   if (!/^[\w-]{1,128}$/.test(str(u)) || !(await fetch(`${db}users/${u}.json${q}auth=${encodeURIComponent(tok)}`)).ok) return json({ error: 'login' }, 401);
   try {
     const auth = { Authorization: 'Bearer ' + await login(env, fetch) }, read = async p => { const r = await fetch(`${db}${p}.json${env.DB_QUERY || ''}`, { headers: auth }); if (!r.ok) throw Error('db ' + r.status); return r.json(); };
-    const [beat, log, watch] = await Promise.all(['srv/beat', 'srv/log/' + u, 'watch/' + u].map(read)), to = Object.values(obj(watch)).filter(x => str(x?.push)).slice(0, 5), out = { say: 1, beat, phones: to.length, log: recent(log, now) }; // say: 적은 말을 보낼 수 있는 서버
+    const [beat, watch, old, ...logs] = await Promise.all(['srv/beat', 'watch/' + u, 'srv/log/' + u, ...days(now).map(d => `logs/${d}/${u}`)].map(read)), log = [...logs.flatMap(arr), ...recent(old, now)].filter(x => x?.t).sort((a, b) => b.t - a.t).slice(0, LOGS), t = Math.floor(now / 1000), day = dayOf(now), to = Object.values(obj(watch)).filter(x => str(x?.push)).slice(0, 5), out = { say: 1, beat, phones: to.length, days: KEEP, log }; // say: 적은 말을 보낼 수 있는 서버
     if (request.method !== 'POST') return json(out);
-    if (out.log.some(x => ['test', 'fam', 'say'].includes(x.k) && now / 1000 - x.t < 30)) return json({ ...out, sent: 0, wait: true });
+    const add = async (us, x, res) => { const put = {}; write(put, day, now + '-' + x.k, us, x, res); await fetch(`${db}.json${q}print=silent`, { method: 'PATCH', headers: auth, body: JSON.stringify(put) }); out.log = [{ ...x, to: res }, ...log]; }; // 적은 말은 기록에 남기지 않습니다
+    if (log.some(x => (x.w ?? u) === u && ['test', 'fam', 'say'].includes(x.k) && now / 1000 - x.t < 30)) return json({ ...out, sent: 0, wait: true });
     if (new URL(request.url).searchParams.has('all')) { // 명단에 내가 있는 가족에게만 보냅니다. 직접 누른 것이라 초절전 시간에도 갑니다
       const f = str(await read('users/' + u)), mem = /^[\w-]{1,64}$/.test(f) ? obj(await read(`families/${f}/members`)) : {}; if (!mem[u]) return json({ ...out, sent: 0, fam: [] });
-      const t = Math.floor(now / 1000), who = Object.keys(mem).filter(x => /^[\w-]{1,128}$/.test(x)).slice(0, 10), from = name(mem[u].name, '가족');
+      const who = Object.keys(mem).filter(x => /^[\w-]{1,128}$/.test(x)).slice(0, 10), from = name(mem[u].name, '가족');
       let word = ''; try { word = [...str(obj(JSON.parse(await request.text())).text).replace(/[\0-\x1f\x7f\u2028\u2029]+/g, ' ').replace(/ +/g, ' ').trim()].slice(0, 100).join(''); } catch (e) { /* 적은 말 없음 */ }
       const e = word ? { key: `9:say:${now}`, name: from, text: word } : { key: '9:test:', name: 'WhereUat', text: `${from}님이 보낸 시험 알림입니다` }; out.said = !!word;
       out.fam = await Promise.all(who.map(async m => { const ph = Object.values(obj(m === u ? watch : await read('watch/' + m))).filter(x => str(x?.push)).slice(0, 2), rs = await Promise.all(ph.map(x => send(env, fetch, auth, x.push, e))); return { u: m, phones: ph.length, sent: rs.filter(r => r?.ok).length, c: rs.find(r => !r?.ok)?.status || 0 }; }));
-      out.sent = out.fam.reduce((n, x) => n + x.sent, 0); const put = {};
-      for (const x of out.fam) if (x.u === u || x.phones) put['srv/log/' + x.u] = [{ t, k: x.u === u ? word ? 'say' : 'fam' : word ? 'msg' : 'test', // 적은 말은 기록에 남기지 않습니다
-        c: x.u === u ? out.sent ? 200 : 0 : x.sent ? 200 : x.c }, ...(x.u === u ? out.log : recent(await read('srv/log/' + x.u), now))].slice(0, LOGS);
-      out.log = put['srv/log/' + u]; await fetch(`${db}.json${q}print=silent`, { method: 'PATCH', headers: auth, body: JSON.stringify(put) }); return json(out);
+      out.sent = out.fam.reduce((n, x) => n + x.sent, 0);
+      await add(out.fam.filter(x => x.u === u || x.phones).map(x => x.u), { t, k: word ? 'say' : 'fam', w: u }, Object.fromEntries(out.fam.filter(x => x.u !== u || out.fam.length === 1).map(x => [x.u, x.sent ? 200 : x.phones ? x.c : 'n']))); return json(out);
     }
     const res = await Promise.all(to.map(x => send(env, fetch, auth, x.push, { key: '9:test:', name: 'WhereUat', text: '시험 알림입니다. 서버에서 잘 왔어요' })));
-    out.sent = res.filter(r => r?.ok).length; if (res.length) { out.log = [...res.map(r => ({ t: Math.floor(now / 1000), k: 'test', c: r?.status || 0 })), ...out.log].slice(0, LOGS); await fetch(`${db}srv/log/${u}.json${q}print=silent`, { method: 'PUT', headers: auth, body: JSON.stringify(out.log) }); }
+    out.sent = res.filter(r => r?.ok).length; if (res.length) await add([u], { t, k: 'test', w: u }, { [u]: out.sent ? 200 : res[0]?.status || 0 });
     return json(out);
   } catch (e) { return json({ error: e.message }, 502); }
 }
