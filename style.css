@@ -170,7 +170,8 @@ h2{font-size:18px;font-weight:600}
 #tl .past{opacity:.65}#tl small,#tl summary{color:var(--soft);font-size:14px}#tl summary{cursor:pointer;min-height:44px;padding-top:11px}
 #tl .here{color:var(--me);font-weight:700;font-size:14px;margin-left:7px}
 #tl .at{display:grid;place-items:center;color:var(--me);width:40px;height:40px;margin:6px 0 -6px;border:1px solid color-mix(in srgb,var(--me) 55%,transparent);border-radius:50%}#tl .at:hover{background:var(--panel2)}
-.acts{display:flex;flex-wrap:wrap;gap:8px}.acts:not(:empty){margin-top:8px}.acts .btn{display:inline-flex;align-items:center;gap:7px;min-height:44px;text-decoration:none}
+.acts{display:flex;flex-wrap:wrap;gap:8px}.acts:not(:empty){margin-top:8px}.acts .btn{display:inline-flex;align-items:center;gap:7px;min-height:44px;text-decoration:none}.acts .go{background:var(--accent);border-color:var(--accent);color:var(--onaccent);font-weight:700}
+#swapr:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;padding:4px 6px 4px 14px;border:1px solid var(--accent);border-radius:24px;font-size:15px;line-height:1.4}#swapr span{min-width:0;overflow-wrap:anywhere}#swapr button{flex:none;min-height:44px;padding:0 10px;font-weight:700;color:var(--accent)}
 .btn.ico{display:inline-grid;place-items:center;width:44px;min-height:44px;padding:0}.gm{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#fff;flex:none}
 
 /* 가족 */
@@ -321,7 +322,7 @@ h2{font-size:18px;font-weight:600}
  #app[data-tab=fam] :is(#people,.kv){visibility:hidden;transition:visibility 0s .2s} /* 설정에 다 가려진 뒤에는 숨겨, 보이지 않는 불빛과 물결이 화면을 계속 다시 그리지 않게 */
  #panel{padding:8px var(--pp) 10px}#rhead{top:-8px;margin-top:-8px;margin-bottom:2px}
  #app[data-tab=route] :is(#fam,#src){display:none}
- #app[data-tab=fam] :is(#rhead,#ask,#geo,#list,#detail){display:none}#app[data-tab=fam] #panel{padding:6px var(--pp) 28px}#app[data-tab=fam] #fam{margin-top:0;background:none}
+ #app[data-tab=fam] :is(#rhead,#ask,#geo,#list,#detail,#swapr){display:none}#app[data-tab=fam] #panel{padding:6px var(--pp) 28px}#app[data-tab=fam] #fam{margin-top:0;background:none}
  /* 경로 카드는 옆으로 넘깁니다. 다음 카드가 조금 보여서 더 있다는 것을 알 수 있습니다 */
  #list{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding:0 var(--pp);scroll-padding:0 var(--pp);scrollbar-width:none}#list::-webkit-scrollbar{display:none}
  #list>*{flex:0 0 calc(100% - 22px);scroll-snap-align:start}#list>:only-child{flex-basis:100%}

@@ -256,13 +256,14 @@ const planNote = p => !p.on ? '꺼짐' : `${p.wk ? '주중' : '매일'} ${span(p
 async function savePlans(l) { await put('dev/' + mine(), { plans: l.length ? l : null, home: null }); keep('famPlans', JSON.stringify(l)); keep('famHome', null); draw(); }
 // 스케줄과 탑승 알림 창이 같이 쓰는 것: 시간, 요일, 저장, 지우기. top: 위에 놓을 것, bad(): 저장할 수 없는 까닭, next(): 저장할 것, list(): 지금 목록, save(목록)
 function timedSheet(title, sub, d, old, { top, time, warn, say, bad, next, list, save }) {
+  const key = old ? old.id : d.id; // 목록에서 바꿔 넣을 자리. 경로를 바꾸면 d의 id는 새것입니다
   const done = async (l, b) => { try { if (!mine() || !sharing) throw Error('공유 꺼짐'); await save(l); if (b) MO.saved(b, () => pop.close()); else pop.close(); } catch (e) { console.error(e); say('저장하지 못했습니다. 내 위치 공유와 인터넷 연결을 확인해 주세요.'); } };
-  const del = old && plain('', ev => { if (yes(ev)) done(list().filter(x => x.id !== d.id)); }), rest = () => { del.className = ''; icb(del, 'trash', '지우기', true); }, yes = del && sure(del, 'trash', '정말 지우기?', rest); if (del) rest();
+  const del = old && plain('', ev => { if (yes(ev)) done(list().filter(x => x.id !== key)); }), rest = () => { del.className = ''; icb(del, 'trash', '지우기', true); }, yes = del && sure(del, 'trash', '정말 지우기?', rest); if (del) rest();
   sheet(title, sub, old ? card(flip('켜기', d.on, v => { d.on = v; })) : null, ...top, time,
     card(flip('주중만 (월–금)', d.wk, v => { d.wk = v; }), flip('공휴일은 빼기', d.hol, v => { d.hol = v; })), warn,
     h('div', { className: 'tf2' }, del, plain('취소', () => pop.close()), pri(plain('저장', e => {
       const b = e.currentTarget, t = time.read(), no = !t ? '시작과 끝 시각을 다르게 골라 주세요.' : bad(); if (no) return say(no);
-      const n = { ...next(), hours: t }, l = list(); done(l.some(x => x.id === n.id) ? l.map(x => x.id === n.id ? n : x) : [...l, n], b); }))));
+      const n = { ...next(), hours: t }, l = list(); done(l.some(x => x.id === key) ? l.map(x => x.id === key ? n : x) : [...l, n], b); }))));
 }
 const warnLine = () => { const warn = h('p', { className: 'fwarn', role: 'status', hidden: true }); return { warn, say: t => { warn.textContent = t; warn.hidden = false; MO.shake(warn); } }; };
 function planSheet(p, d = p ? { ...p } : { id: rnd(4), on: true, leave: false, name: '', lat: null, lon: null, r: 800, hours: '17:00-22:00', wk: true, hol: true }) { // p: 고칠 스케줄. 없으면 새로 만듭니다
@@ -272,8 +273,8 @@ function planSheet(p, d = p ? { ...p } : { id: rnd(4), on: true, leave: false, n
   const paint = () => { kinds.forEach((b, i) => b.setAttribute('aria-pressed', d.leave === !!i)); box.placeholder = d.leave ? '예: 회사' : '예: 집'; tell.textContent = `가족에게 "${said({ ...d, name: box.value.trim() })}"`; };
   box.oninput = paint; paint();
   const spot = icb(plain('', () => { if (!window.kk?.area) return say('지도를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.'); d.hours = time.read() || d.hours; d.name = box.value.trim(); pop.close();
-    window.kk.area(d.lat == null ? null : d, z => planSheet(p, z ? { ...d, ...z } : d)); }), 'pin', d.lat == null ? '지도에서 구역 정하기' : '구역 바꾸기');
-  timedSheet(p ? '스케줄 바꾸기' : '스케줄 추가', '정한 시간에 구역을 드나들면 하루 한 번 가족에게 알립니다', d, p, { time, warn, say, list: myPlans, save: savePlans,
+    window.kk.area(d.lat == null ? null : d, z => planSheet(p, z ? { ...d, ...z } : d)); }), 'pin', d.lat == null ? '지도에서 구역 정하기' : '구역 편집');
+  timedSheet(p ? '스케줄 편집' : '스케줄 추가', '정한 시간에 구역을 드나들면 하루 한 번 가족에게 알립니다', d, p, { time, warn, say, list: myPlans, save: savePlans,
     top: [h('div', { className: 'chips' }, h('small', { textContent: '구역에' }), ...kinds), h('div', { className: 'chips' }, spot, d.lat == null ? null : h('small', { textContent: '구역을 정했습니다' })), box, tell],
     bad: () => d.lat == null ? '지도에서 구역을 먼저 정해 주세요.' : '', next: () => ({ ...d, name: box.value.trim() || (d.leave ? '회사' : '집') }) });
 }
@@ -327,7 +328,7 @@ function houseSheet(d = { lat: null, lon: null, r: 500, out: '07:00-10:00', back
   const { warn, say } = warnLine(), times = {}, part = (t, on, k) => { const e = times[k] = hrs(d[k], t + ' '); e.hidden = !d[on]; return [card(flip(t + ' 알림', d[on], v => { d[on] = v; e.hidden = !v; })), e]; };
   const read = () => { for (const k in times) d[k] = times[k].read() || d[k]; }; let busy = false;
   const done = async (v, b) => { if (busy) return; busy = true; try { await saveHouse(v); if (b) MO.saved(b, () => pop.close()); else pop.close(); } catch (e) { console.warn(e); say(e.owner ? '그룹장만 바꿀 수 있습니다.' : '저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'); } busy = false; };
-  const spot = icb(plain('', () => { if (!window.kk?.area) return say('지도를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.'); read(); pop.close(); window.kk.area(d, z => houseSheet(z ? { ...d, ...z } : d)); }), 'pin', d.lat == null ? '지도에서 구역 정하기' : '구역 바꾸기');
+  const spot = icb(plain('', () => { if (!window.kk?.area) return say('지도를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.'); read(); pop.close(); window.kk.area(d, z => houseSheet(z ? { ...d, ...z } : d)); }), 'pin', d.lat == null ? '지도에서 구역 정하기' : '구역 편집');
   const del = houseOf() && plain('', ev => { if (yes(ev)) done(null); }), rest = () => { del.className = ''; icb(del, 'trash', '지우기', true); }, yes = del && sure(del, 'trash', '정말 지우기?', rest); if (del) rest();
   sheet('우리집', '스케줄이 없는 가족이 집을 나서거나 돌아오면 다른 가족에게 알립니다', h('div', { className: 'chips' }, spot, d.lat == null ? null : h('small', { textContent: '구역을 정했습니다' })),
     ...part('출근', 'outOn', 'out'), ...part('퇴근', 'backOn', 'back'), card(flip('주중만 (월–금)', d.wk, v => { d.wk = v; }), flip('공휴일은 빼기', d.hol, v => { d.hol = v; })), warn,
@@ -358,14 +359,23 @@ function rideLegs(r) { // 타는 것마다: 이름, 종류(0 버스, 1 지하철
   return r.legs.flatMap((L, i) => !isRide(L) ? [] : [{ n: L.sub ? L.names[0] : L.names[0] === '버스' ? '버스' : L.names.slice(0, 2).join('·') + '번 버스', k: L.c === 'gtx' ? 2 : L.sub ? 1 : 0, from: TT.stn(L.s.from), to: TT.stn(L.s.to),
     line: thin([r.nodes[i].p, ...(L.via || []), r.nodes[i + 1].p]), min: Math.max(1, L.ride), rest: r.legs.slice(i + 1).reduce((m, x) => m + (isRide(x) ? x.ride + headway(x) / 2 : x.min), 0) }]);
 }
-function rideSheet(r, p) { // r: 경로 화면에서 고른 경로. p: 고칠 것
-  const d = p ? { ...p } : { id: rnd(4), on: true, name: `${START.n === '현재 위치' ? r.nodes[r.legs.findIndex(isRide)].n : START.n} → ${END.n}`, hours: new Date(srv()).getHours() < 13 ? '06:00-10:00' : '17:00-22:00', wk: true, hol: true, legs: rideLegs(r) }, same = !p && rides.find(x => x.name === d.name); if (same) Object.assign(d, { id: same.id, hours: same.hours, wk: same.wk, hol: same.hol });
-  const time = hrs(d.hours);
-  timedSheet('탑승 알림', d.name, d, p, { time, ...warnLine(), list: () => rides, save: saveRides,
-    top: [h('p', { className: 'q', textContent: '이 시간에 아래 차를 타면 앱이 알아채 가족에게 알립니다. 버스는 1~3분, 지하에서 타는 GTX는 더 늦을 수 있습니다.' }), h('p', { className: 'q say', textContent: d.legs.map(l => `"${l.n} 탔어요"`).join(', ') })],
-    bad: () => rides.length >= MANY && !rides.some(x => x.id === d.id) ? `${MANY}개까지 저장할 수 있습니다.` : '', next: () => d });
+const rideName = r => `${START.n === '현재 위치' ? r.nodes[r.legs.findIndex(isRide)].n : START.n} → ${END.n}`;
+let swap = null; const $swap = document.getElementById('swapr'); // 경로를 바꾸는 중: { p: 고칠 것, d: 고치던 내용 }. 경로 탭에서 새 경로를 고르거나 취소하면 창으로 돌아옵니다
+const swapOn = s => { swap = s; $swap.hidden = !s; if (s) $swap.firstElementChild.textContent = `"${s.d.name}"에 쓸 경로를 고르세요`; };
+const swapEnd = x => { const { p, d } = swap; swapOn(null); window.tab?.('fam'); rideSheet(null, p, { ...d, ...x }); };
+function rideSheet(r, p, d) { // r: 경로 화면에서 고른 경로. p: 고칠 것. d: 고치던 내용
+  if (!d) { d = p ? { ...p } : { id: rnd(4), on: true, name: rideName(r), hours: new Date(srv()).getHours() < 13 ? '06:00-10:00' : '17:00-22:00', wk: true, hol: true, legs: rideLegs(r) }; const same = !p && rides.find(x => x.name === d.name); if (same) Object.assign(d, { id: same.id, hours: same.hours, wk: same.wk, hol: same.hol }); }
+  const time = hrs(d.hours), box = h('input', { type: 'text', maxLength: 40, autocomplete: 'off', value: d.name, placeholder: d.name }), name = () => box.value.trim() || d.name; box.setAttribute('aria-label', '경로 이름');
+  timedSheet(p ? '탑승 알림 편집' : '탑승 알림', '이 시간에 아래 차를 타면 앱이 알아채 가족에게 알립니다', d, p, { time, ...warnLine(), list: () => rides, save: saveRides,
+    top: [p ? h('div', { className: 'chips' }, icb(plain('', () => { d.hours = time.read() || d.hours; d.name = name(); pop.close(); swapOn({ p, d }); S.open = false; window.tab?.('route'); document.getElementById('panel').scrollTop = 0; }), 'route', '경로 편집')) : null, box,
+      h('p', { className: 'q say', textContent: d.legs.map(l => `"${l.n} 탔어요"`).join(', ') }), h('p', { className: 'q', textContent: '버스는 1~3분, 지하에서 타는 GTX는 더 늦을 수 있습니다.' })],
+    bad: () => rides.length >= MANY && !rides.some(x => x.id === (p || d).id) ? `${MANY}개까지 저장할 수 있습니다.` : '', next: () => ({ ...d, name: name() }) });
 }
-if (APP?.rides) window.rideSheet = r => rideSheet(r);
+if (APP?.rides) window.rideSheet = r => { // 바꾸는 중이면 고른 경로만 갈아 끼웁니다. 앱이 오늘 알린 기록은 id마다 있어, 길이 달라지면 새 id를 씁니다. 직접 지은 이름은 그대로 둡니다
+  if (!swap) return rideSheet(r); const legs = rideLegs(r), d = swap.d;
+  swapEnd({ legs, id: JSON.stringify(legs) === JSON.stringify(swap.p.legs) ? swap.p.id : rnd(4), name: / → /.test(d.name) ? rideName(r) : d.name });
+};
+window.rideSwap = () => !!swap; $swap.lastElementChild.onclick = () => swapEnd();
 function quietSheet() {
   let on = quiet.on; const time = hrs(quiet.hours), { warn, say } = warnLine();
   sheet('초절전 시간', '이 시간에 가만히 있으면 위치를 30분마다 보내고 가족 알림은 받지 않습니다. 움직이면 바로 풀립니다.', card(flip('켜기', on, v => { on = v; })), time, warn,
@@ -533,7 +543,7 @@ function draw() {
     }));
     const copy = icb(btn('', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); okMsg = msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; finish('copy'); }), did === 'copy' ? 'check' : 'link', did === 'copy' ? '복사했습니다' : '초대 링크 복사', true); if (did === 'copy') doneBtn(copy);
     out.push(sec('가족'), card(members, row('link', '가족 초대', '초대 링크를 가족에게만 보내세요', copy),
-      naming ? h('div', { className: 'ctl' }, nameBox, icb(pri(btn('', rename)), 'check', '저장', true), icb(btn('', () => { naming = false; }), 'x', '취소', true)) : row('man', '내 이름', me?.name || '', did === 'name' ? doneBtn(icb(btn('', () => {}), 'check', '저장했습니다', true)) : icb(btn('', () => { naming = true; nameBox.value = me?.name || ''; }), 'pen', '바꾸기', true)),
+      naming ? h('div', { className: 'ctl' }, nameBox, icb(pri(btn('', rename)), 'check', '저장', true), icb(btn('', () => { naming = false; }), 'x', '취소', true)) : row('man', '내 이름', me?.name || '', did === 'name' ? doneBtn(icb(btn('', () => {}), 'check', '저장했습니다', true)) : icb(btn('', () => { naming = true; nameBox.value = me?.name || ''; }), 'pen', '편집', true)),
       own && window.APP_CONFIG.alertApi ? row('home', '우리집', houseOf() ? houseNote(houseOf()) : '집 구역과 출퇴근 시간을 정하면 스케줄이 없는 가족에게 씁니다', icb(btn('', () => houseSheet()), 'pen', '우리집 설정', true)) : null));
     if (window.APP_CONFIG.alertApi) out.push(...helpGroup());
     const sw = h('button', { className: 'sw', disabled: busy || !!me?.token && sharing == null, onclick: async () => { busy = true; msg = ''; draw(); try { await (on ? shareOff() : shareOn()); } catch (e) { console.error(e); msg = why('바꾸지 못했습니다', e); } busy = false; draw(); } },
@@ -549,9 +559,9 @@ function draw() {
     out.push(h('small', { textContent: '지도에는 마지막 위치 하나만 저장하고, 공유를 끄면 지웁니다.' + (window.APP_CONFIG.alertApi ? ' 언제 어디에 도착했는지, 무엇을 탔는지는 알림 기록으로 7일 동안 남습니다.' : '') + (on && sends()?.includes('stay') ? ' 머문 시간을 켜 두어 그 자리에 언제 왔는지도 함께 둡니다.' : '') }));
     const bells = [], sub = t => h('h4', { textContent: t }); // 알림 칸 하나 안에서 작은 제목으로 나눕니다
     const home = houseOf();
-    if (on) bells.push(sub('구역'), home && (home.outOn || home.backOn) ? keyed('house', row('home', '우리집 출퇴근', myPlans().length ? '내 스케줄이 있어 쓰지 않습니다' : noHouse() ? '꺼 둠' : houseNote(home), icb(btn('', houseMine), 'pen', '우리집 출퇴근', true))) : null, ...myPlans().map(p => keyed('p' + p.id, row(p.leave ? 'out' : 'home', `${p.name} ${p.leave ? '퇴근' : '도착'}`, planNote(p), icb(btn('', () => planSheet(p)), 'pen', `${p.name} ${p.leave ? '퇴근' : '도착'} 바꾸기`, true)))),
+    if (on) bells.push(sub('구역'), home && (home.outOn || home.backOn) ? keyed('house', row('home', '우리집 출퇴근', myPlans().length ? '내 스케줄이 있어 쓰지 않습니다' : noHouse() ? '꺼 둠' : houseNote(home), icb(btn('', houseMine), 'pen', '우리집 출퇴근', true))) : null, ...myPlans().map(p => keyed('p' + p.id, row(p.leave ? 'out' : 'home', `${p.name} ${p.leave ? '퇴근' : '도착'}`, planNote(p), icb(btn('', () => planSheet(p)), 'pen', `${p.name} ${p.leave ? '퇴근' : '도착'} 편집`, true)))),
       myPlans().length < MANY ? keyed('p+', row('plus', '스케줄 추가', '집에 다 왔거나 퇴근하면 가족에게 알립니다', icb(btn('', () => planSheet()), 'plus', '스케줄 추가', true))) : null);
-    if (on && APP?.rides) bells.push(sub('경로'), ...rides.map(p => keyed('r' + p.id, row('bus', p.name, planNote(p), icb(btn('', () => rideSheet(null, p)), 'pen', p.name + ' 바꾸기', true)))),
+    if (on && APP?.rides) bells.push(sub('경로'), ...rides.map(p => keyed('r' + p.id, row('bus', p.name, planNote(p), icb(btn('', () => rideSheet(null, p)), 'pen', p.name + ' 편집', true)))),
       keyed('r+', row('plus', '탑승 알림 추가', '경로를 열고 "탑승 알림"을 누르세요', icb(btn('', () => window.tab?.('route')), 'route', '경로 고르기', true))));
     if (window.APP_CONFIG.alertApi) bells.push(sub('보내기'), row('say', '가족 모두에게 보내기', '초절전 중인 가족에게도 울립니다', icb(btn('', saySheet), 'say', '보낼 말 적기', true)), sub('로그'), row('db', '알림 서버 로그', '최근 7일 알림 기록을 봅니다', icb(btn('', logSheet), 'db', '로그 보기', true)));
     if (bells.length) out.push(sec('알림'), card(...bells));
@@ -573,7 +583,7 @@ function swapIn(out) { // 새로 그리되, 켜고 끈 스위치는 옛 모습�
   const at = k => k && [...$f.querySelectorAll('[data-k]')].find(x => x.dataset.k === k);
   if (gone.length < 3 && !MO.calm.matches) for (const { e, a, b } of gone) { const p = at(a), n = at(b); if (p) p.after(e); else if (n) n.before(e); else continue; delete e.dataset.k; MO.fold(e, () => e.remove(), pop.open ? 0 : 180); }
 }
-let late = false, shown = ''; window.familyShow = () => { if (late) draw(); };
+let late = false, shown = ''; window.familyShow = () => { if (swap && document.getElementById('app').dataset.tab === 'fam') swapOn(null); if (late) draw(); }; // 고르다 말고 설정으로 오면 그만둔 것입니다
 PHONE.addEventListener?.('change', window.familyShow); document.addEventListener('visibilitychange', window.familyShow);
 draw();
 if (cfg) try {
