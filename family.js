@@ -53,7 +53,7 @@ const label = m => m.name + (m.u === user?.uid && m.name !== '나' ? ' (나)' : 
 let etas = ''; window.familyEta = () => { const k = list().map(m => m.loc ? eta(m.loc) : '').join(); if (k !== etas) { etas = k; draw(); } }; // 경로를 고르거나 나가면 도착 예상을 바로 고칩니다
 const marks = (l, st) => { // 이름과 배터리 사이의 상태 그림. 그 옆은 온라인이 아닐 때의 마지막 시간
   const text = h('span', { textContent: /온라인|절전 중/.test(st) ? '' : st }), e = h('span', { className: 'when' }, text); text.setAttribute('aria-hidden', 'true'); if (!l.length) return e;
-  const g = h('span', { className: 'gl', innerHTML: icons(l, 17) }); g.setAttribute('role', 'img'); g.setAttribute('aria-label', l.map(x => x[1]).join(', ')); e.style.setProperty('--n', Math.min(3, l.length)); e.prepend(g); return e;
+  const g = h('span', { className: 'gl', innerHTML: icons(l, 20) }); g.setAttribute('role', 'img'); g.setAttribute('aria-label', l.map(x => x[1]).join(', ')); e.prepend(g); return e;
 };
 window.familySync = () => window.kk?.family?.(list().map(m => ({ id: m.u, batt: m.loc?.batt >= 0 ? Math.min(100, Math.round(m.loc.batt)) : null, eta: m.loc ? eta(m.loc) : '', name: label(m), me: m.u === user?.uid, color: m.color, p: m.loc ? [m.loc.lat, m.loc.lon] : null, ago: m.loc ? ago(m.loc.tst) : '', late: !!m.loc && srv() / 1000 - m.loc.tst >= 300, st: state(m.loc), s: states(m.loc).map(([i, t]) => [i, i === 'stay' ? '한곳에 머무는 중' : t]), old: m.loc && srv() / 1000 - m.loc.tst > 3600 })), famState());
 
@@ -291,8 +291,8 @@ let asking = 0; function askStates() { // 새 앱에서 공유 중일 때 딱 �
   const can = () => APP?.states && mine() && sharing === true && !kept('famAsked') && sends() == null && !document.hidden && !document.querySelector('dialog[open],.picking'); if (asking || !can()) return;
   asking = setTimeout(() => { asking = 0; if (!can()) return; keep('famAsked', '1'); statesSheet(true); }, 600);
 }
-// ---------- 긴급: 알림 서버가 가족 모두의 휴대폰을 울립니다. 초절전 중이어도 갑니다. 휴대폰은 아래의 긴급 탭, 넓은 화면은 설정에서 여는 창
-let helped = false, helpKey = '', helpTop = ''; const helping = () => mine() && sharing ? sos(locs[mine()]) : helped, $help = document.getElementById('help'); // helped: 위치 공유를 꺼 두어 서버에 적히지 않을 때
+// ---------- 긴급: 알림 서버가 가족 모두의 휴대폰을 울립니다. 초절전 중이어도 갑니다. 설정의 한 묶음이고, 누르면 큰 버튼이 있는 창이 열립니다
+let helped = false, helpBox = null; const helping = () => mine() && sharing ? sos(locs[mine()]) : helped; // helped: 위치 공유를 꺼 두어 서버에 적히지 않을 때
 const c119 = () => { const a = h('a', { className: 'call119', href: 'tel:119' }); return icb(a, 'call', '119에 전화'); };
 function helpBody() { // 큰 버튼과 그 아래. 한 번 되묻고, 누구에게 닿았는지 이름마다 보여 줍니다
   const st = h('p', { className: 'say', role: 'status' }), names = famNames(), who = h('div', { className: 'to' }, ...list().filter(m => m.u !== user.uid).map(m => h('span', {}, h('b', { textContent: m.name })))), go = plain('', ev => { if (yes(ev)) { yes.off(); send(true); } }), fine = icb(plain('', () => send(false)), 'check', '이제 괜찮아요'), box = h('div', { className: 'sosb' }, go, st, who, fine); let busy = false; fine.className = 'fine';
@@ -300,18 +300,21 @@ function helpBody() { // 큰 버튼과 그 아래. 한 번 되묻고, 누구에�
   const send = async on => { if (busy) return; busy = true; rest(); st.textContent = '보내는 중입니다';
     try { const r = await soon(fetch(window.APP_CONFIG.alertApi + '?sos', { method: 'POST', headers: { Authorization: 'Bearer ' + await user.getIdToken() }, body: JSON.stringify({ on }) })), j = await r.json(); if (!r.ok || !j.wait && !Array.isArray(j.fam)) throw Error(j.error || r.status);
       if (j.wait) st.textContent = '방금 보냈습니다'; else { const n = j.fam.filter(x => x.sent).length; st.textContent = n ? `${n}명에게 ${on ? '알렸습니다' : '괜찮다고 알렸습니다'}` : '알림을 받을 수 있는 가족 휴대폰이 없습니다. 전화해 주세요'; who.replaceChildren(...j.fam.map(x => h('span', { className: x.sent ? 'good' : 'bad' }, h('b', { textContent: names[x.u] || '가족' }), x.sent ? ' 보냄' : x.phones ? ' 못 보냄' : ' 연결 안 됨'))); } helped = on;
-    } catch (e) { console.warn(e); st.textContent = '보내지 못했습니다. 다시 누르거나 전화해 주세요'; } busy = false; rest(); drawHelp(); };
+    } catch (e) { console.warn(e); st.textContent = '보내지 못했습니다. 다시 누르거나 전화해 주세요'; } busy = false; rest(); draw(); };
   box.onshow = rest; return box;
 }
 const helpNote = '가족 모두의 휴대폰을 울리고 내 위치를 보여 줍니다. 초절전 중인 가족에게도 갑니다.';
-function helpSheet() { sheet('긴급', helpNote, helpBody(), c119(), two(plain('닫기', () => pop.close()))); }
-function drawHelp() { // 다시 그리면 보낸 결과가 지워지므로, 가족이나 그룹이 바뀔 때만 새로 만들고 나머지는 고칩니다
-  const cry = list().filter(m => m.u !== user?.uid && sos(m.loc)), tab = document.querySelector('#tabs [data-tab=sos]'); tab.classList.toggle('on', !!cry.length || !!user && helping()); tab.setAttribute('aria-label', cry.length ? `긴급, ${cry.map(m => m.name).join(', ')} 도움 필요` : '긴급'); if (!showing('sos')) return;
-  const key = [user?.uid, fid, !!fam, ...list().map(m => m.u + m.name)].join(); let body = $help.querySelector('.sosb'); if (key !== helpKey) { helpKey = key; body = null; }
-  if (!body && user && fam && window.APP_CONFIG.alertApi) body = helpBody(); else body?.onshow && !body.querySelector('.arm') && body.onshow();
-  const cries = cry.map(m => { const p = h('p', {}); p.innerHTML = ic('sos', 20); p.append(`${m.name} 도움 필요`, h('small', { textContent: ago(m.loc.sos) })); return h('div', { className: 'cry' }, p, h('div', {}, icb(plain('', () => { window.tab?.('map'); window.kk?.person([m.loc.lat, m.loc.lon], m.u); }), 'pin', '지도에서 보기'), icb(plain('', () => window.goTo?.({ n: m.name, a: '가족 위치', p: [m.loc.lat, m.loc.lon] })), 'route', '가는 길'))); });
-  const top = cry.map(m => m.u + ago(m.loc.sos)).join() + !!body + !!fid + ready; if (body?.parentNode === $help && top === helpTop) return; helpTop = top;
-  $help.replaceChildren(h('h2', { textContent: '긴급' }), ...cries, h('p', { className: 'q', textContent: body ? helpNote : user && fid && !fam || !ready ? '불러오는 중입니다.' : '로그인하고 가족 그룹에 들어가면 가족을 한 번에 부를 수 있습니다.' }), ...(body ? [body] : []), c119());
+function helpSheet() { sheet('긴급', helpNote, helpBox = helpBody(), c119(), two(plain('닫기', () => pop.close()))); }
+const cries = () => list().filter(m => m.u !== user?.uid && sos(m.loc));
+function helpMark() { // 설정 탭의 빨간 점, 그리고 열려 있는 긴급 창의 버튼
+  const l = cries(), tab = document.querySelector('#tabs [data-tab=fam]'); tab.classList.toggle('on', !!l.length || !!user && helping()); tab.setAttribute('aria-label', l.length ? `설정, ${l.map(m => m.name).join(', ')} 도움 필요` : '설정');
+  if (helpBox?.isConnected && !helpBox.querySelector('.arm')) helpBox.onshow();
+}
+function helpGroup() { // 설정의 긴급 묶음. 도움을 청한 가족이 맨 위
+  const go = row('sos', '도와줘', helping() ? '가족에게 도움을 청하는 중' : '급할 때 가족 모두의 휴대폰을 울립니다', icb(btn('', helpSheet), 'sos', '가족 모두 부르기', true)); go.classList.add('sosr');
+  return [sec('긴급'), card(...cries().map(m => { const p = h('p', {}); p.innerHTML = ic('sos', 20); p.append(`${m.name} 도움 필요`, h('small', { textContent: ago(m.loc.sos) }));
+    return h('div', { className: 'cry' }, p, h('div', {}, icb(plain('', () => { window.tab?.('map'); window.kk?.person([m.loc.lat, m.loc.lon], m.u); }), 'pin', '지도에서 보기'), icb(plain('', () => window.goTo?.({ n: m.name, a: '가족 위치', p: [m.loc.lat, m.loc.lon] })), 'route', '가는 길'))); }),
+    go, row('call', '119에 전화', '누르면 전화 화면이 열립니다', icb(h('a', { className: 'btn', href: 'tel:119' }), 'call', '119에 전화', true)))];
 }
 // ---------- 우리집: 그룹장이 정한 집과 출퇴근 시간. 자기 스케줄이 없는 가족에게 알림 서버가 대신 씁니다. 저장도 그룹장인지 확인하는 알림 서버가 합니다
 const houseOf = () => { const o = fam?.house; return o && Number.isFinite(o.lat) && Number.isFinite(o.lon) && HRS.test(o.out) && HRS.test(o.back) ? o : null; };
@@ -491,7 +494,7 @@ function howSheet() { // 위치가 가족에게 닿고 알림이 오기까지를
     h('li', { className: 'fork' }, h('ul', {}, st('bell', '알림', '도착·출발하거나 배터리가 부족할 때'), st('route', '가는 길', '가족이 있는 곳까지 대중교통 길찾기')))), two(plain('닫기', () => pop.close())));
 }
 function draw() {
-  tellApp(); tellAlerts(); tellQuiet(); tellRides(); tellStates(); askStates(); drawHelp();
+  tellApp(); tellAlerts(); tellQuiet(); tellRides(); tellStates(); askStates(); helpMark();
   if ($f.contains(document.activeElement) && [prompt_, linkBox, nameBox].includes(document.activeElement)) return familySync(); // 글을 적는 중에는 다시 그리지 않습니다
   if (!showing('fam')) { late = true; return familySync(); } // 설정이 보이지 않으면 만들지 않고, 열 때 한 번 만듭니다 (familyShow)
   late = false; const out = [h('h2', { textContent: '설정' })];
@@ -532,6 +535,7 @@ function draw() {
     out.push(sec('가족'), card(members, row('link', '가족 초대', '초대 링크를 가족에게만 보내세요', copy),
       naming ? h('div', { className: 'ctl' }, nameBox, icb(pri(btn('', rename)), 'check', '저장', true), icb(btn('', () => { naming = false; }), 'x', '취소', true)) : row('man', '내 이름', me?.name || '', did === 'name' ? doneBtn(icb(btn('', () => {}), 'check', '저장했습니다', true)) : icb(btn('', () => { naming = true; nameBox.value = me?.name || ''; }), 'pen', '바꾸기', true)),
       own && window.APP_CONFIG.alertApi ? row('home', '우리집', houseOf() ? houseNote(houseOf()) : '집 구역과 출퇴근 시간을 정하면 스케줄이 없는 가족에게 씁니다', icb(btn('', () => houseSheet()), 'pen', '우리집 설정', true)) : null));
+    if (window.APP_CONFIG.alertApi) out.push(...helpGroup());
     const sw = h('button', { className: 'sw', disabled: busy || !!me?.token && sharing == null, onclick: async () => { busy = true; msg = ''; draw(); try { await (on ? shareOff() : shareOn()); } catch (e) { console.error(e); msg = why('바꾸지 못했습니다', e); } busy = false; draw(); } },
       lead('pin'), words('내 위치 공유', shareNote(on)), h('span', { className: 'k' }));
     sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', on);
@@ -549,7 +553,7 @@ function draw() {
       myPlans().length < MANY ? keyed('p+', row('plus', '스케줄 추가', '집에 다 왔거나 퇴근하면 가족에게 알립니다', icb(btn('', () => planSheet()), 'plus', '스케줄 추가', true))) : null);
     if (on && APP?.rides) bells.push(sub('경로'), ...rides.map(p => keyed('r' + p.id, row('bus', p.name, planNote(p), icb(btn('', () => rideSheet(null, p)), 'pen', p.name + ' 바꾸기', true)))),
       keyed('r+', row('plus', '탑승 알림 추가', '경로를 열고 "탑승 알림"을 누르세요', icb(btn('', () => window.tab?.('route')), 'route', '경로 고르기', true))));
-    if (window.APP_CONFIG.alertApi) bells.push(sub('보내기'), PHONE.matches ? null : row('sos', '긴급', helping() ? '가족에게 도움을 청하는 중' : '급할 때 가족 모두를 부릅니다', icb(btn('', helpSheet), 'sos', '도와달라고 알리기', true)), row('say', '가족 모두에게 보내기', '초절전 중인 가족에게도 울립니다', icb(btn('', saySheet), 'say', '보낼 말 적기', true)), sub('로그'), row('db', '알림 서버 로그', '최근 7일 알림 기록을 봅니다', icb(btn('', logSheet), 'db', '로그 보기', true)));
+    if (window.APP_CONFIG.alertApi) bells.push(sub('보내기'), row('say', '가족 모두에게 보내기', '초절전 중인 가족에게도 울립니다', icb(btn('', saySheet), 'say', '보낼 말 적기', true)), sub('로그'), row('db', '알림 서버 로그', '최근 7일 알림 기록을 봅니다', icb(btn('', logSheet), 'db', '로그 보기', true)));
     if (bells.length) out.push(sec('알림'), card(...bells));
   }
   if (msg && ready && !fam) out.push(note());
@@ -569,7 +573,7 @@ function swapIn(out) { // 새로 그리되, 켜고 끈 스위치는 옛 모습�
   const at = k => k && [...$f.querySelectorAll('[data-k]')].find(x => x.dataset.k === k);
   if (gone.length < 3 && !MO.calm.matches) for (const { e, a, b } of gone) { const p = at(a), n = at(b); if (p) p.after(e); else if (n) n.before(e); else continue; delete e.dataset.k; MO.fold(e, () => e.remove(), pop.open ? 0 : 180); }
 }
-let late = false, shown = ''; window.familyShow = () => { if (late) draw(); else drawHelp(); };
+let late = false, shown = ''; window.familyShow = () => { if (late) draw(); };
 PHONE.addEventListener?.('change', window.familyShow); document.addEventListener('visibilitychange', window.familyShow);
 draw();
 if (cfg) try {

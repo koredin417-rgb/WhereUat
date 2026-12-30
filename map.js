@@ -216,7 +216,7 @@ function update() {
   if (cars.length) tidying ||= requestAnimationFrame(() => { tidying = 0; tidy(); }); // 재는 일은 화면을 그리기 바로 앞에 한 번만
   if (cars.length && !ticking && mapShown()) { ticking = true; moved = checked; requestAnimationFrame(frame); }
 }
-const mapShown = () => !phone.matches || !['fam', 'sos'].includes($('app').dataset.tab);
+const mapShown = () => !phone.matches || $('app').dataset.tab !== 'fam';
 function frame(now) { // 차는 움직이는 동안 초마다 여러 번, 이름표와 내 위치는 1초마다 고칩니다. 화면이 꺼지면 브라우저가, 설정 탭에서는 여기서 멈춥니다
   if (!cars.length || !mapShown()) { ticking = false; return; } // 탭을 옮기면 update가 다시 켭니다
   if (now - checked > 1000) update();
@@ -340,7 +340,7 @@ function slide(e, from, to) { // 이름표가 옛 자리에서 새 자리로 미
   if (d > 1 && d < 2000) MO.play(e, [{ transform: `translate(${a.x - b.x}px,${a.y - b.y}px)` }, { transform: 'none' }], 800);
 }
 const cry = l => l.flatMap(m => m.s.filter(x => x[0] === 'sos')).slice(0, 1), room = m => 100 + 20 * m.s.length; // room: 이름표 폭의 어림(px)
-const capHtml = (l, tight) => (s => s.length ? `<span class="cap">${icons(s, 14)}</span>` : '')(l.length > 1 || tight ? cry(l) : l[0].s); // 상태 그림은 이름 뒤에. 여럿을 묶었거나 옆 이름표에 닿을 만큼 좁으면 도와줘만
+const capHtml = (l, tight) => (s => s.length ? `<span class="cap">${icons(s, 17)}</span>` : '')(l.length > 1 || tight ? cry(l) : l[0].s); // 상태 그림은 이름 뒤에. 여럿을 묶었거나 옆 이름표에 닿을 만큼 좁으면 도와줘만
 const tagHtml = l => { // 한 줄 이름표: 색 점, 이름, 5분이 넘었거나 고른 사람이면 시간. 여럿의 시간이 다르면 사람마다 적습니다
   const time = m => m.late || sel === m.id, same = new Set(l.map(m => m.ago)).size === 1, any = l.some(time), few = l.slice(0, 3), t = m => `<small>${esc(m.ago)}</small>`, name = x => `<b>${x}</b>`;
   return l.map(m => `<i style="--c:${m.color}"></i>`).join('') + (any && !same && l.length < 4 ? l.map(m => name(esc(m.name)) + t(m)).join('') : name(esc(few.map(m => m.name).join(', ')) + (l.length > 3 ? ` 외 ${l.length - 3}` : '')) + (any && same ? t(l[0]) : ''));
@@ -369,7 +369,7 @@ function drawPins() { // 사람마다 그 자리에 점을 찍고, 이름표는 
 K.event.addListener(map, 'zoom_changed', drawPins); // 확대하면 쌓였던 이름표가 풀립니다
 function person(m) { // 목록 한 줄
   const mk = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; }, b = mk('button', 'who', mk('i', ''), mk('b', '', m.name), m.batt == null ? mk('span', '') : battery(m.batt, 'map' + m.id, m.st), dotOr(m.st));
-  if (m.s.length) { const c = mk('span', 'cap'); c.innerHTML = icons(m.s, 15); c.setAttribute('role', 'img'); c.setAttribute('aria-label', m.s.map(x => x[1]).join(', ')); b.append(c); b.classList.toggle('help', !!cry([m]).length); }
+  if (m.s.length) { const c = mk('span', 'cap'); c.innerHTML = icons(m.s, 20); c.setAttribute('role', 'img'); c.setAttribute('aria-label', m.s.map(x => x[1]).join(', ')); b.append(c); b.classList.toggle('help', !!cry([m]).length); }
   if (m.p && m.eta) b.append(mk('span', 'drop', mk('span', 'one', '도착 예상', mk('b', '', m.eta))));
   b.style.setProperty('--c', m.color); b.dataset.u = m.id; b.disabled = !m.p; b.classList.toggle('open', sel === m.id); b.setAttribute('aria-expanded', sel === m.id);
   b.at = m.p; b.onclick = e => { if (poke(e)) return; if (sel === m.id) return choose(null); choose(m.id); go(b.at); };
