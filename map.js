@@ -400,7 +400,7 @@ window.kk = {
   fit() { setFollow(false); wide = !S.open; near = false; update(); refit(); },
   area: pickArea,
   pick(t, cb) { $area.hidden = true; picking = cb; hint(t); window.tab?.('map', true); }, // 고르는 동안만 지도 탭으로 갑니다
-  family(list, state) { fam = { list, state }; drawFam(); },
+  family(list, state) { fam = { list: list.map(m => ({ s: [], ...m })), state }; drawFam(); }, // s: 상태 그림
   person(p, id) { first = false; sel = id; showFam(true); choose(id); go(p); },
   home() { drawn = null; first = true; showFam(true); update(); fitFam(); } // 경로를 닫고 가족 위치만 봅니다
 };
