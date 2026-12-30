@@ -304,7 +304,7 @@ h2{font-size:18px;font-weight:600}
  #people .all{display:grid;place-items:center;width:44px;padding:0}
  #people .who{display:flex;gap:7px;padding:0 13px 0 11px}#people .who>b{line-height:42px;font-size:15px;overflow:visible}#people .btt{gap:7px}#people .num{min-width:0}#people .who{overflow:hidden}#people .who>*,#people .btt>*{flex:none}
  #people .who .cap{margin:0}#people .who>:is(.btt,small,.drop){order:1}
- #people .who:not(.open):not(.shut) :is(.btt:not(.low)>.num,small:not(.cap>small),.drop){display:none}#people .shut :is(.btt:not(.low)>.num,small:not(.cap>small),.drop){opacity:0;transition:opacity .16s}
+ #people .who:not(.open):not(.shut) :is(.btt:not(.low)>.num,small,.drop){display:none}#people .shut :is(.btt:not(.low)>.num,small,.drop){opacity:0;transition:opacity .16s}
  #people .who.open,#people .who.open:not(:disabled):hover{background:color-mix(in srgb,var(--c) var(--pick),var(--float))}
  #people .who .drop{display:block;opacity:1;visibility:visible;transform:none;transition:none}#people .who .one{gap:6px;font-size:14px;color:var(--ink)}#people .who .one b{padding:0}
  #spot{left:10px;bottom:var(--low);width:calc(100% - 20px)}
@@ -392,19 +392,17 @@ dialog::backdrop{background-color:#080a0d00;transition:background-color .22s,dis
  #pop .card{background:var(--bg)}
  .sw .k{background:#aab3bf}
 }
-/* 가족의 상태 그림: 색은 뜻마다 하나 */
-:is(.g,.st8){--gc:var(--net)}:is(.g,.st8).call{--gc:var(--accent)}:is(.g,.st8):is(.mute,.dnd){--gc:var(--snd)}:is(.g,.st8):is(.walk,.car){--gc:var(--me)}:is(.g,.st8):is(.music,.ear){--gc:var(--ear)}:is(.g,.st8).stay{--gc:var(--take)}:is(.g,.st8).sos{--gc:var(--warn)}
-.g{display:inline-flex;align-items:center;gap:4px;flex:none}.g svg{display:block}.g.sos{font-weight:700}
-/* 설정의 가족 줄: 배터리 막대와 같은 세기의 빛, 같은 박자. 넘치는 그림은 아랫줄로 밀려 가려집니다 */
-.gl{flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:18px 8px;height:33px;margin:-8px;padding:8px;overflow:hidden}.gl .g{height:17px;color:var(--gc);filter:drop-shadow(0 0 2px color-mix(in srgb,currentColor 60%,transparent)) drop-shadow(0 0 3.500px color-mix(in srgb,currentColor 85%,transparent))}.gl.live{animation:dim 5s ease-in-out var(--at,0s) infinite}.gl+span:empty{display:none}
-.flist .fm:has(.gl){display:flex}.fm:has(.gl)>b{flex:0 1 auto}.fm:has(.gl)>.btt{flex:0 0 28px}.flist .fm:has(.gl)::after{flex:none;margin:-4px 18px 0}.fm>.when:has(.gl){flex:1 0 calc(var(--n)*25px);display:flex;align-items:center;gap:8px;margin:0}
+/* 가족의 상태 그림: 색은 뜻마다 하나. 누르면 말풍선 */
+.g{--gc:var(--net);position:relative;flex:none;color:var(--gc)}.g.call{--gc:var(--accent)}.g:is(.mute,.dnd){--gc:var(--snd)}.g:is(.walk,.car){--gc:var(--me)}.g:is(.music,.ear){--gc:var(--ear)}.g.stay{--gc:var(--take)}.g.sos{--gc:var(--warn)}
+.g svg{display:block}.g::before{content:"";position:absolute;inset:-13px -4px}/* 누르는 자리는 더 넓게 */
+.bub{position:fixed;z-index:60;max-width:calc(100vw - 16px);padding:7px 12px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;line-height:1.4;box-shadow:0 3px 12px #0005;pointer-events:none;transform-origin:var(--x) 100%}.bub.under{transform-origin:var(--x) 0}.bub::after{content:"";position:absolute;left:calc(var(--x) - 5px);bottom:-4px;width:10px;height:10px;border-radius:2px;background:inherit;transform:rotate(45deg)}.bub.under::after{bottom:auto;top:-4px}
+/* 설정의 가족 줄: 좁으면 두 줄로 */
+.gl{flex:1;display:flex;flex-wrap:wrap;gap:7px 8px}.gl+span:empty{display:none}
+.flist .fm:has(.gl){display:flex}.fm:has(.gl)>b{flex:0 1 auto}.fm:has(.gl)>.btt{flex:0 0 34px}.flist .fm:has(.gl)::after{flex:none;margin:-4px 17px 0}.fm>.when:has(.gl){flex:1 0 calc(var(--n)*25px);display:flex;align-items:center;gap:8px;margin:0}
 .card .flist li:has(.g.sos){background:color-mix(in srgb,var(--warn) 14%,transparent);box-shadow:inset 0 0 0 1.500px var(--warn)}
-/* 지도: 캡슐 하나에 모읍니다 */
-.cap{display:flex;align-items:center;gap:6px;color:#d5dbe2}.cap .sos{color:#ff868d;font-size:12px}.kf .cap{height:15px;padding-left:7px;margin-left:1px;border-left:1px solid #ffffff40}.kf.help{box-shadow:0 0 0 2px #ff868d,0 3px 10px #0006}
-#people .cap{grid-column:2/-1;justify-self:start;height:25px;padding:0 9px;margin-bottom:9px;border-radius:13px;background:color-mix(in srgb,var(--ink) 11%,transparent);color:var(--soft)}#people .cap small{font-size:13px;font-weight:600;color:inherit}#people .cap .sos{color:var(--warn);font-size:13px}#people .help{border-color:var(--warn)}
-@media(prefers-reduced-motion:reduce){.gl.live{animation:none}}
-/* 가족의 상태를 글로 */
-.sts{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0 4px}.st8{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:0 10px 0 8px;border-radius:14px;background:var(--panel2);font-size:14px;color:var(--ink)}.st8 svg{flex:none;color:var(--gc)}.st8.sos{background:#d42f3d;color:#fff;font-weight:600}.st8.sos svg{color:inherit}
+/* 지도: 이름 뒤에 그림만. 이름표는 늘 어두워서 어두운 화면의 색을 씁니다 */
+.cap{display:flex;align-items:center;gap:7px}.kf .cap{--accent:#4fdca6;--snd:#b9a0ff;--me:#74b4ff;--ear:#ff94c8;--take:#ffd166;--net:#5fd6e8;--warn:#ff868d;margin-left:1px}.kf.help{box-shadow:0 0 0 2px #ff868d,0 3px 10px #0006}
+#people .cap{grid-column:2/-1;justify-self:start;gap:9px;margin-bottom:11px}#people .help{border-color:var(--warn)}
 /* 긴급 탭. 넓은 화면에서는 설정의 한 칸으로 엽니다 */
 #help{display:none}#help h2{margin:0 0 4px}#help .q{margin:0;color:var(--soft);font-size:15px;line-height:1.5}.sosb{display:grid;justify-items:center;gap:16px;padding:26px 0 18px;text-align:center}
 .big{position:relative;display:grid;place-content:center;justify-items:center;gap:8px;width:196px;height:196px;padding:0 18px;border:0;border-radius:50%;overflow:hidden;background:#d42f3d;color:#fff;font-size:26px;font-weight:700;line-height:1.3;box-shadow:0 0 0 12px color-mix(in srgb,#d42f3d 24%,transparent);word-break:keep-all}.big svg{width:46px;height:46px}.big.arm{font-size:20px;background:var(--panel2);color:var(--warn)}.big .wipe{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;padding:0 18px;background:#d42f3d;color:#fff;border-radius:50%}.big:disabled{opacity:.55}

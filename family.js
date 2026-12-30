@@ -51,10 +51,9 @@ const list = () => Object.entries(fam?.members || {}).sort().map(([u, m], i) => 
 const famState = () => !ready ? '불러오는 중입니다.' : !user ? '로그인하면 가족이 보입니다.' : !fid ? '가족 그룹을 만들거나 초대 링크로 들어오세요.' : '가족을 불러오는 중입니다.';
 const label = m => m.name + (m.u === user?.uid && m.name !== '나' ? ' (나)' : '');
 let etas = ''; window.familyEta = () => { const k = list().map(m => m.loc ? eta(m.loc) : '').join(); if (k !== etas) { etas = k; draw(); } }; // 경로를 고르거나 나가면 도착 예상을 바로 고칩니다
-const glow = (l, st) => { // 이름과 배터리 사이: 상태 그림은 배터리와 같은 빛, 같은 박자로. 좁아서 못 들어가는 것은 줄을 펼치면 글로 보입니다. 그 옆은 온라인이 아닐 때의 마지막 시간
+const marks = (l, st) => { // 이름과 배터리 사이의 상태 그림. 그 옆은 온라인이 아닐 때의 마지막 시간
   const text = h('span', { textContent: /온라인|절전 중/.test(st) ? '' : st }), e = h('span', { className: 'when' }, text); text.setAttribute('aria-hidden', 'true'); if (!l.length) return e;
-  const g = h('span', { className: 'gl' + (st === '온라인' ? ' live' : ''), innerHTML: icons(l, 17) }); g.setAttribute('role', 'img'); g.setAttribute('aria-label', l.map(x => x[1]).join(', ')); e.style.setProperty('--n', l[0][0] === 'sos' ? 2.6 : Math.min(3, l.length)); e.prepend(g);
-  queueMicrotask(() => g.style.setProperty('--at', -(performance.now() % 5000) + 'ms')); return e;
+  const g = h('span', { className: 'gl', innerHTML: icons(l, 17) }); g.setAttribute('role', 'img'); g.setAttribute('aria-label', l.map(x => x[1]).join(', ')); e.style.setProperty('--n', Math.min(3, l.length)); e.prepend(g); return e;
 };
 window.familySync = () => window.kk?.family?.(list().map(m => ({ id: m.u, batt: m.loc?.batt >= 0 ? Math.min(100, Math.round(m.loc.batt)) : null, eta: m.loc ? eta(m.loc) : '', name: label(m), me: m.u === user?.uid, color: m.color, p: m.loc ? [m.loc.lat, m.loc.lon] : null, ago: m.loc ? ago(m.loc.tst) : '', late: !!m.loc && srv() / 1000 - m.loc.tst >= 300, st: state(m.loc), s: states(m.loc).map(([i, t]) => [i, i === 'stay' ? '한곳에 머무는 중' : t]), old: m.loc && srv() / 1000 - m.loc.tst > 3600 })), famState());
 
@@ -515,14 +514,14 @@ function draw() {
     const members = h('ul', { className: 'flist' }, ...list().map(m => {
       const to = m.loc && eta(m.loc), dot = h('i', { textContent: [...m.name][0] || '' }), self = m.u === user.uid, st = !m.loc && self && on ? '위치 찾는 중' : state(m.loc); dot.style.setProperty('--c', m.color);
       const li = keyed('m' + m.u, h('li', { className: (m.loc ? '' : 'off') + (sel === m.u ? ' open' : '') })), id = 'fm-' + m.u;
-      const sts = states(m.loc), head = h('button', { className: 'fm', onclick: () => { // 누르면 그 줄만 펼칩니다(탭은 그대로). 다시 그리지 않고 클래스만 바꿔야 움직임이 이어집니다
+      const sts = states(m.loc), head = h('button', { className: 'fm', onclick: ev => { if (poke(ev)) return; // 누르면 그 줄만 펼칩니다(탭은 그대로). 다시 그리지 않고 클래스만 바꿔야 움직임이 이어집니다
         sel = sel === m.u ? null : m.u; for (const x of li.parentNode.children) { const on = x === li && sel === m.u; x.classList.toggle('open', on); x.firstChild.setAttribute('aria-expanded', on); }
-      } }, face(dot, st), h('b', {}, h('span', { textContent: label(m) }), fam.owner === m.u ? crown() : null), glow(sts, st), m.loc?.batt >= 0 ? battery(m.loc.batt, 'set' + m.u, state(m.loc)) : h('span'));
+      } }, face(dot, st), h('b', {}, h('span', { textContent: label(m) }), fam.owner === m.u ? crown() : null), marks(sts, st), m.loc?.batt >= 0 ? battery(m.loc.batt, 'set' + m.u, state(m.loc)) : h('span'));
       li.style.setProperty('--c', m.color);
       head.setAttribute('aria-expanded', sel === m.u); head.setAttribute('aria-controls', id);
       const fact = (k, v) => h('p', {}, h('small', { textContent: k }), h('b', { textContent: v }));
       li.append(head, h('div', { className: 'drop', id }, h('div', {},
-        m.loc ? fact('마지막 위치', ago(m.loc.tst)) : h('p', { className: 'q', textContent: '지금은 위치를 볼 수 없습니다.' }), to ? fact('도착 예상', to) : null, (l => l.length ? h('div', { className: 'sts' }, ...l.map(([i, t]) => { const e = h('span', { className: 'st8 ' + i }); e.innerHTML = ic(i, 16); e.append(t); return e; })) : null)(sts),
+        m.loc ? fact('마지막 위치', ago(m.loc.tst)) : h('p', { className: 'q', textContent: '지금은 위치를 볼 수 없습니다.' }), to ? fact('도착 예상', to) : null,
         h('div', { className: 'quad' }, m.loc ? (b => { b.setAttribute('aria-label', '지도에서 보기'); return b; })(icb(btn('', () => { window.tab?.('map'); window.kk?.person([m.loc.lat, m.loc.lon], m.u); }), 'pin', '지도')) : null, // 지도로 가는 것은 이 버튼을 눌렀을 때만
           m.loc && !self ? icb(btn('', () => window.goTo?.({ n: m.name, a: '가족 위치', p: [m.loc.lat, m.loc.lon] })), 'route', '가는 길') : null, // 그 사람이 지금 있는 곳까지 (app.js의 FAMILY_AT과 같은 표시)
           icb(btn('', () => lookSheet(m)), 'pen', self ? '색' : '별명·색'), self ? null : icb(btn('', () => alertSheet(m)), 'bell', '알림')),
