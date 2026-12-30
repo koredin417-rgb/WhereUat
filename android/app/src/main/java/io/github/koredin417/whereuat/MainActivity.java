@@ -155,6 +155,9 @@ public class MainActivity extends Activity implements WebBridge.Host {
         ShareService.start(this);
     }
 
+    /** 위치와 함께 보낼 상태. 다음에 위치를 보낼 때부터 따르므로 서비스를 깨우지 않습니다. */
+    @Override public void states(String keys) { ShareService.prefs(this).edit().putString("states", keys).apply(); }
+
     @Override public void rides(String json) { if (Rides.set(this, json)) ShareService.start(this); }
 
     // ---------- 설정 탭의 앱 카드: 버전과 업데이트를 웹 화면에서 바로

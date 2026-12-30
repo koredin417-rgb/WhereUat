@@ -30,12 +30,15 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 
+import org.json.JSONObject;
+
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -75,6 +78,7 @@ public class ShareService extends Service implements LocationListener {
     private Sensor motion;       // 걸어 둔 큰 움직임 센서. 걸지 않았으면 null
     private Rides rides;         // 탑승 알림을 켠 경로들. 없으면 null
     private RideRules.Boarding news; // 아직 가족에게 닿지 않은 탑승
+    private final MoveRules.State move = new MoveRules.State(); // 걷는지, 타고 가는지
     private boolean telling, asking; // 탑승을 보내는 중, 열차가 떠났는지 묻는 중
     private final TriggerEventListener moved = new TriggerEventListener() {
         @Override public void onTrigger(TriggerEvent e) { motion = null; if (resting) wake(); } // 한 번 울리면 저절로 풀립니다
@@ -147,7 +151,7 @@ public class ShareService extends Service implements LocationListener {
     private boolean cheap() { return fused() || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER); }
 
     /** 쉬기 시작: 걷거나 차를 타면 바로 깨도록 큰 움직임 센서를 걸고, 위치는 싸게 묻습니다. */
-    private void rest() { resting = true; heard = SystemClock.elapsedRealtime(); arm(); listen(); alarm(); }
+    private void rest() { resting = true; move.clear(); heard = SystemClock.elapsedRealtime(); arm(); listen(); alarm(); }
 
     /** 원래대로 1분마다 묻습니다. 머문 자리를 잊으므로 다시 3분을 내리 머물러야 쉽니다. */
     private void wake() { disarm(); resting = false; spot = null; best = null; latest = null; listen(); alarm(); }
@@ -286,6 +290,7 @@ public class ShareService extends Service implements LocationListener {
         spot = RestRules.stay(spot, l.getLatitude(), l.getLongitude(), l.getAccuracy(), now);
         if (spot != was || l.getAccuracy() < best.getAccuracy()) best = l;
         latest = l;
+        MoveRules.fix(move, l.getLatitude(), l.getLongitude(), l.getAccuracy(), at == 0 ? now : at / 1_000_000, l.hasSpeed() ? l.getSpeed() : Double.NaN);
         if (RestRules.settled(spot, now) && cheap()) rest();
         if (waiting && !resting && l.getAccuracy() > GOOD) return; // 더 정확한 것을 잠깐 기다립니다. 안 오면 late가 보냅니다
         deliver(l);
@@ -300,6 +305,14 @@ public class ShareService extends Service implements LocationListener {
         return p;
     }
 
+    /** 서버에 보내는 글. 상태 다섯 가지는 없어도 null로 적습니다: 그래야 서버에 남은 것이 지워집니다. */
+    static String body(double lat, double lon, float acc, long tst, int batt, boolean eco, Map<String, ?> states) {
+        StringBuilder b = new StringBuilder(String.format(Locale.US, "{\"lat\":%.6f,\"lon\":%.6f,\"acc\":%d,\"tst\":%d,\"batt\":%s,\"by\":\"app\",\"eco\":%s",
+                lat, lon, Math.round(acc), tst, batt >= 0 && batt <= 100 ? "" + batt : "null", eco ? "1" : "null"));
+        for (String k : States.KEYS) { Object v = states.get(k); b.append(",\"").append(k).append("\":").append(v instanceof String ? JSONObject.quote((String) v) : v); }
+        return b.append('}').toString();
+    }
+
     /** 가족에게 보냅니다. 서버 시각으로 움직였으면 1분에 한 번, 제자리면 5분에 한 번이고, 그 경계는 모두에게 같습니다. */
     private void deliver(Location raw) {
         if (sending) return;
@@ -311,8 +324,7 @@ public class ShareService extends Service implements LocationListener {
         sending = true; hold(); // 알람이 아니라 위치가 깨웠을 때도 다 보낼 때까지 잠들지 않게
         BatteryManager bm = getSystemService(BatteryManager.class);
         int batt = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-        String json = String.format(Locale.US, "{\"lat\":%.6f,\"lon\":%.6f,\"acc\":%d,\"tst\":%d,\"batt\":%s,\"by\":\"app\",\"eco\":%s}",
-                l.getLatitude(), l.getLongitude(), Math.round(l.getAccuracy()), tst / 1000, batt >= 0 && batt <= 100 ? "" + batt : "null", lull ? "1" : "null");
+        String json = body(l.getLatitude(), l.getLongitude(), l.getAccuracy(), tst / 1000, batt, lull, States.read(this, MoveRules.now(move, now, resting)));
         String t = token(this);
         net.execute(() -> {
             int code = post(t, json);

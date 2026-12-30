@@ -1,6 +1,7 @@
 // WhereUat 가족 알림 서버 (Cloudflare Workers, 1분마다 실행)
 // 휴대폰마다 1분에 한 번씩 가족 위치를 확인하던 일을 대신하고, 알릴 일이 있을 때만 그 휴대폰에 푸시를 보냅니다.
 // 위치는 Firebase에 있는 마지막 것만 읽습니다. 앱에서 볼 기록에는 누가 언제 어디에 도착했는지, 무엇을 탔는지를 7일 동안 두고, 본인과 그 알림을 받은 가족에게만 보여 줍니다. 좌표와 직접 쓴 말은 적지 않습니다. 규칙은 앱의 AlertRules.java와 같아야 합니다.
+// 머문 시간을 켠 사람(dev/<열쇠>/stayon)은 머물기 시작한 자리와 시각을 그 사람의 위치 옆(stay)에 두고, 끄면 지웁니다.
 //   FIREBASE_KEY  Firebase 서비스 계정 열쇠(JSON 글 그대로). 비밀 변수에만 넣습니다 (필수)
 const DB = 'https://whereuat-37e0d-default-rtdb.asia-southeast1.firebasedatabase.app/';
 const MIN = 60000, LEAD = 10 * MIN, LATE = 30 * MIN, STALE = 180 * MIN, LOW = 20, CHARGED = 25, FAR = 1.3, BAD = 500, ARRIVE_ACC = 200, LEAVE_ACC = 300, MANY = 20, GONE = 900, SENDS = 35, PHONES = 10; // 무료 한도: 한 번에 요청 50개
@@ -79,6 +80,17 @@ export function step(prev, r, who, places, now, off) {
   return { state: s, events };
 }
 
+// ---------- 머문 시간 { lat, lon, t }: 언제부터 이 자리에 있는지. p는 바로 앞의 자리 [lat, lon, t]로, 위치가 튀었다가 3분 안에 돌아오면 되돌립니다
+const spot = (lat, lon, t, now) => at({ lat, lon }) && Number.isSafeInteger(t) && t > 0 && t <= now / 1000 + 300 ? { lat: +lat, lon: +lon, t } : null;
+/** 새로 적을 것. 지울 것이면 null, 그대로 두면 undefined */
+export function stay(o, now) {
+  if (o.stayon !== true) return o.stay == null ? undefined : null;
+  const r = spot(o.lat, o.lon, o.tst, now), acc = num(o.acc, 0); if (!r || acc > BAD) return undefined;
+  const l = obj(o.stay), s = spot(l.lat, l.lon, l.t, now), [a, b, c] = arr(l.p), p = s && spot(a, b, c, now), near = x => x && meters(r, x) <= 200 + clamp(acc, 0, 200);
+  if (near(p) && r.t - s.t <= 180) return p; if (near(s)) return l.p == null || r.t - s.t <= 180 ? undefined : s; // 3분이 지나면 앞 자리는 남기지 않습니다
+  return { lat: +r.lat.toFixed(5), lon: +r.lon.toFixed(5), t: r.t, ...(s ? { p: [s.lat, s.lon, s.t] } : {}) };
+}
+
 const mineToo = e => '456'.includes(e.key[0]) && !e.update; // 본인 쪽에서도 알 수 있는 것: 도착·퇴근 스케줄과 탑승. 도착 예상만 고친 것은 뺍니다
 const stamp = (l, r) => l.map(e => { const on = e.key[0] === '6' ? r.ride?.at : r.tst; return Number.isSafeInteger(on) ? { ...e, on } : e; }); // on: 그 일의 시각. 누구의 휴대폰에서 보아도 같아서 기록이 한 줄로 모입니다
 
@@ -115,12 +127,12 @@ async function login(env, get) {
   const r = await get(url, { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: body + '.' + b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(body))) }) });
   if (!r.ok) throw Error('login ' + r.status); const j = await r.json(); pass = { v: j.access_token, until: Date.now() + (j.expires_in - 300) * 1000, project: k.project }; return pass.v;
 }
-const CODE = 9; // 바꿀 때마다 올립니다. 주소를 열면 어떤 코드가 돌고 있는지 보입니다
+const CODE = 10; // 바꿀 때마다 올립니다. 주소를 열면 어떤 코드가 돌고 있는지 보입니다
 const KEEP = 7, LOGS = 400, dayOf = ms => ymd(kst(ms)), days = now => Array.from({ length: KEEP }, (_, i) => dayOf(now - i * 1440 * MIN)); // 앱에서 보는 기록: 7일
 const tag = s => { let n = 5381; for (const c of s) n = (n * 33 ^ c.codePointAt(0)) >>> 0; return n.toString(36); };
 /** 기록 한 줄을 볼 사람(us)마다 적습니다: logs/날/사람/줄. x: { t, k: 종류, w: 누구의 일, s: 한 일 }, to: 받을 사람마다 보낸 결과(200이면 받음, q 초절전, o 알림 끔, n 이어진 휴대폰 없음) */
 const write = (out, day, id, us, x, to) => { for (const u of us) for (const [k, v] of [...Object.entries(x), ...Object.entries(to).map(([m, c]) => ['to/' + m, c])]) out[`logs/${day}/${u}/${id}/${k}`] = v; };
-const send = (env, get, auth, push, e) => get(env.SEND_URL || `https://fcm.googleapis.com/v1/projects/${pass.project}/messages:send`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { token: push, data: { key: e.key, name: e.name, text: e.text, update: e.update ? '1' : '' }, android: { priority: e.update ? 'NORMAL' : 'HIGH', ttl: '1800s' } } }) }).catch(() => null);
+const send = (env, get, auth, push, e) => get(env.SEND_URL || `https://fcm.googleapis.com/v1/projects/${pass.project}/messages:send`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { token: push, data: { key: e.key, name: e.name, text: e.text, update: e.update ? '1' : '', ...(e.sos ? { sos: e.sos, who: e.who } : {}) }, android: { priority: e.update ? 'NORMAL' : 'HIGH', ttl: '1800s' } } }) }).catch(() => null);
 const recent = (l, now) => arr(l).filter(x => x && now / 1000 - x.t < 86400); // 코드 7까지의 하루치 기록. 날이 바뀌면 지웁니다
 export async function run(env, now = Date.now(), get = fetch) {
   const auth = { Authorization: 'Bearer ' + await login(env, get) }, db = env.DB_URL || DB, q = env.DB_QUERY || '';
@@ -128,8 +140,13 @@ export async function run(env, now = Date.now(), get = fetch) {
   const flat = o => Object.fromEntries(Object.entries(o).flatMap(([u, ds]) => Object.entries(obj(ds)).slice(0, PHONES).map(([d, v]) => [u + '/' + d, v]))); // 한 사람이 휴대폰을 여럿 쓸 수 있습니다: 사람/휴대폰
   const [w1, m1, beat] = await Promise.all([read('watch'), read('srv/mem'), raw('srv/beat')]), watch = flat(w1), mem = flat(m1), out = { 'srv/beat': Math.floor(now / 1000) }, today = dayOf(now); let sent = 0, left = 0;
   const note = (u, k) => { const who = u.split('/')[0]; write(out, today, `${out['srv/beat']}-${k}-${tag(u)}`, [who], { t: out['srv/beat'], k, w: who }, {}); }; // k: on, off, back
-  if (Object.keys(watch).length || Object.keys(mem).length) { // 맡긴 휴대폰이 없으면 가족의 위치는 읽지 않습니다
-    const [dev, tokens, families] = await Promise.all(['dev', 'tokens', 'families'].map(read)), jobs = [], found = [], load = {}, book = new Map(), asleep = new Set(), late = new Set();
+  const [dev, tokens, families] = await Promise.all(['dev', 'tokens', 'families'].map(read)); // 맡긴 휴대폰이 없어도 읽습니다: 머문 시간은 보는 사람이 없어도 셉니다
+  for (const [k, v] of Object.entries(dev).map(([k, v]) => [k, obj(v)])) if (goodId(k)) {
+    if (!Object.hasOwn(tokens, k)) { for (const x of ['stay', 'sos']) if (v[x] != null) out[`dev/${k}/${x}`] = null; continue; } // 읽고 적는 사이에 공유를 꺼서 남은 것
+    const s = stay(v, now); if (s !== undefined) out[`dev/${k}/stay`] = s;
+  }
+  if (Object.keys(watch).length || Object.keys(mem).length) {
+    const jobs = [], found = [], load = {}, book = new Map(), asleep = new Set(), late = new Set();
     for (const [f, v] of Object.entries(families)) if (obj(v).house && !Object.keys(obj(obj(v).members)).length) out[`families/${f}/house`] = null; // 아무도 남지 않은 그룹의 집은 지웁니다
     const back = now / 1000 - num(beat, 0) > GONE; // 한동안 멈췄다가 돌아왔으면 그 사이 일은 휴대폰이 직접 알렸으므로 기준만 다시 잡습니다
     for (const u of new Set([...Object.keys(watch), ...Object.keys(mem)])) {
@@ -171,7 +188,7 @@ export async function run(env, now = Date.now(), get = fetch) {
 }
 export const forget = () => { pass = null; }; // 시험용
 
-/** 앱이 묻는 것: GET은 내 기록, POST는 내 휴대폰으로, POST ?all은 가족 모두의 휴대폰으로, 적은 말이 있으면 그 말을. 누구인지는 그 로그인으로 Firebase에서 내 것을 읽을 수 있는지로 확인합니다. */
+/** 앱이 묻는 것: GET은 내 기록, POST는 내 휴대폰으로, POST ?all은 가족 모두의 휴대폰으로, 적은 말이 있으면 그 말을, POST ?sos는 도와줘. 누구인지는 그 로그인으로 Firebase에서 내 것을 읽을 수 있는지로 확인합니다. */
 async function mine(request, env, tok) {
   const json = (o, status = 200) => Response.json(o, { status, headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } }), db = env.DB_URL || DB, q = env.DB_QUERY ? env.DB_QUERY + '&' : '?', now = Date.now();
   let u = ''; try { u = JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).user_id; } catch (e) { /* 아래에서 거절 */ }
@@ -182,6 +199,20 @@ async function mine(request, env, tok) {
       const f = str(await read('users/' + u)), g = /^[\w-]{1,64}$/.test(f) ? obj(await read('families/' + f)) : {}; if (g.owner !== u || !Object.hasOwn(obj(g.members), u)) return json({ error: 'owner' }, 403);
       let v; try { v = JSON.parse(await request.text())?.house; } catch (e) { /* 아래에서 거절 */ } const n = v === null ? null : tidy(v); if (n === undefined) return json({ error: 'house' }, 400);
       const r = await fetch(`${db}families/${f}/house.json${env.DB_QUERY || ''}`, { method: 'PUT', headers: auth, body: JSON.stringify(n) }); if (!r.ok) throw Error('db ' + r.status); return json({ house: n });
+    }
+    if (request.method === 'POST' && new URL(request.url).searchParams.has('sos')) { // 도와줘(on: true)와 이제 괜찮아요(false): 나를 뺀 가족 모두에게. 초절전 시간에도 가고 다른 알림의 30초 제한에 걸리지 않습니다
+      let on; try { on = JSON.parse(await request.text())?.on; } catch (e) { /* 아래에서 거절 */ } if (typeof on !== 'boolean') return json({ error: 'sos' }, 400);
+      const f = str(await read('users/' + u)), mem = goodId(f) ? obj(await read(`families/${f}/members`)) : {}; if (!Object.hasOwn(mem, u)) return json({ sent: 0, fam: [] });
+      const me = obj(mem[u]), k = on ? 'sos' : 'safe', text = on ? '도와주세요! 지금 도움이 필요해요' : '이제 괜찮아요', t = Math.floor(now / 1000), day = dayOf(now), who = Object.keys(mem).filter(m => m !== u && /^[\w-]{1,128}$/.test(m)).slice(0, MANY);
+      const [log, reg, ...box] = await Promise.all([`logs/${day}/${u}`, goodId(me.token) && 'tokens/' + me.token, ...who.map(m => 'watch/' + m)].map(p => p && read(p).catch(() => null))); // 하나를 못 읽어도 나머지에게는 보냅니다
+      const last = Object.entries(obj(log)).filter(([, x]) => x?.w === u && ['sos', 'safe'].includes(x.k)).map(([id, x]) => ({ ...x, at: parseInt(id) })).sort((a, b) => b.at - a.at)[0];
+      if (last?.k === k && now - last.at < 10000 && Object.values(last.to || {}).includes(200)) return json({ sent: 0, wait: true }); // 방금 닿은 것과 같은 것만 다시 보내지 않습니다
+      let room = 42 - who.length; const e = { key: `9:sos:${now}`, name: name(me.name, '가족'), text, sos: on ? '1' : '0', who: u }; // room: 요청 50개에서 읽고 적는 것을 뺀 나머지. 사람마다 한 대씩 먼저, 남으면 다시 보내기에
+      const jobs = who.flatMap((m, i) => Object.values(obj(box[i])).filter(x => str(x?.push)).map((x, n) => ({ m, n, push: x.push }))).sort((a, b) => a.n - b.n).slice(0, room); room -= jobs.length;
+      await Promise.all(jobs.map(async j => { const go = async () => { j.r = await send(env, fetch, auth, j.push, e); }; await go(); if ((!j.r || j.r.status === 429 || j.r.status >= 500) && room-- > 0) await go(); }));
+      const fam = who.map(m => { const l = jobs.filter(j => j.m === m); return { u: m, phones: l.length, sent: l.filter(j => j.r?.ok).length, c: l.find(j => !j.r?.ok)?.r?.status || 0 }; }), put = {}, own = !!reg && reg.u === u && reg.f === f;
+      write(put, day, `${now}-${k}`, [u, ...fam.filter(x => x.phones).map(x => x.u)], { t, k, w: u, s: text }, Object.fromEntries(fam.map(x => [x.u, x.sent ? 200 : x.phones ? x.c : 'n']))); if (own) put[`dev/${me.token}/sos`] = on ? t : null;
+      const w = await fetch(`${db}.json${q}print=silent`, { method: 'PATCH', headers: auth, body: JSON.stringify(put) }).catch(() => null); return json({ on, sent: fam.reduce((n, x) => n + x.sent, 0), fam, mark: own && !!w?.ok }); // mark: 내 위치 옆의 표시(dev/<열쇠>/sos)를 적거나 지웠는지
     }
     const [beat, watch, old, ...logs] = await Promise.all(['srv/beat', 'watch/' + u, 'srv/log/' + u, ...days(now).map(d => `logs/${d}/${u}`)].map(read)), log = [...logs.flatMap(arr), ...recent(old, now)].filter(x => x?.t).sort((a, b) => b.t - a.t).slice(0, LOGS), t = Math.floor(now / 1000), day = dayOf(now), to = Object.values(obj(watch)).filter(x => str(x?.push)).slice(0, 5), out = { say: 1, beat, phones: to.length, days: KEEP, log }; // say: 적은 말을 보낼 수 있는 서버
     if (request.method !== 'POST') return json(out);
@@ -204,9 +235,9 @@ async function mine(request, env, tok) {
 
 export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(run(env).catch(e => console.error('가족 알림 실패:', e.message))); }, // 오류 글에 위치나 열쇠를 적지 않습니다
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request?.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization', 'Access-Control-Allow-Methods': 'GET, POST, PUT', 'Access-Control-Max-Age': '86400' } });
-    const tok = /^Bearer (\S+)$/.exec(request?.headers.get('Authorization') || '')?.[1]; if (tok) return mine(request, env, tok);
+    const tok = /^Bearer (\S+)$/.exec(request?.headers.get('Authorization') || '')?.[1]; if (tok) { const r = mine(request, env, tok); ctx?.waitUntil?.(r); return r; } // 누른 휴대폰의 연결이 끊겨도 끝까지 보냅니다
     // 설치 확인용. 주소를 열면 열쇠가 맞는지와 몇 초 전에 돌았는지만 알려 줍니다
     const say = (ok, text) => new Response(`WhereUat 가족 알림 서버\n${ok ? '정상' : '아직 안 됨'}: ${text}\n서버 코드 ${CODE}\n`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
     if (!env.FIREBASE_KEY) return say(false, '비밀 변수 FIREBASE_KEY가 없습니다');

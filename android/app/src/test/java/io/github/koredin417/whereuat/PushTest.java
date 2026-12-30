@@ -185,6 +185,62 @@ public class PushTest {
         assertTrue("알림이 꺼져 있음을 알 수 있다", Alerts.blocked(c));
     }
 
+    // ---------- 도와줘
+    private static Map<String, String> sos(String on, String who, String text) { Map<String, String> m = new HashMap<>(); m.put("key", "9:sos:" + System.nanoTime()); m.put("name", "엄마"); m.put("text", text); m.put("update", ""); m.put("sos", on); if (who != null) m.put("who", who); return m; }
+    private List<Notification> urgent() { return notes().stream().filter(n -> "sos".equals(n.getChannelId())).collect(java.util.stream.Collectors.toList()); }
+    private static String text(Notification n) { return n.extras.getString(Notification.EXTRA_TEXT); }
+
+    @Test public void sos_isLoud_onItsOwnChannel_evenInQuietHours() throws Exception {
+        look();
+        int h = Integer.parseInt(new java.text.SimpleDateFormat("HH", java.util.Locale.US).format(new java.util.Date(ServerClock.now())));
+        ShareService.prefs(c).edit().putBoolean("on", false).putString("quiet", String.format("%02d:00-%02d:00", h, (h + 2) % 24)).apply();
+        Alerts.pushed(c, sos("1", "u2", "<b>도와줘</b>"));
+        assertEquals(1, notes().size()); assertEquals(1, urgent().size());
+        Notification n = urgent().get(0);
+        assertEquals("엄마", n.extras.getString(Notification.EXTRA_TITLE)); assertEquals("받은 글 그대로", "<b>도와줘</b>", text(n));
+        assertEquals(Notification.CATEGORY_ALARM, n.category);
+        assertEquals(MainActivity.class.getName(), shadowOf(n.contentIntent).getSavedIntent().getComponent().getClassName());
+        android.app.NotificationChannel ch = c.getSystemService(NotificationManager.class).getNotificationChannel("sos");
+        assertEquals("도와줘", ch.getName().toString()); assertEquals(NotificationManager.IMPORTANCE_HIGH, ch.getImportance());
+        assertEquals(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM), ch.getSound());
+        assertEquals("무음이어도 들리게", android.media.AudioAttributes.USAGE_ALARM, ch.getAudioAttributes().getUsage());
+        assertTrue(ch.shouldVibrate()); assertEquals(5000, java.util.Arrays.stream(ch.getVibrationPattern()).sum());
+        assertEquals("화면이 닿은 것을 알 수 있다", 1, Alerts.prefs(c).getInt("got", 0));
+    }
+
+    @Test public void sos_staysWhenOtherAlertsCome_andIsOnePerSender() throws Exception {
+        look();
+        Alerts.pushed(c, sos("1", "u1", "도와줘")); Alerts.pushed(c, arrival());
+        Map<String, String> say = arrival(); say.put("key", "9:say:1"); Alerts.pushed(c, say);
+        assertEquals(3, notes().size()); assertEquals("도와줘", text(urgent().get(0)));
+        Alerts.pushed(c, sos("1", "u2", "나도"));
+        assertEquals("보낸 사람마다", 2, urgent().size());
+        Alerts.pushed(c, sos("1", "u1", "빨리"));
+        assertEquals("같은 사람은 새것 하나", 2, urgent().size()); assertTrue(urgent().stream().anyMatch(n -> "빨리".equals(text(n))));
+    }
+
+    @Test public void sosOver_removesOnlyThatSenders_andTellsQuietly() throws Exception {
+        look();
+        Alerts.pushed(c, sos("1", "u1", "도와줘")); Alerts.pushed(c, sos("1", "u2", "나도"));
+        Alerts.pushed(c, sos("0", "u1", "이제 괜찮아"));
+        assertEquals(1, urgent().size()); assertEquals("나도", text(urgent().get(0)));
+        assertEquals(1, notes().stream().filter(n -> "family".equals(n.getChannelId()) && "이제 괜찮아".equals(text(n))).count());
+        assertEquals(3, Alerts.prefs(c).getInt("got", 0));
+    }
+
+    @Test public void sos_withoutAUsableSender_sharesOne() throws Exception {
+        look();
+        for (String who : new String[]{null, "", "a b", "../x", "가", "x".repeat(129)}) { Alerts.pushed(c, sos("1", who, "도와줘")); assertEquals("" + who, 1, urgent().size()); }
+        Alerts.pushed(c, sos("1", "u2", "나도")); assertEquals(2, urgent().size());
+        Alerts.pushed(c, sos("0", null, "이제 괜찮아"));
+        assertEquals(1, urgent().size()); assertEquals("나도", text(urgent().get(0)));
+    }
+
+    @Test public void otherSosValues_areOrdinary() throws Exception {
+        look(); Alerts.pushed(c, sos("", "u1", "안녕")); Alerts.pushed(c, sos("true", "u1", "안녕"));
+        assertEquals(2, notes().size()); assertEquals(0, urgent().size());
+    }
+
     @Test public void familyAlerts_vibrate_evenAfterUpdating_butStayOffIfTurnedOff() throws Exception {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new android.app.NotificationChannel("alerts", "가족 알림", NotificationManager.IMPORTANCE_DEFAULT)); // 1.15까지의 칸: 한번 만들면 진동을 바꿀 수 없습니다

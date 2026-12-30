@@ -7,6 +7,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -31,9 +33,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 서버(worker/family-alerts.js)가 살아 있으면 1분마다 보는 일을 서버에 맡기고 푸시를 기다립니다. 서버가 없거나 멈추면 앱이 직접 봅니다. 로그인 정보와 토큰은 로그에 남기지 않습니다(주소와 오류 글에도 들어 있습니다).
  */
 final class Alerts {
-    static final int NOTE = 3, ASK = 5; // 알림 번호(공유 1, 업데이트 2와 겹치지 않게)와 알림 권한 요청 번호
+    static final int NOTE = 3, SOS = 6, ASK = 5; // 알림 번호(가족 알림, 도와줘. 공유 1, 업데이트 2, 멈춤 4와 겹치지 않게)와 알림 권한 요청 번호
     private static final String TOKEN = "https://securetoken.googleapis.com/v1/token?key="; // 로그인 정보는 여기로만 보냅니다
-    private static final String CHANNEL = "family", OLD = "alerts"; // OLD: 진동이 없던 1.15까지의 칸
+    private static final String CHANNEL = "family", HELP = "sos", OLD = "alerts"; // HELP: 무음이어도 울리는 "도와줘" 칸, OLD: 진동이 없던 1.15까지의 칸
     private static final long EVERY = 60_000, IDLE = 60 * 60_000 - 30_000, EARLY = 5 * 60_000, VERIFY = 15 * 60_000 - 30_000, FRESH = 5 * 60; // 1분에 한 번만 보고(급한 것이 없으면 귀가 알림 설정만 1시간에 한 번), ID 토큰은 끝나기 5분 전에 다시 받습니다. 30초씩 뺀 것은 위치를 보내려고 깨는 때가 조금 일러도 놓치지 않고 함께 하기 위해서입니다
     private static final int MAX = 32 * 1024;
 
@@ -281,8 +283,11 @@ final class Alerts {
         String key = d.get("key"), name = d.get("name"), text = d.get("text");
         if (!p.contains("cfg") || key == null || name == null || text == null) return;
         if (key.startsWith("9:")) { // 설정에서 직접 누른 시험 알림은 언제나 띄우고, 닿았다는 것을 화면이 알 수 있게 셉니다
-            c.getSystemService(NotificationManager.class).cancel(key, NOTE); // 떠 있던 것이 조용히 바뀌지 않고 새로 뜨게
-            note(c, key, name, text, false);
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            String sos = d.get("sos"), who = d.get("who"), tag = "sos:" + (who != null && who.matches("[\\w-]{1,128}") ? who : ""); // 도와줘는 보낸 사람마다 하나. 누구인지 모르면 함께 하나를 씁니다
+            if ("1".equals(sos) || "0".equals(sos)) nm.cancel(tag, SOS); // 0은 끝났다는 것. 1이 또 오면 다시 울리게 지우고 새로 띄웁니다
+            nm.cancel(key, NOTE); // 떠 있던 것이 조용히 바뀌지 않고 새로 뜨게
+            if ("1".equals(sos)) help(c, nm, tag, name, text); else note(c, key, name, text, false);
             p.edit().putInt("got", p.getInt("got", 0) + 1).apply();
             return;
         }
@@ -331,8 +336,20 @@ final class Alerts {
             if (!up) return;
         }
         channel(nm);
+        nm.notify(key, NOTE, card(c, CHANNEL, name, text).setOnlyAlertOnce(update).build());
+    }
+
+    /** 도와줘. 무음이어도 들리게 알람 소리로 울리고 5초쯤 진동합니다. */
+    private static void help(Context c, NotificationManager nm, String tag, String name, String text) {
+        NotificationChannel ch = new NotificationChannel(HELP, "도와줘", NotificationManager.IMPORTANCE_HIGH);
+        ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        ch.setVibrationPattern(new long[]{0, 800, 200, 800, 200, 800, 200, 800, 200, 1000}); ch.enableVibration(true);
+        nm.createNotificationChannel(ch); // 이미 있으면 그대로입니다
+        nm.notify(tag, SOS, card(c, HELP, name, text).setCategory(Notification.CATEGORY_ALARM).build());
+    }
+
+    private static Notification.Builder card(Context c, String channel, String name, String text) {
         PendingIntent open = PendingIntent.getActivity(c, NOTE, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        nm.notify(key, NOTE, new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.notif).setColor(0xFF4FDCA6).setAutoCancel(true).setOnlyAlertOnce(update).setShowWhen(true)
-                .setContentTitle(name).setContentText(text).setContentIntent(open).build());
+        return new Notification.Builder(c, channel).setSmallIcon(R.drawable.notif).setColor(0xFF4FDCA6).setAutoCancel(true).setShowWhen(true).setContentTitle(name).setContentText(text).setContentIntent(open);
     }
 }

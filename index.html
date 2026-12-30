@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/home-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="style.css?v=42">
+<link rel="stylesheet" href="style.css?v=43">
 </head><body>
 <div id="app" data-tab="map" data-route="off" data-open="off">
 <div id="stage">
@@ -48,6 +48,7 @@
   <section id="list"></section>
   <section id="detail" hidden></section>
   <section id="fam"></section>
+  <section id="help"></section>
   <footer id="src">
     <p id="rt"></p>
     <p>경로와 지도 <a href="https://map.kakao.com">카카오맵</a> <span id="mapsrc"></span></p>
@@ -61,6 +62,7 @@
   <button data-tab="map"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6l6-2.5 6 2.5 6-2.5V18l-6 2.5L9 18l-6 2.5zM9 3.5V18M15 6v14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>지도</button>
   <button data-tab="route"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="6" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="6" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 18H14a3.5 3.5 0 0 0 0-7h-4a3.5 3.5 0 0 1 0-7h5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>경로</button>
   <button data-tab="fam"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>설정</button>
+  <button data-tab="sos"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7.5 16v-3.5a4.5 4.5 0 0 1 9 0V16M5 16h14v4.5H5zM12 4.8V2.5M5.8 7.2L4 5.5M18.2 7.2L20 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>긴급</button>
 </nav>
 </div>
 
@@ -87,10 +89,10 @@
 <script src="timetable.js?v=7"></script>
 <script src="core.js?v=6"></script>
 <script src="motion.js?v=3"></script>
-<script src="view.js?v=13"></script>
+<script src="view.js?v=14"></script>
 <script src="app.js?v=19"></script>
 <script src="pick.js?v=12"></script>
-<script src="tabs.js?v=8"></script>
-<script src="map.js?v=15"></script>
-<script type="module" src="family.js?v=38"></script>
+<script src="tabs.js?v=9"></script>
+<script src="map.js?v=16"></script>
+<script type="module" src="family.js?v=39"></script>
 </body></html>

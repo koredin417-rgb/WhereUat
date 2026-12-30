@@ -184,8 +184,9 @@ public class ShareServiceTest {
     private String sent(int n) { String r = net.seen.get(n - 1); return r.substring(r.indexOf("\r\n\r\n") + 4); }
     /** 집에서 북쪽으로 m미터 떨어진 위치를 보낼 때의 내용. */
     private static String json(double m, int acc, long tst) {
-        return String.format(Locale.US, "{\"lat\":%.6f,\"lon\":%.6f,\"acc\":%d,\"tst\":%d,\"batt\":71,\"by\":\"app\",\"eco\":null}", LAT + m * M, LON, acc, tst);
+        return String.format(Locale.US, "{\"lat\":%.6f,\"lon\":%.6f,\"acc\":%d,\"tst\":%d,\"batt\":71,\"by\":\"app\",\"eco\":null" + NONE + "}", LAT + m * M, LON, acc, tst);
     }
+    private static final String NONE = ",\"snd\":null,\"mov\":null,\"net\":null,\"call\":null,\"ear\":null"; // 켜지 않은 상태 다섯 가지
 
     // ---------- 보통 때: 1분마다 묻고 새 위치를 그대로 보낸다
     @Test public void start_asksFusedEveryMinute() {
@@ -658,6 +659,49 @@ public class ShareServiceTest {
         fix(MIN, 4000, 15);
         assertEquals(2, net.seen.size());
         assertEquals(json(4000, 15, t / 1000), sent(2));
+    }
+
+    // ---------- 휴대폰 상태: 켠 것만 위치와 함께
+    private void choose(String keys) { ShareService.prefs(c).edit().putString("states", keys).apply(); }
+    private String state(int n, String key) throws Exception { JSONObject o = new JSONObject(sent(n)); assertTrue("늘 적는다: " + key, o.has(key)); return o.isNull(key) ? null : o.get(key).toString(); }
+
+    @Test public void states_goWithTheNextRegularSend_andAreClearedWhenTurnedOff() throws Exception {
+        android.media.AudioManager am = c.getSystemService(android.media.AudioManager.class);
+        am.setMode(android.media.AudioManager.MODE_IN_CALL); am.setRingerMode(android.media.AudioManager.RINGER_MODE_SILENT);
+        share();
+        fix(0, 0, 20); assertEquals("켜기 전에는 아무것도", json(0, 20, t / 1000), sent(1));
+        choose("call");
+        fix(MIN, 600, 20); assertEquals("1", state(2, "call")); assertNull(state(2, "snd"));
+        choose("");
+        fix(MIN, 1200, 20); assertEquals(json(1200, 20, t / 1000), sent(3));
+    }
+
+    @Test public void movement_isSentWhileRiding_andNotWhileResting() throws Exception {
+        fused(); motion(); choose("mov,snd"); share();
+        fix(0, 0, 20); assertNull(state(1, "mov"));
+        fix(MIN, 700, 20); assertEquals("ride", state(2, "mov"));
+        s.onStartCommand(null, 0, 2); idle(); // 앱을 열어도
+        fix(MIN, 1400, 20); assertEquals("ride", state(3, "mov"));
+        fix(MIN, 1400, 20); fix(MIN, 1400, 20); fix(MIN, 1400, 20); assertEquals("[fused 300s low]", asking());
+        c.getSystemService(android.media.AudioManager.class).setRingerMode(android.media.AudioManager.RINGER_MODE_SILENT);
+        int was = net.seen.size(); beat();
+        assertEquals(was + 1, net.seen.size());
+        assertNull(state(was + 1, "mov")); assertEquals("쉬는 동안에도 지금 상태", "mute", state(was + 1, "snd"));
+    }
+
+    @Implements(android.media.AudioManager.class)
+    public static class Broken extends org.robolectric.shadows.ShadowAudioManager {
+        @Implementation protected int getMode() { throw new IllegalStateException(); }
+        @Implementation protected boolean isMusicActive() { throw new SecurityException(); }
+        @Implementation protected int getRingerMode() { throw new NoSuchMethodError(); }
+    }
+
+    @Config(shadows = Broken.class) @Test public void statesThatCannotBeRead_doNotStopTheLocation() throws Exception {
+        choose("snd,mov,net,call,ear"); share();
+        fix(0, 30, 20);
+        assertEquals(1, net.seen.size());
+        for (String k : new String[]{"snd", "mov", "call", "ear"}) assertNull(k, state(1, k));
+        assertEquals(LAT + 30 * M, new JSONObject(sent(1)).getDouble("lat"), 1e-6);
     }
 
     // ---------- 탑승 알림

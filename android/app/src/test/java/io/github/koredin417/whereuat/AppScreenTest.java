@@ -208,6 +208,29 @@ public class AppScreenTest {
         assertEquals(ShareService.class.getName(), shadowOf(c).getNextStoppedService().getComponent().getClassName());
     }
 
+    // ---------- 위치와 함께 보낼 휴대폰 상태: 웹 화면에서 켠 것만
+    private String states() { return ShareService.prefs(c).getString("states", null); }
+
+    @Test public void states_areKeptAsChosenOnThePage_withoutWakingTheService() {
+        allowEverything();
+        ShareService.prefs(c).edit().putString("token", TOKEN).putBoolean("on", true).apply();
+        MainActivity a = open();
+        assertNull("웹 화면이 부르기 전에는 없음", states());
+        while (shadowOf(c).getNextStartedService() != null) { /* 앱을 열 때 시작한 것 */ }
+        bridge(a).states("ear,phone,snd"); settle();
+        assertEquals("snd,ear", states());
+        bridge(a).states(null); settle();
+        assertEquals("", states());
+        assertNull("다음에 보낼 때 함께 갑니다", shadowOf(c).getNextStartedService());
+    }
+
+    @Test public void states_areIgnoredWhenAnotherSiteIsShowing() {
+        MainActivity a = open();
+        a.web.loadUrl("https://example.com/");
+        bridge(a).states("snd,mov,net,call,ear"); settle();
+        assertNull(states());
+    }
+
     // ---------- 뒤에 있는 동안
     @Test public void pageProcessGone_doesNotTakeTheAppDown() { // 그러면 위치를 보내는 서비스까지 꺼집니다
         MainActivity a = open();

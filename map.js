@@ -216,7 +216,7 @@ function update() {
   if (cars.length) tidying ||= requestAnimationFrame(() => { tidying = 0; tidy(); }); // 재는 일은 화면을 그리기 바로 앞에 한 번만
   if (cars.length && !ticking && mapShown()) { ticking = true; moved = checked; requestAnimationFrame(frame); }
 }
-const mapShown = () => !phone.matches || $('app').dataset.tab !== 'fam';
+const mapShown = () => !phone.matches || !['fam', 'sos'].includes($('app').dataset.tab);
 function frame(now) { // 차는 움직이는 동안 초마다 여러 번, 이름표와 내 위치는 1초마다 고칩니다. 화면이 꺼지면 브라우저가, 설정 탭에서는 여기서 멈춥니다
   if (!cars.length || !mapShown()) { ticking = false; return; } // 탭을 옮기면 update가 다시 켭니다
   if (now - checked > 1000) update();
