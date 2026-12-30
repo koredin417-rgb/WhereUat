@@ -394,13 +394,13 @@ dialog::backdrop{background-color:#080a0d00;transition:background-color .22s,dis
 }
 /* 가족의 상태 그림: 색은 뜻마다 하나. 누르면 말풍선 */
 .g{--gc:var(--net);position:relative;flex:none;color:var(--gc)}.g.call{--gc:var(--accent)}.g:is(.mute,.dnd){--gc:var(--snd)}.g:is(.walk,.car){--gc:var(--me)}.g:is(.music,.ear){--gc:var(--ear)}.g.stay{--gc:var(--take)}.g.sos{--gc:var(--warn)}
-.g svg{display:block}.g path{stroke-width:1.4}.g::before{content:"";position:absolute;inset:-12px -2px}/* 누르는 자리는 더 넓게 */
+.g svg{display:block}.g path{stroke-width:1.4}.g::before{content:"";position:absolute;inset:-14px -2px}.g svg{position:relative;z-index:1}/* 누르는 자리는 더 넓게. 두 줄로 나뉘면 그림이 옆 줄의 자리보다 앞 */
+.gl,.cap{animation:lum 2s linear var(--at,0s) infinite}@keyframes lum{0%,to{opacity:1}50%{opacity:.8}}@media(prefers-reduced-motion:reduce){.gl,.cap{animation:none}}/* 사용자가 슬라이더로 고른 값 */
 .bub{position:fixed;z-index:60;max-width:calc(100vw - 16px);padding:7px 12px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;line-height:1.4;box-shadow:0 3px 12px #0005;pointer-events:none;transform-origin:var(--x) 100%}.bub.under{transform-origin:var(--x) 0}.bub::after{content:"";position:absolute;left:calc(var(--x) - 5px);bottom:-4px;width:10px;height:10px;border-radius:2px;background:inherit;transform:rotate(45deg)}.bub.under::after{bottom:auto;top:-4px}
 /* 설정의 가족 줄: 그림은 모든 줄에서 같은 자리에서 시작합니다(가장 긴 이름 다음). 그림이 없는 줄은 이름이 그 자리까지 씁니다. 좁으면 고르게 두 줄로 */
 .card .flist{column-gap:12px;grid-template-columns:32px fit-content(40%) minmax(0,1fr) 28px 44px}.card .flist li,.flist .fm:has(.gl){grid-column:1/-1;display:grid;grid-template-columns:subgrid}.card .flist :is(.fm,.drop){grid-column:1/-1}
 .fm>.when:has(.gl){container:gl/inline-size;display:flex;align-items:center;gap:8px;margin:0}.gl{flex:1;display:flex;flex-wrap:wrap;gap:4px}.gl+span:empty{display:none}
-@container gl (max-width:139px){.gl:has(.g:nth-child(6):last-child){max-width:68px}}@container gl (max-width:115px){.gl:has(.g:nth-child(5):last-child){max-width:68px}}
-@media(max-width:379px){.gl{gap:4px 2px;margin-left:-4px}@container gl (min-width:104px){.gl:has(.g:nth-child(5):last-child){max-width:none}}@container gl (max-width:81px){.gl:has(.g:nth-child(4):last-child){max-width:42px}}}
+@container gl (max-width:115px){.gl:has(.g:nth-child(6):last-child){max-width:56px}}@container gl (max-width:95px){.gl:has(.g:nth-child(5):last-child){max-width:56px}}@container gl (max-width:75px){.gl:has(.g:nth-child(4):last-child){max-width:36px}}
 .card .flist li:has(.g.sos){background:color-mix(in srgb,var(--warn) 14%,transparent);box-shadow:inset 0 0 0 1.500px var(--warn)}
 /* 지도: 이름 뒤에 그림만. 이름표는 늘 어두워서 어두운 화면의 색을 씁니다 */
 .cap{display:flex;align-items:center;gap:4px}.kf .cap{gap:3px;--accent:#4fdca6;--snd:#b9a0ff;--me:#74b4ff;--ear:#ff94c8;--take:#ffd166;--net:#5fd6e8;--warn:#ff868d}.kf:has(.cap){padding-right:9px}.kf.help{box-shadow:0 0 0 2px #ff868d,0 3px 10px #0006}

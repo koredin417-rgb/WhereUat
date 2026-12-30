@@ -339,8 +339,8 @@ function slide(e, from, to) { // 이름표가 옛 자리에서 새 자리로 미
   const [a, b] = [from, to].map(p => map.getProjection?.().containerPointFromCoords?.(LL(p))), d = a && b && Math.hypot(a.x - b.x, a.y - b.y);
   if (d > 1 && d < 2000) MO.play(e, [{ transform: `translate(${a.x - b.x}px,${a.y - b.y}px)` }, { transform: 'none' }], 800);
 }
-const cry = l => l.flatMap(m => m.s.filter(x => x[0] === 'sos')).slice(0, 1), room = m => 100 + 20 * m.s.length; // room: 이름표 폭의 어림(px)
-const capHtml = (l, tight) => (s => s.length ? `<span class="cap">${icons(s, 17)}</span>` : '')(l.length > 1 || tight ? cry(l) : l[0].s); // 상태 그림은 이름 뒤에. 여럿을 묶었거나 옆 이름표에 닿을 만큼 좁으면 도와줘만
+const cry = l => l.flatMap(m => m.s.filter(x => x[0] === 'sos')).slice(0, 1), room = m => 100 + 17 * m.s.length; // room: 이름표 폭의 어림(px)
+const capHtml = (l, tight) => (s => s.length ? `<span class="cap">${icons(s, 14)}</span>` : '')(l.length > 1 || tight ? cry(l) : l[0].s); // 상태 그림은 이름 뒤에. 여럿을 묶었거나 옆 이름표에 닿을 만큼 좁으면 도와줘만
 const tagHtml = l => { // 한 줄 이름표: 색 점, 이름, 5분이 넘었거나 고른 사람이면 시간. 여럿의 시간이 다르면 사람마다 적습니다
   const time = m => m.late || sel === m.id, same = new Set(l.map(m => m.ago)).size === 1, any = l.some(time), few = l.slice(0, 3), t = m => `<small>${esc(m.ago)}</small>`, name = x => `<b>${x}</b>`;
   return l.map(m => `<i style="--c:${m.color}"></i>`).join('') + (any && !same && l.length < 4 ? l.map(m => name(esc(m.name)) + t(m)).join('') : name(esc(few.map(m => m.name).join(', ')) + (l.length > 3 ? ` 외 ${l.length - 3}` : '')) + (any && same ? t(l[0]) : ''));
@@ -359,7 +359,7 @@ function drawPins() { // 사람마다 그 자리에 점을 찍고, 이름표는 
       const x0 = m.p[1] * 111.32 * Math.cos(m.p[0] * Math.PI / 180) / px, y = m.p[0] * 111.32 / px; let x = x0; for (const o of set) if (Math.abs(o.y - y) < 11 && x - o.x < 11) x = o.x + 11;
       set.push({ x, y }); setProps(famPins.get(m.id).e, { '--dx': (x - x0).toFixed(1) + 'px' }); }
     const mid = k => (Math.min(...g.map(m => m.p[k])) + Math.max(...g.map(m => m.p[k]))) / 2, top = Math.max(...g.map(m => m.p[0])), f = put(famTags, key, [top, mid(1)], 12, () => { const e = el('kfa'), b = document.createElement('button'); b.type = 'button'; e.replaceChildren(b); return e; }), b = f.e.firstChild, html = tagHtml(g) + capHtml(g, groups.some(o => o !== g && o.some(a => g.some(b => km(a.p, [a.p[0], b.p[1]]) < (room(a) + room(b)) / 2 * px && km(a.p, [b.p[0], a.p[1]]) < 40 * px)))), mine = g.find(m => m.id === sel);
-    if (f.html !== html) b.innerHTML = f.html = html;
+    if (f.html !== html) { b.innerHTML = f.html = html; const c = b.querySelector('.cap'); if (c) pulse(c, 'lum'); }
     b.className = 'kf' + (g.every(m => m.old) ? ' old' : '') + (mine ? ' on' : '') + (cry(g).length ? ' help' : ''); b.setAttribute('aria-label', g.map(m => [m.name + ' ' + m.ago, ...m.s.map(x => x[1])].join(', ')).join(', ')); setProps(f.e, { '--c': (mine || g[0]).color }); f.o.setZIndex(mine ? 14 : 12);
     b.onclick = e => { if (poke(e)) return; e.stopPropagation(); const k = g.findIndex(m => m.id === sel); choose(g[k + 1]?.id ?? (g.length > 1 ? g[0].id : null)); }; // 묶인 이름표는 누를 때마다 다음 사람
     if (f.born) MO.pop(b, 'translateX(-50%) scale(0)', 'translateX(-50%) scale(1)');
@@ -369,7 +369,7 @@ function drawPins() { // 사람마다 그 자리에 점을 찍고, 이름표는 
 K.event.addListener(map, 'zoom_changed', drawPins); // 확대하면 쌓였던 이름표가 풀립니다
 function person(m) { // 목록 한 줄
   const mk = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; }, b = mk('button', 'who', mk('i', ''), mk('b', '', m.name), m.batt == null ? mk('span', '') : battery(m.batt, 'map' + m.id, m.st), dotOr(m.st));
-  if (m.s.length) { const c = mk('span', 'cap'); c.innerHTML = icons(m.s, 20); c.setAttribute('role', 'img'); c.setAttribute('aria-label', m.s.map(x => x[1]).join(', ')); b.append(c); b.classList.toggle('help', !!cry([m]).length); }
+  if (m.s.length) { const c = mk('span', 'cap'); c.innerHTML = icons(m.s, 16); pulse(c, 'lum'); c.setAttribute('role', 'img'); c.setAttribute('aria-label', m.s.map(x => x[1]).join(', ')); b.append(c); b.classList.toggle('help', !!cry([m]).length); }
   if (m.p && m.eta) b.append(mk('span', 'drop', mk('span', 'one', '도착 예상', mk('b', '', m.eta))));
   b.style.setProperty('--c', m.color); b.dataset.u = m.id; b.disabled = !m.p; b.classList.toggle('open', sel === m.id); b.setAttribute('aria-expanded', sel === m.id);
   b.at = m.p; b.onclick = e => { if (poke(e)) return; if (sel === m.id) return choose(null); choose(m.id); go(b.at); };

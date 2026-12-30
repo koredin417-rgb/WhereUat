@@ -53,7 +53,7 @@ const label = m => m.name + (m.u === user?.uid && m.name !== '나' ? ' (나)' : 
 let etas = ''; window.familyEta = () => { const k = list().map(m => m.loc ? eta(m.loc) : '').join(); if (k !== etas) { etas = k; draw(); } }; // 경로를 고르거나 나가면 도착 예상을 바로 고칩니다
 const marks = (l, st) => { // 이름과 배터리 사이의 상태 그림. 그 옆은 온라인이 아닐 때의 마지막 시간
   const text = h('span', { textContent: /온라인|절전 중/.test(st) ? '' : st }), e = h('span', { className: 'when' }, text); text.setAttribute('aria-hidden', 'true'); if (!l.length) return e;
-  const g = h('span', { className: 'gl', innerHTML: icons(l, 20) }); g.setAttribute('role', 'img'); g.setAttribute('aria-label', l.map(x => x[1]).join(', ')); e.prepend(g); return e;
+  const g = h('span', { className: 'gl', innerHTML: icons(l, 16) }); pulse(g, 'lum'); g.setAttribute('role', 'img'); g.setAttribute('aria-label', l.map(x => x[1]).join(', ')); e.prepend(g); return e;
 };
 window.familySync = () => window.kk?.family?.(list().map(m => ({ id: m.u, batt: m.loc?.batt >= 0 ? Math.min(100, Math.round(m.loc.batt)) : null, eta: m.loc ? eta(m.loc) : '', name: label(m), me: m.u === user?.uid, color: m.color, p: m.loc ? [m.loc.lat, m.loc.lon] : null, ago: m.loc ? ago(m.loc.tst) : '', late: !!m.loc && srv() / 1000 - m.loc.tst >= 300, st: state(m.loc), s: states(m.loc).map(([i, t]) => [i, i === 'stay' ? '한곳에 머무는 중' : t]), old: m.loc && srv() / 1000 - m.loc.tst > 3600 })), famState());
 
