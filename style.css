@@ -394,7 +394,7 @@ dialog::backdrop{background-color:#080a0d00;transition:background-color .22s,dis
 }
 /* 가족의 상태 그림: 색은 뜻마다 하나. 누르면 말풍선 */
 .g{--gc:var(--net);position:relative;flex:none;color:var(--gc)}.g.call{--gc:var(--accent)}.g:is(.mute,.dnd){--gc:var(--snd)}.g:is(.walk,.car){--gc:var(--me)}.g:is(.music,.ear){--gc:var(--ear)}.g.stay{--gc:var(--take)}.g.sos{--gc:var(--warn)}
-.g svg{display:block}.g::before{content:"";position:absolute;inset:-13px -4px}/* 누르는 자리는 더 넓게 */
+.g svg{display:block}.g path{stroke-width:1.4}.g::before{content:"";position:absolute;inset:-13px -4px}/* 누르는 자리는 더 넓게 */
 .bub{position:fixed;z-index:60;max-width:calc(100vw - 16px);padding:7px 12px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;line-height:1.4;box-shadow:0 3px 12px #0005;pointer-events:none;transform-origin:var(--x) 100%}.bub.under{transform-origin:var(--x) 0}.bub::after{content:"";position:absolute;left:calc(var(--x) - 5px);bottom:-4px;width:10px;height:10px;border-radius:2px;background:inherit;transform:rotate(45deg)}.bub.under::after{bottom:auto;top:-4px}
 /* 설정의 가족 줄: 좁으면 두 줄로 */
 .gl{flex:1;display:flex;flex-wrap:wrap;gap:7px 8px}.gl+span:empty{display:none}
