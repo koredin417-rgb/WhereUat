@@ -122,13 +122,14 @@ async function shareOn() {
   let t = mine(), fresh = !t; if (fresh) t = rnd(20);
   await set('tokens/' + t, { u: user.uid, f: fid });
   if (fresh) await set(`families/${fid}/members/${user.uid}/token`, t);
+  if (kept('famHouse')) await put('dev/' + t, { house: false }); // 공유를 끌 때 함께 지워진 '우리집 쓰지 않기'
   if (!APP) await sendHere(); // 앱 안에서는 앱이 보냅니다
   if (APP?.rides && rides.length) await set(`dev/${t}/rides`, rides.map(when_));
   if (keptPlans().length) await set(`dev/${t}/plans`, keptPlans()); // 공유를 끌 때 지워진 스케줄을 다시 넣습니다
   sharing = true; subs[t]?.(); delete subs[t]; watchTokens(); push();
 }
 async function shareOff() {
-  const t = mine(); keep('famPlans', JSON.stringify(myPlans())); await wipe(t); keep('famShare', null);
+  const t = mine(); keep('famPlans', JSON.stringify(myPlans())); if (locs[t]) keep('famHouse', noHouse() ? 'off' : null); await wipe(t); keep('famShare', null);
   subs[t]?.(); delete subs[t]; delete locs[t]; sharing = false; setup = false;
 }
 async function leave(u) {
@@ -200,7 +201,7 @@ function tagSheet() {
     two(plain('취소', () => pop.close()), pri(plain('저장', e => { tag = +s.value; keep('famTag', tag); showTag(document.documentElement, tag); draw(); MO.saved(e.currentTarget, () => pop.close()); }))));
 }
 function handSheet(m) {
-  sheet(`${m.name}에게 그룹장을 넘길까요?`, `넘기면 가족 내보내기는 ${m.name}만 할 수 있습니다. 나는 그룹에 그대로 남습니다.`, two(icb(plain('', () => pop.close()), 'x', '취소'), icb(pri(plain('', async () => {
+  sheet(`${m.name}에게 그룹장을 넘길까요?`, `넘기면 가족 내보내기와 우리집 설정은 ${m.name}만 할 수 있습니다. 나는 그룹에 그대로 남습니다.`, two(icb(plain('', () => pop.close()), 'x', '취소'), icb(pri(plain('', async () => {
     pop.close(); msg = '';
     try { await set(`families/${fid}/owner`, m.u); okMsg = msg = `${m.name}에게 그룹장을 넘겼습니다.`; }
     catch (e) { console.warn(e); msg = /permission/i.test(e.code + ' ' + e.message) ? '지금은 그룹장을 넘길 수 없습니다. 앱을 만든 사람에게 알려 주세요.' : '넘기지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; }
@@ -235,8 +236,8 @@ const myPlans = () => { const l = locs[mine()]; return l && (l.plans || l.home |
 const said = p => p.leave ? `${p.name || '회사'}에서 퇴근합니다` : `${p.name || '집'}에 거의 다 왔어요`;
 const quiet = { on: true, hours: '00:00-06:00', ...jget('famQuiet') }; // 초절전 시간. 이 휴대폰에만. 고른 적이 없으면 켜져 있습니다
 const span = s => s.replace('-', '–'), inHours = s => { const [a, b] = s.split('-'), t = new Date(srv()).toTimeString().slice(0, 5); return a < b ? t >= a && t < b : t >= a || t < b; };
-const flip = (t, on, fn) => { const b = h('button', { type: 'button', className: 'sw', onclick: () => { b.setAttribute('aria-checked', !on); on = !on; fn(on); } }, h('span', {}, h('b', { textContent: t })), h('span', { className: 'k' })); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!on); return b; };
-const hrs = v => { const [a, b] = v.split('-').map((x, i) => { const e = h('input', { type: 'time', value: x, required: true }); e.setAttribute('aria-label', i ? '끝 시각' : '시작 시각'); return e; }), box = h('div', { className: 'hrs' }, a, h('span', { textContent: '~' }), b); box.read = () => { const s = a.value.slice(0, 5) + '-' + b.value.slice(0, 5); return HRS.test(s) && a.value !== b.value ? s : ''; }; return box; };
+const flip = (t, on, fn) => { const b = h('button', { type: 'button', className: 'sw', onclick: async () => { set(!on); try { await fn(on); } catch (e) { set(!on); } } }, h('span', {}, h('b', { textContent: t })), h('span', { className: 'k' })), set = v => { on = v; b.setAttribute('aria-checked', !!v); }; b.setAttribute('role', 'switch'); set(!!on); return b; }; // fn이 저장에 실패하면 되돌립니다
+const hrs = (v, of = '') => { const [a, b] = v.split('-').map((x, i) => { const e = h('input', { type: 'time', value: x, required: true }); e.setAttribute('aria-label', of + (i ? '끝 시각' : '시작 시각')); return e; }), box = h('div', { className: 'hrs' }, a, h('span', { textContent: '~' }), b); box.read = () => { const s = a.value.slice(0, 5) + '-' + b.value.slice(0, 5); return HRS.test(s) && a.value !== b.value ? s : ''; }; return box; };
 const planNote = p => !p.on ? '꺼짐' : `${p.wk ? '주중' : '매일'} ${span(p.hours)}${p.hol ? ' · 공휴일 제외' : ''}`;
 async function savePlans(l) { await put('dev/' + mine(), { plans: l.length ? l : null, home: null }); keep('famPlans', JSON.stringify(l)); keep('famHome', null); draw(); }
 // 스케줄과 탑승 알림 창이 같이 쓰는 것: 시간, 요일, 저장, 지우기. top: 위에 놓을 것, bad(): 저장할 수 없는 까닭, next(): 저장할 것, list(): 지금 목록, save(목록)
@@ -261,6 +262,32 @@ function planSheet(p, d = p ? { ...p } : { id: rnd(4), on: true, leave: false, n
   timedSheet(p ? '스케줄 바꾸기' : '스케줄 추가', '정한 시간에 구역을 드나들면 하루 한 번 가족에게 알립니다', d, p, { time, warn, say, list: myPlans, save: savePlans,
     top: [h('div', { className: 'chips' }, h('small', { textContent: '구역에' }), ...kinds), h('div', { className: 'chips' }, spot, d.lat == null ? null : h('small', { textContent: '구역을 정했습니다' })), box, tell],
     bad: () => d.lat == null ? '지도에서 구역을 먼저 정해 주세요.' : '', next: () => ({ ...d, name: box.value.trim() || (d.leave ? '회사' : '집') }) });
+}
+// ---------- 우리집: 그룹장이 정한 집과 출퇴근 시간. 자기 스케줄이 없는 가족에게 알림 서버가 대신 씁니다. 저장도 그룹장인지 확인하는 알림 서버가 합니다
+const houseOf = () => { const o = fam?.house; return o && Number.isFinite(o.lat) && Number.isFinite(o.lon) && HRS.test(o.out) && HRS.test(o.back) ? o : null; };
+const houseNote = o => [o.outOn && '출근 ' + span(o.out), o.backOn && '퇴근 ' + span(o.back)].filter(Boolean).join(' · ') || '꺼짐';
+async function saveHouse(house) {
+  const r = await soon(fetch(window.APP_CONFIG.alertApi, { method: 'PUT', headers: { Authorization: 'Bearer ' + await user.getIdToken() }, body: JSON.stringify({ house }) }));
+  if (!r.ok || !('house' in await r.json())) throw Object.assign(Error('house ' + r.status), { owner: r.status === 403 }); // house가 없는 답: 아직 저장을 모르는 옛 서버
+}
+function houseSheet(d = { lat: null, lon: null, r: 500, out: '07:00-10:00', back: '17:00-22:00', outOn: true, backOn: true, wk: true, hol: true, ...houseOf() }) {
+  const { warn, say } = warnLine(), times = {}, part = (t, on, k) => { const e = times[k] = hrs(d[k], t + ' '); e.hidden = !d[on]; return [card(flip(t + ' 알림', d[on], v => { d[on] = v; e.hidden = !v; })), e]; };
+  const read = () => { for (const k in times) d[k] = times[k].read() || d[k]; }; let busy = false;
+  const done = async (v, b) => { if (busy) return; busy = true; try { await saveHouse(v); if (b) MO.saved(b, () => pop.close()); else pop.close(); } catch (e) { console.warn(e); say(e.owner ? '그룹장만 바꿀 수 있습니다.' : '저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'); } busy = false; };
+  const spot = icb(plain('', () => { if (!window.kk?.area) return say('지도를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.'); read(); pop.close(); window.kk.area(d, z => houseSheet(z ? { ...d, ...z } : d)); }), 'pin', d.lat == null ? '지도에서 구역 정하기' : '구역 바꾸기');
+  const del = houseOf() && plain('', ev => { if (yes(ev)) done(null); }), rest = () => { del.className = ''; icb(del, 'trash', '지우기', true); }, yes = del && sure(del, 'trash', '정말 지우기?', rest); if (del) rest();
+  sheet('우리집', '스케줄이 없는 가족이 집을 나서거나 돌아오면 다른 가족에게 알립니다', h('div', { className: 'chips' }, spot, d.lat == null ? null : h('small', { textContent: '구역을 정했습니다' })),
+    ...part('출근', 'outOn', 'out'), ...part('퇴근', 'backOn', 'back'), card(flip('주중만 (월–금)', d.wk, v => { d.wk = v; }), flip('공휴일은 빼기', d.hol, v => { d.hol = v; })), warn,
+    h('div', { className: 'tf2' }, del, plain('취소', () => pop.close()), pri(plain('저장', e => {
+      const b = e.currentTarget; if (d.lat == null) return say('지도에서 집 구역을 먼저 정해 주세요.'); if (d.outOn && !times.out.read() || d.backOn && !times.back.read()) return say('시작과 끝 시각을 다르게 골라 주세요.');
+      read(); const { lat, lon, r, out, back, outOn, backOn, wk, hol } = d; done({ lat, lon, r, out, back, outOn, backOn, wk, hol }, b); }))));
+}
+const noHouse = () => locs[mine()]?.house === false; // 본인이 우리집 시간을 쓰지 않기로 함
+function houseMine() { // 가족 누구나: 그룹장이 정한 시간이 내게 쓰이는지 보고, 나만 끕니다
+  const { warn, say } = warnLine(), own = myPlans().length;
+  const sw = flip('나에게 쓰기', !noHouse(), async v => { try { await put('dev/' + mine(), { house: v ? null : false }); keep('famHouse', v ? null : 'off'); draw(); } catch (e) { console.warn(e); say('저장하지 못했습니다. 인터넷 연결을 확인해 주세요.'); throw e; } });
+  sheet('우리집 출퇴근', '그룹장이 정한 시간에 집을 나서거나 집에 거의 다 오면 하루 한 번씩 가족에게 알립니다', card(line('home', houseNote(houseOf()), '집 구역은 그룹장이 정합니다'), sw),
+    own ? h('p', { className: 'q', textContent: '지금은 내 스케줄을 씁니다. 내 스케줄을 모두 지우면 이 시간을 씁니다.' }) : null, warn, two(plain('닫기', () => pop.close())));
 }
 // ---------- 탑승 알림: 저장한 경로를 앱이 이 휴대폰에서만 보고, 버스나 열차에 타면 가족에게 알립니다. 서버에는 언제 지켜볼지만 둡니다
 let rides = (v => Array.isArray(v) ? v.filter(r => r?.id && HRS.test(r.hours) && Array.isArray(r.legs)) : [])(jget('famRides')), toldR = null;
@@ -453,7 +480,8 @@ function draw() {
     }));
     const copy = icb(btn('', async () => { await navigator.clipboard.writeText(`${location.origin}${location.pathname}#join-${fid}-${fam.code}`); okMsg = msg = '초대 링크를 복사했습니다. 가족에게만 보내세요.'; finish('copy'); }), did === 'copy' ? 'check' : 'link', did === 'copy' ? '복사했습니다' : '초대 링크 복사', true); if (did === 'copy') doneBtn(copy);
     out.push(sec('가족'), card(members, row('link', '가족 초대', '초대 링크를 가족에게만 보내세요', copy),
-      naming ? h('div', { className: 'ctl' }, nameBox, icb(pri(btn('', rename)), 'check', '저장', true), icb(btn('', () => { naming = false; }), 'x', '취소', true)) : row('man', '내 이름', me?.name || '', did === 'name' ? doneBtn(icb(btn('', () => {}), 'check', '저장했습니다', true)) : icb(btn('', () => { naming = true; nameBox.value = me?.name || ''; }), 'pen', '바꾸기', true))));
+      naming ? h('div', { className: 'ctl' }, nameBox, icb(pri(btn('', rename)), 'check', '저장', true), icb(btn('', () => { naming = false; }), 'x', '취소', true)) : row('man', '내 이름', me?.name || '', did === 'name' ? doneBtn(icb(btn('', () => {}), 'check', '저장했습니다', true)) : icb(btn('', () => { naming = true; nameBox.value = me?.name || ''; }), 'pen', '바꾸기', true)),
+      own && window.APP_CONFIG.alertApi ? row('home', '우리집', houseOf() ? houseNote(houseOf()) : '집 구역과 출퇴근 시간을 정하면 스케줄이 없는 가족에게 씁니다', icb(btn('', () => houseSheet()), 'pen', '우리집 설정', true)) : null));
     const sw = h('button', { className: 'sw', disabled: busy || !!me?.token && sharing == null, onclick: async () => { busy = true; msg = ''; draw(); try { await (on ? shareOff() : shareOn()); } catch (e) { console.error(e); msg = why('바꾸지 못했습니다', e); } busy = false; draw(); } },
       lead('pin'), words('내 위치 공유', shareNote(on)), h('span', { className: 'k' }));
     sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', on);
@@ -465,7 +493,8 @@ function draw() {
     if (on && setup && !APP) out.push(guide(me.token));
     out.push(h('small', { textContent: '지도에는 마지막 위치 하나만 저장하고, 공유를 끄면 지웁니다.' + (window.APP_CONFIG.alertApi ? ' 언제 어디에 도착했는지, 무엇을 탔는지는 알림 기록으로 7일 동안 남습니다.' : '') }));
     const bells = [], sub = t => h('h4', { textContent: t }); // 알림 칸 하나 안에서 작은 제목으로 나눕니다
-    if (on) bells.push(sub('구역'), ...myPlans().map(p => keyed('p' + p.id, row(p.leave ? 'out' : 'home', `${p.name} ${p.leave ? '퇴근' : '도착'}`, planNote(p), icb(btn('', () => planSheet(p)), 'pen', `${p.name} ${p.leave ? '퇴근' : '도착'} 바꾸기`, true)))),
+    const home = houseOf();
+    if (on) bells.push(sub('구역'), home && (home.outOn || home.backOn) ? keyed('house', row('home', '우리집 출퇴근', myPlans().length ? '내 스케줄이 있어 쓰지 않습니다' : noHouse() ? '꺼 둠' : houseNote(home), icb(btn('', houseMine), 'pen', '우리집 출퇴근', true))) : null, ...myPlans().map(p => keyed('p' + p.id, row(p.leave ? 'out' : 'home', `${p.name} ${p.leave ? '퇴근' : '도착'}`, planNote(p), icb(btn('', () => planSheet(p)), 'pen', `${p.name} ${p.leave ? '퇴근' : '도착'} 바꾸기`, true)))),
       myPlans().length < MANY ? keyed('p+', row('plus', '스케줄 추가', '집에 다 왔거나 퇴근하면 가족에게 알립니다', icb(btn('', () => planSheet()), 'plus', '스케줄 추가', true))) : null);
     if (on && APP?.rides) bells.push(sub('경로'), ...rides.map(p => keyed('r' + p.id, row('bus', p.name, planNote(p), icb(btn('', () => rideSheet(null, p)), 'pen', p.name + ' 바꾸기', true)))),
       keyed('r+', row('plus', '탑승 알림 추가', '경로를 열고 "탑승 알림"을 누르세요', icb(btn('', () => window.tab?.('route')), 'route', '경로 고르기', true))));
@@ -500,7 +529,7 @@ if (cfg) try {
   A.onAuthStateChanged(auth, u => { // 내 그룹은 계속 지켜봅니다. 다른 기기에서 들어가거나 나가면 이 화면도 따라갑니다
     stopMe?.(); stopMe = null; user = u; msg = ''; sharing = null; known = false; openFam(null);
     if (!u) { ready = true; return draw(); }
-    const was = kept('famUid'); if (was !== u.uid) { if (was) { for (const k of ['famPlans', 'famHome', 'famRides']) keep(k, null); rides = []; prompt_.value = ''; naming = false; } keep('famUid', u.uid); } // 앞 사람의 스케줄과 이름을 이어받지 않습니다
+    const was = kept('famUid'); if (was !== u.uid) { if (was) { for (const k of ['famPlans', 'famHome', 'famRides', 'famHouse']) keep(k, null); rides = []; prompt_.value = ''; naming = false; } keep('famUid', u.uid); } // 앞 사람의 스케줄과 이름을 이어받지 않습니다
     stopMe = D.onValue(D.ref(db, 'users/' + u.uid), s => { const f = s.val(); if (!known || f !== fid) openFam(f); known = ready = true; draw(); },
       e => { console.error(e); msg = '가족 정보를 읽지 못했습니다.'; ready = true; draw(); });
   });

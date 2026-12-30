@@ -24,6 +24,11 @@ function plans(o) {
   for (const p of src.map(obj)) { const id = str(p.id) || 'home', h = hours(p.hours); if (out.length >= MANY || p.on !== true || !h || !at(p) || !goodId(id) || seen.has(id)) continue; seen.add(id); out.push({ id, name: name(p.name, '집'), leave: p.leave === true, lat: +p.lat, lon: +p.lon, r: clamp(num(p.r, 1000), 200, 5000), h, wk: p.wk === true, hol: p.hol === true }); }
   return out;
 }
+// 우리집: 그룹장이 정한 집과 출퇴근 시간(families/<그룹>/house). 자기 스케줄이 하나도 없고 스스로 끄지 않은 가족에게 씁니다
+const house = v => { const o = obj(v), z = (id, on, hrs, leave) => ({ id, on: on === true, name: '집', leave, hours: hrs, lat: o.lat, lon: o.lon, r: o.r, wk: o.wk, hol: o.hol }); return plans({ plans: [z('house-out', o.outOn, o.out, true), z('house-in', o.backOn, o.back, false)] }).map(p => ({ ...p, go: true })); };
+const zonesOf = (dev, fam) => { const o = obj(dev); return arr(o.plans).length || o.home || o.house === false ? plans(o) : house(obj(fam).house); };
+/** 저장할 우리집. 쓸 수 없는 값이면 undefined */
+const tidy = v => { const o = obj(v); return at(o) && hours(o.out) && hours(o.back) ? { lat: +(+o.lat).toFixed(6), lon: +(+o.lon).toFixed(6), r: Math.round(clamp(num(o.r, 500), 200, 5000)), out: o.out, back: o.back, outOn: o.outOn === true, backOn: o.backOn === true, wk: o.wk === true, hol: o.hol === true } : undefined; };
 export function config(json) {
   let o; try { o = obj(JSON.parse(json)); } catch (e) { return null; }
   const places = [], people = [], ids = new Set(), seen = new Set();
@@ -61,7 +66,7 @@ export function step(prev, r, who, places, now, off) {
     const d = meters(r, z), inside = d <= z.r && r.acc <= ARRIVE_ACC, away = d > z.r + Math.min(r.acc, LEAVE_ACC);
     if (z.leave ? inside : away) { const n = soon(z, ms, off); if (n) m[0] = n; continue; }
     const n = day(z, ms, off); if (!(z.leave ? away : inside) || !n || m[0] !== n || m[1] === n) continue;
-    m[1] = n; if (now - ms <= LATE) say(z.leave ? 5 : 4, z.id, z.name + (z.leave ? '에서 퇴근합니다' : '에 거의 다 왔어요'));
+    m[1] = n; if (now - ms <= LATE) say(z.leave ? 5 : 4, z.id, z.go ? z.leave ? '집에서 출근합니다' : '퇴근해서 집에 거의 다 왔어요' : z.name + (z.leave ? '에서 퇴근합니다' : '에 거의 다 왔어요'));
   }
   if (usable && newer) s.t = r.tst;
   const x = r.ride;
@@ -83,14 +88,14 @@ export function look(u, watch, mem, all, now) {
   const old = obj(mem), q = hours(w.quiet); if (q && inHours(q, now)) return { mem: { ...old, m: true }, events: [], own: [] };
   const p = {}, events = [], own = [];
   for (const who of c.people) {
-    const t = obj(all.tokens)[who.token], f = t && obj(obj(all.families)[t.f]).members; if (!f || !Object.hasOwn(f, u) || !Object.hasOwn(f, who.id)) continue;
+    const t = obj(all.tokens)[who.token], fam = t && obj(obj(all.families)[t.f]), f = fam && fam.members; if (!f || !Object.hasOwn(f, u) || !Object.hasOwn(f, who.id)) continue;
     const prev = obj(old.p)[who.id], r = reading(obj(all.dev)[who.token]); if (!r) { if (prev) p[who.id] = prev; continue; }
-    who.zones = r.zones; // 본인이 바꾼 스케줄을 따라갑니다
+    who.zones = zonesOf(all.dev[who.token], fam); // 본인이 바꾼 스케줄을 따라갑니다
     const o = step(prev, r, who, c.places, now, c.off); p[who.id] = o.state; events.push(...stamp(o.events, r));
   }
   // 내가 탄 것과 내 스케줄도 같은 규칙으로 봅니다. 보내지는 않고 내 기록에만 남깁니다: 받을 가족이 없었어도 알아챘다는 것은 알 수 있게
   const tok = Object.keys(obj(all.tokens)).find(k => all.tokens[k]?.u === u && obj(obj(obj(all.families)[all.tokens[k].f]).members)[u]?.token === k), me = !p[u] && tok && reading(obj(all.dev)[tok]);
-  if (me) { const o = step(obj(old.p)[u], me, { id: u, name: '', arrive: new Set(), leave: new Set(), home: true, zones: me.zones }, [], now, c.off); p[u] = o.state; own.push(...stamp(o.events.filter(mineToo), me)); }
+  if (me) { const o = step(obj(old.p)[u], me, { id: u, name: '', arrive: new Set(), leave: new Set(), home: true, zones: zonesOf(all.dev[tok], obj(all.families)[all.tokens[tok].f]) }, [], now, c.off); p[u] = o.state; own.push(...stamp(o.events.filter(mineToo), me)); }
   return { mem: { p }, own: old.m ? [] : own, events: old.m ? [] : events }; // 초절전 뒤 첫 확인은 기준만 잡습니다
 }
 
@@ -110,7 +115,7 @@ async function login(env, get) {
   const r = await get(url, { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: body + '.' + b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(body))) }) });
   if (!r.ok) throw Error('login ' + r.status); const j = await r.json(); pass = { v: j.access_token, until: Date.now() + (j.expires_in - 300) * 1000, project: k.project }; return pass.v;
 }
-const CODE = 8; // 바꿀 때마다 올립니다. 주소를 열면 어떤 코드가 돌고 있는지 보입니다
+const CODE = 9; // 바꿀 때마다 올립니다. 주소를 열면 어떤 코드가 돌고 있는지 보입니다
 const KEEP = 7, LOGS = 400, dayOf = ms => ymd(kst(ms)), days = now => Array.from({ length: KEEP }, (_, i) => dayOf(now - i * 1440 * MIN)); // 앱에서 보는 기록: 7일
 const tag = s => { let n = 5381; for (const c of s) n = (n * 33 ^ c.codePointAt(0)) >>> 0; return n.toString(36); };
 /** 기록 한 줄을 볼 사람(us)마다 적습니다: logs/날/사람/줄. x: { t, k: 종류, w: 누구의 일, s: 한 일 }, to: 받을 사람마다 보낸 결과(200이면 받음, q 초절전, o 알림 끔, n 이어진 휴대폰 없음) */
@@ -125,6 +130,7 @@ export async function run(env, now = Date.now(), get = fetch) {
   const note = (u, k) => { const who = u.split('/')[0]; write(out, today, `${out['srv/beat']}-${k}-${tag(u)}`, [who], { t: out['srv/beat'], k, w: who }, {}); }; // k: on, off, back
   if (Object.keys(watch).length || Object.keys(mem).length) { // 맡긴 휴대폰이 없으면 가족의 위치는 읽지 않습니다
     const [dev, tokens, families] = await Promise.all(['dev', 'tokens', 'families'].map(read)), jobs = [], found = [], load = {}, book = new Map(), asleep = new Set(), late = new Set();
+    for (const [f, v] of Object.entries(families)) if (obj(v).house && !Object.keys(obj(obj(v).members)).length) out[`families/${f}/house`] = null; // 아무도 남지 않은 그룹의 집은 지웁니다
     const back = now / 1000 - num(beat, 0) > GONE; // 한동안 멈췄다가 돌아왔으면 그 사이 일은 휴대폰이 직접 알렸으므로 기준만 다시 잡습니다
     for (const u of new Set([...Object.keys(watch), ...Object.keys(mem)])) {
       const who = u.split('/')[0]; let r; try { r = look(who, watch[u], back ? { ...obj(mem[u]), m: true } : mem[u], { dev, tokens, families }, now); } catch (e) { console.error('한 휴대폰을 건너뜁니다:', e.message); continue; } // 한 곳의 자료가 잘못돼도 나머지는 그대로 합니다
@@ -172,6 +178,11 @@ async function mine(request, env, tok) {
   if (!/^[\w-]{1,128}$/.test(str(u)) || !(await fetch(`${db}users/${u}.json${q}auth=${encodeURIComponent(tok)}`)).ok) return json({ error: 'login' }, 401);
   try {
     const auth = { Authorization: 'Bearer ' + await login(env, fetch) }, read = async p => { const r = await fetch(`${db}${p}.json${env.DB_QUERY || ''}`, { headers: auth }); if (!r.ok) throw Error('db ' + r.status); return r.json(); };
+    if (request.method === 'PUT') { // 우리집을 저장하거나(null이면) 지웁니다. 그룹장만 할 수 있습니다
+      const f = str(await read('users/' + u)), g = /^[\w-]{1,64}$/.test(f) ? obj(await read('families/' + f)) : {}; if (g.owner !== u || !Object.hasOwn(obj(g.members), u)) return json({ error: 'owner' }, 403);
+      let v; try { v = JSON.parse(await request.text())?.house; } catch (e) { /* 아래에서 거절 */ } const n = v === null ? null : tidy(v); if (n === undefined) return json({ error: 'house' }, 400);
+      const r = await fetch(`${db}families/${f}/house.json${env.DB_QUERY || ''}`, { method: 'PUT', headers: auth, body: JSON.stringify(n) }); if (!r.ok) throw Error('db ' + r.status); return json({ house: n });
+    }
     const [beat, watch, old, ...logs] = await Promise.all(['srv/beat', 'watch/' + u, 'srv/log/' + u, ...days(now).map(d => `logs/${d}/${u}`)].map(read)), log = [...logs.flatMap(arr), ...recent(old, now)].filter(x => x?.t).sort((a, b) => b.t - a.t).slice(0, LOGS), t = Math.floor(now / 1000), day = dayOf(now), to = Object.values(obj(watch)).filter(x => str(x?.push)).slice(0, 5), out = { say: 1, beat, phones: to.length, days: KEEP, log }; // say: 적은 말을 보낼 수 있는 서버
     if (request.method !== 'POST') return json(out);
     const add = async (us, x, res) => { const put = {}; write(put, day, now + '-' + x.k, us, x, res); await fetch(`${db}.json${q}print=silent`, { method: 'PATCH', headers: auth, body: JSON.stringify(put) }); out.log = [{ ...x, to: res }, ...log]; }; // 적은 말은 기록에 남기지 않습니다
@@ -194,7 +205,7 @@ async function mine(request, env, tok) {
 export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(run(env).catch(e => console.error('가족 알림 실패:', e.message))); }, // 오류 글에 위치나 열쇠를 적지 않습니다
   async fetch(request, env) {
-    if (request?.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization', 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Max-Age': '86400' } });
+    if (request?.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization', 'Access-Control-Allow-Methods': 'GET, POST, PUT', 'Access-Control-Max-Age': '86400' } });
     const tok = /^Bearer (\S+)$/.exec(request?.headers.get('Authorization') || '')?.[1]; if (tok) return mine(request, env, tok);
     // 설치 확인용. 주소를 열면 열쇠가 맞는지와 몇 초 전에 돌았는지만 알려 줍니다
     const say = (ok, text) => new Response(`WhereUat 가족 알림 서버\n${ok ? '정상' : '아직 안 됨'}: ${text}\n서버 코드 ${CODE}\n`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
